@@ -105,6 +105,31 @@ def _speeds():
         store._database_ready = False
 
 
+@check("the dashboard wears the new look exactly while the account's image switch is on, linked to maimai or not")
+def _new_look():
+    import tempfile, pathlib
+    from rasmai.storage.db import connection as store
+    was, store.DATABASE_PATH = store.DATABASE_PATH, pathlib.Path(tempfile.mkdtemp()) / "t.sqlite3"
+    store._database_ready = False
+    try:
+        from rasmai.web.dashboard.beta import set_beta
+        from rasmai.web.dashboard.overview import overview_payload
+        user = {"id": "123456789012345678", "name": "t"}
+        problems = []
+        if overview_payload(user, None).get("newLook") is not False:
+            problems.append("an account with the switch off was handed the new look")
+        set_beta(user["id"], {"images": True})
+        if overview_payload(user, None).get("newLook") is not True:
+            problems.append("an account with no maimai link and the switch on did not get the new look")
+        set_beta(user["id"], {"images": False})
+        if overview_payload(user, None).get("newLook") is not False:
+            problems.append("turning the switch off left the new look on")
+        return problems
+    finally:
+        store.DATABASE_PATH = was
+        store._database_ready = False
+
+
 @check("the band on every page asks only whether the saved login still works, without building the dashboard or reading the scores")
 def _session_route():
     import pathlib

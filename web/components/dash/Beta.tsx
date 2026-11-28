@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { activeTag } from "@/lib/i18n/active";
 import { getJSON, postJSON, type Beta as BetaState, type BetaFeature, type BetaVerdict } from "./api";
 import { Label } from "./bits";
+import { wearLook } from "./look";
 
 const POLL_MS = 4000;
 
@@ -154,6 +155,7 @@ export function Beta({ state, onChange }: { state: BetaState; onChange: (next: B
     postJSON<BetaState>("/api/me/beta", { on: { [key]: on } })
       .then((next) => {
         onChange(next);
+        if (key === "images") wearLook(Boolean(next.on.images));
         const feature = next.features.find((f) => f.key === key);
         setNote(
           !on

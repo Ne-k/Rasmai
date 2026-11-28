@@ -171,13 +171,16 @@ def servers_down_note(region: str = "intl") -> str:
 def overview_payload(user: Dict[str, Any], account: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     from rasmai.storage.db import touch_account
     from rasmai.web.dashboard.admin import is_admin
-    from rasmai.web.dashboard.beta import beta_state
+    from rasmai.images.themes import IMAGES
+    from rasmai.web.dashboard.beta import beta_state, wants
     from rasmai.web.dashboard.public_profile import nameplate_src, sharing_payload
     if account is not None:
         touch_account(user["id"])
     # the sign-ins are for the account section, which any signed-in person sees, linked to maimai or not
     payload: Dict[str, Any] = {"user": user, "linked": account is not None, "admin": is_admin(user["id"]),
-                               "providers": sign_in_providers(user["id"])}
+                               "providers": sign_in_providers(user["id"]),
+                               # the images switch restyles the dashboard too
+                               "newLook": wants(user["id"], IMAGES)}
     if account is None:
         return payload
     history = load_rating_history(user["id"])

@@ -14,6 +14,7 @@ import { Charts } from "./Charts";
 import { NewCharts } from "./NewCharts";
 import { Picks } from "./Picks";
 import { Account } from "./Account";
+import { wearLook } from "./look";
 import { LinkMaimai } from "./Identity";
 import { LinkGate } from "./LinkGate";
 import { SignInGate } from "./SignInGate";
@@ -92,6 +93,10 @@ export function Dash() {
         } else setError(e.message);
       });
   }, []);
+
+  useEffect(() => {
+    if (me) wearLook(Boolean(me.newLook));
+  }, [me]);
 
   // while the bot builds this person's analysis behind other people's, the page says where they are in line
   const [queued, setQueued] = useState<QueueSpot>(null);
@@ -228,7 +233,11 @@ export function Dash() {
     show("chart");
     window.history.pushState(null, "", `${window.location.pathname}?chart=${encodeURIComponent(title)}&type=${type}&difficulty=${difficulty}#chart`);
   };
-  const signOut = () => postJSON("/auth/logout").then(() => window.location.assign("/"));
+  // the look is saved per browser, so the next person to sign in here does not start in this one's
+  const signOut = () => postJSON("/auth/logout").then(() => {
+    wearLook(false);
+    window.location.assign("/");
+  });
 
   if (signedOut) {
     return (

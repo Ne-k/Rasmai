@@ -17,8 +17,8 @@ FEATURES: Dict[str, Dict[str, str]] = {
     },
     "images": {
         "label": "New image look",
-        "note": "Draws the bot's images in the new design, with charts as tickets on a night festival background. "
-                "Turn it off and they go back to the usual look.",
+        "note": "Draws the bot's images and this dashboard in the new design, with big jacket tiles on a night sky. "
+                "Turn it off and both go back to the usual look.",
     },
 }
 

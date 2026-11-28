@@ -82,6 +82,8 @@ export type Overview = {
   kamaitachi?: string;
   /** Whether the profile was linked through Kamaitachi's own sign-in, rather than followed by its name alone. */
   kamaitachiKeyed?: boolean;
+  /** Whether the account has the new image look on; the dashboard follows it. */
+  newLook?: boolean;
   /** Whether a map of the areas was ever read for the account. */
   hasAreas?: boolean;
   profile?: { name: string; rating: number; dan: string; title: string; totalPlayCount: number; updatedAt: string; nameplate?: string };
