@@ -46,7 +46,7 @@ def best50_image_html(new_entries: Sequence[Dict[str, Any]], old_entries: Sequen
         if n < 50:
             figures.append(("Open slots", str(50 - n)))
         banner = f"""
-    <div class="banner">
+    <div class="banner b50-sums">
       <div class="sum"><span>{new_total}<small>new charts</small></span><i>+</i><span>{old_total}<small>old charts</small></span>
         <i>=</i><span><b>{new_total + old_total}</b><small>best-50 total</small></span></div>
       {stats(figures)}
@@ -87,8 +87,9 @@ _ACROSS = 8
 _RUNS = ("pink", "cyan", "gold")
 # a full /recent page is three rows of eight, under the 25 choices a Discord menu holds
 _RECENT_PAGE = 24
-# 1026px measured between banner and footer, less a little for Blitz and Chromium; a strip is 28px plus .sc-marks' 18px margin
-_ROOM, _MARK = 1020, 46
+# _ROOM: 1026px measured between banner and footer, less 6px of slack for Blitz and Chromium; _MARK: a 44px strip plus .sc-marks' 11px margin,
+# and no more than 55, or five rows at 11 across no longer fit
+_ROOM, _MARK = 1020, 55
 
 
 def recent_pages(days: Sequence[Tuple[str, Sequence[Dict[str, Any]]]], most: int = _RECENT_PAGE) -> List[List[Tuple[str, Sequence[Dict[str, Any]], int]]]:
@@ -172,13 +173,14 @@ def recent_image_html(days: Sequence[Tuple[str, Sequence[Dict[str, Any]], int]],
     def strip(at: int, tiles: int, opens: bool) -> str:
         label, group, whole = days[at]
         if not opens:
-            words = [date(label, False), "continued"]
+            # a single tile 210px or narrower (11 across) has room for the date alone
+            words = [date(label, False)] + (["continued"] if tiles > 1 or wide > 210 else [])
         else:
             new = sum(1 for p in group if p.get("pb"))
             words = [date(label, tiles > 1), f"{len(group)} of {whole} plays" if whole > len(group) else count(len(group), "play"),
                      count(new, "new best") if new else "", f"average {average(group)}"]
-            # about 11px a letter at the strip's size; the date and count always stay, and the last figures drop until the rest fits
-            while len(words) > 2 and 11 * len("  ".join(w for w in words if w)) > tiles * wide:
+            # estimate 11px a character, 17px for the 34px date; drop the average, then the new bests, until it fits, but keep the date and count
+            while len(words) > 2 and 11 * len("  ".join(w for w in words if w)) + 6 * len(words[0]) > tiles * wide + 14 * (tiles - 1):
                 words.pop()
         return (f'<div class="sc-mark" style="grid-column:span {tiles};--edge:var(--{_RUNS[at % len(_RUNS)]})"><b>{_esc(words[0])}</b>'
                 + "".join(f"<span>{_esc(w)}</span>" for w in words[1:] if w) + "</div>")
@@ -269,7 +271,7 @@ def level_image_html(rows: Sequence[Dict[str, Any]], level_label: str, sort_labe
         figures.append(("Average", f"{sum(r['accuracy'] for r in scored) / len(scored):.4f}%"))
     banner = f'<div class="banner">{stats(figures)}' + (f'<div class="tally">{_tally(scored)}</div>' if scored else "") + "</div>"
     counted = f"{start}–{start + len(rows) - 1} of {total}"
-    body = (banner + panel("cyan run sc-day", sort_label[:1].upper() + sort_label[1:], f'<div class="tracks" style="--across:6">{shelf}</div>', counted)
+    body = (banner + panel("cyan run sc-day", sort_label[:1].upper() + sort_label[1:], f'<div class="tracks square" style="--across:6">{shelf}</div>', counted)
             if rows else '<p class="sc-empty">No charts on this page.</p>')
     return _image(f"Level {level_label}", player_name, avatar_b64, rating_plate(rating), "rating", body, date_text)
 

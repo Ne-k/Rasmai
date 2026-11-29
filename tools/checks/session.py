@@ -829,16 +829,19 @@ def _recent_pages():
 
     css = (ROOT / "rasmai/images/templates/rasmai.css").read_text(encoding="utf-8")
     problems = [f"rasmai.css no longer has {rule!r}, which the /recent arithmetic assumes" for rule in (
-        "gap: 0 14px; margin: 12px 0 6px; }", ".sc-mark { display: flex; align-items: center; gap: 14px; height: 28px;",
-        'aspect-ratio: var(--shape, 1.25); grid-template-areas: "top top top" "nm nm nm" "sc sc fig" "cs ft ft"; }') if rule not in css]
+        "gap: 0 14px; margin: 8px 0 3px; }", f".sc-mark {{ display: flex; align-items: baseline; gap: 16px; height: {scores._MARK - 11}px;",
+        'aspect-ratio: var(--shape, 1.25); grid-template-rows: minmax(0, 1fr) auto auto auto;',
+        'grid-template-areas: "top top top" "nm nm nm" "sc sc fig" "cs ft ft"; }') if rule not in css]
 
     def play(i):
         return {"title": f"song {i}", "difficulty": "master", "constant": 13.0, "chart_type": "dx", "achievement": 99.0, "level": "13", "rank": "SS",
                 "fc": "FC", "fs": "FS", "time": "12:00", "chart_rating": 250, "dx_pct": 90.0, "max_dx": 1000, "pb": False, "in_b50": False}
 
-    for sizes in ([6] * 8 + [2], [50], [2] * 25, [14, 8], [3], [30, 1, 19], [25, 25]):
+    # the last three are the site's download, which puts every play on one page, up to the 55 that still fit at 11 across
+    for sizes, most in ([[6] * 8 + [2], 24], [[50], 24], [[2] * 25, 24], [[14, 8], 24], [[3], 24], [[30, 1, 19], 24], [[25, 25], 24],
+                        [[6] * 8 + [2], 50], [[1] * 50, 50], [[5] * 11, 55]):
         days = [(f"Mon {d:02d} Aug 2026", [play(sum(sizes[:d - 1]) + i) for i in range(size)]) for d, size in enumerate(sizes, 1)]
-        split = recent_pages(days)
+        split = recent_pages(days, most)
         titles = []
         for at, page in enumerate(split):
             html = recent_image_html(page, "p", 14000, "", lambda cover, css: f'<div class="{css}"></div>', 0, page=at, pages=len(split),
@@ -846,7 +849,7 @@ def _recent_pages():
             titles += re.findall(r'class="track-name"><b>song (\d+)</b>', html)
             across = int(re.search(r'class="tracks" style="--across:(\d+)"', html)[1])
             rows = html.count('class="tracks"')
-            tall = rows * ((2320 - 14 * (across - 1)) / across / float(re.search(r"--shape:([\d.]+)", html)[1]) + 46)
+            tall = rows * ((2320 - 14 * (across - 1)) / across / float(re.search(r"--shape:([\d.]+)", html)[1]) + scores._MARK)
             if across > 11 or tall > 1026:
                 problems.append(f"{sizes}: page {at + 1} is {across} across with {tall:.0f}px of rows, past 11 across or the 1026px between banner and footer")
             if len(split) > 1 and f"{at + 1} / {len(split)}" not in html:
@@ -855,7 +858,7 @@ def _recent_pages():
                 problems.append(f"{sizes}: page {at + 1} does not name each of its days")
         if titles != [str(i) for i in range(sum(sizes))]:
             problems.append(f"{sizes}: the pages do not show every play once, in order: {titles}")
-        if any(sum(len(group) for _label, group, _whole in page) > scores._RECENT_PAGE for page in split) or scores._RECENT_PAGE > 25:
+        if any(sum(len(group) for _label, group, _whole in page) > most for page in split) or scores._RECENT_PAGE > 25:
             problems.append(f"{sizes}: a page holds more plays than a Discord menu has choices")
     if len(recent_pages([("a", [play(i) for i in range(25)]), ("b", [play(i) for i in range(25)])])) != 3:
         problems.append("two days of 25 plays take more than three pages: a long day does not fill the room its first page has left")
