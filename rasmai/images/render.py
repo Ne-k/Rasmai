@@ -144,20 +144,28 @@ def generate_poster_html(recommendations: List[Recommendation], player_name: str
 
     # the picks stand beside the road only when they run about as long; a short list goes above a full-width road
     split = bool(listed and steps) and math.ceil(len(listed) / 3) >= math.ceil(len(steps) / 4)
-    across, road_across, left = 8, 8, 0
+    across, road_across, left, road, tile_width = 8, 8, 0, 0, 0.0
     if split:
-        # picks and road share one tile width (5:4) so their rows line up; take the most rows that fit under the head at 16:9; when not even
-        # one row fits, the picks go above a full-width road, which fits a list that short. 2296px is the width less the gaps: 14px between picks, 52px per step for the road's lane, 10px at its
-        # end. 521px is 1350 less the head, banner and footer, the picks row and the board's heading, goal and gap; a split always has
-        # picks, and their row is as tall with the near list beside them as without it
+        # picks and road share one 5:4 tile width so their rows line up. For each row count the tile is the smaller of the widest that fits
+        # across and the tallest that fits its share of the height; the biggest tile wins, and spare width goes between picks and road.
+        # If one row of full-width tiles is already too tall, the board does not split and the picks go above a full-width road.
+        # 2296px is the width less the gaps: 14px between picks, 52px per step for the road's lane, 10px at its end. 521px is 1350 less the
+        # head, banner, footer, picks row and the board's heading, goal and gap (a split always has picks; the near list adds no height)
         room = 521
         for rows in range(1, 7):
             a, b = math.ceil(len(listed) / rows), math.ceil(len(steps) / rows)
-            tile = (2296 - 14 * (a - 1) - 52 * b - 10) / (a + b)
-            if rows * (0.8 * tile + 16) > room:
+            wide = (2296 - 14 * (a - 1) - 52 * b - 10) / (a + b)
+            if rows == 1 and 0.8 * wide + 16 > room:
                 break
-            across, road_across, left = a, b, round(a * tile + 14 * (a - 1))
+            tile = min(wide, (room / rows - 16) / 0.8)
+            if tile > tile_width:
+                across, road_across, tile_width = a, b, tile
+        if tile_width:
+            left = round(across * tile_width + 14 * (across - 1))
+            road = round(road_across * (tile_width + 52) + 10)
         split = bool(left)
+    # split tiles under 210px wide get the shorter .an-tight layout in rasmai.css; without it the name row runs into the step badge
+    tight = split and tile_width < 210
     road_rows = math.ceil(len(steps) / road_across) + 1 if steps else 0
     board = ""
     if listed:
@@ -207,7 +215,7 @@ def generate_poster_html(recommendations: List[Recommendation], player_name: str
                         "they count at the score shown" if top else "these pay nothing yet · reach the score shown and they start counting")
     body += f'<div class="an-top">{top}{outside}</div>' if top and outside else top
     if board:
-        body += f'<div class="an-board{" an-split" if split else ""}" style="--left:{left}px">{board}</div>'
+        body += f'<div class="an-board{" an-split" if split else ""}{" an-tight" if tight else ""}" style="--left:{left}px;--road:{road}px">{board}</div>'
     if outside and not top:
         body += outside
 

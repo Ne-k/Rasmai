@@ -235,7 +235,8 @@
   /* on a tile the arrow between the rank marks is bright and heavy, so it shows over any jacket */
   .track-foot .an-to { font-family: var(--font-display); font-size: 24px; font-weight: 900; color: var(--ink); vertical-align: 4px; }
 .an-board { --gap: 16px; --lane: 26px; display: grid; gap: 0 24px; align-items: stretch; }
-  .an-board.an-split { grid-template-columns: var(--left) var(--road); justify-content: space-between; }
+  /* without --road (an older render.py) the road takes the rest, as it used to, rather than the board stacking */
+  .an-board.an-split { grid-template-columns: var(--left) var(--road, minmax(0, 1fr)); justify-content: space-between; }
   .an-board .tracks { row-gap: var(--gap); grid-auto-rows: 1fr; }
   /* the road: a lane behind each row of steps, running past the last tile into a short exit column where the row's last total stands */
   .an-path { display: grid; grid-template-columns: repeat(var(--across), minmax(0, 1fr)) 10px; gap: var(--gap) 52px; }
