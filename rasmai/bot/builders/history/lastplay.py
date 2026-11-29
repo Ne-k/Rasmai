@@ -27,6 +27,8 @@ logger = logging.getLogger(__name__)
 
 
 NOTE_ORDER = ("tap", "hold", "slide", "touch", "break")
+# bookmarklet that adds lost_text's per-note losses to the play's page on maimai DX NET, with a min and max for perfect and great breaks
+SCORE_DETAILS_URL = "https://spiritsunite.github.io/maimai-score-details/"
 
 
 def lost_text(detail: Dict[str, Any]) -> str:
@@ -183,6 +185,7 @@ class LastPlayView(OwnerOnlyView):
                 jump = discord.ui.Button(label=label, style=discord.ButtonStyle.secondary)
                 jump.callback = self._jump(build)
                 self.add_item(jump)
+        self.add_item(discord.ui.Button(label="DX NET bookmarklet", url=SCORE_DETAILS_URL))
 
     def _jump(self, build):
         async def callback(interaction: discord.Interaction) -> None:

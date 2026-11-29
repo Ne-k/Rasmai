@@ -1,4 +1,4 @@
-import { useRef, useState, type MouseEvent } from "react";
+import { Fragment, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
 import { useDismiss } from "@/components/Term";
 import { Support } from "@/components/Support";
 import { useTranslations } from "next-intl";
@@ -13,15 +13,51 @@ const TIER: Record<string, string> = {
   utage: "UTAGE",
 };
 
+/** One of the game's own icons standing in for the text it wraps, by the bot's name for it (GAME_ICONS in game_icons.py).
+ *  Only the new look shows it (new-look-scores.css): elsewhere the picture stays hidden and unfetched, and one that cannot be had is dropped, leaving the text. */
+export function GameMark({ name, kind, alt, children }: { name: string; kind: string; alt: string; children: ReactNode }) {
+  const [state, setState] = useState<"" | "on" | "off">("");
+  const look = useNewLook();
+  return (
+    <span className={`gm gm-${kind}${state === "on" ? " on" : ""}`}>
+      {state === "off" || !look ? null : (
+        // the alt joins in only once the picture replaces the text, or a screen reader says the badge twice
+        <img hidden loading="lazy" src={`/api/game-icon/${name}`} alt={state === "on" ? alt : ""} onLoad={() => setState("on")} onError={() => setState("off")} />
+      )}
+      <span className="gm-t">{children}</span>
+    </span>
+  );
+}
+
+function watchLook(changed: () => void) {
+  const watch = new MutationObserver(changed);
+  watch.observe(document.documentElement, { attributes: true, attributeFilter: ["data-look"] });
+  return () => watch.disconnect();
+}
+
+/** Whether the page wears the new look right now; it follows the beta switch as it flips. */
+export function useNewLook(): boolean {
+  return useSyncExternalStore(watchLook, () => document.documentElement.dataset.look === "new", () => false);
+}
+
+const GAME_RANKS = ["SSS+", "SSS", "SS+", "SS", "S+", "S", "AAA", "AA", "A", "BBB", "BB", "B", "C", "D"];
+
+/** A rank, as the game letters it under the new look. */
+export function Rank({ value }: { value: string }) {
+  if (!GAME_RANKS.includes(value)) return <>{value}</>;
+  return <GameMark name={`rank-${value.toLowerCase().replace("+", "p")}`} kind="rank" alt={value}>{value}</GameMark>;
+}
+
 export function Chip({ difficulty, level, constant, type }: { difficulty: string; level?: string; constant?: number; type?: string }) {
   const t = useTranslations("dash");
   const key = (difficulty || "master").toLowerCase();
+  const kind = (type || "").toLowerCase();
   return (
     <span className={`chip chip-${key}`}>
-      {TIER[key] ?? key.toUpperCase()}
+      {TIER[key] ? <GameMark name={`diff-${key}`} kind="diff" alt={TIER[key]}>{TIER[key]}</GameMark> : key.toUpperCase()}
       {level ? <b>{level}</b> : null}
       {constant ? <em title={t("chartConstant")}>{constant.toFixed(1)}</em> : null}
-      {type ? <i>{type.toUpperCase()}</i> : null}
+      {type ? <i>{kind === "dx" || kind === "std" ? <GameMark name={`type-${kind}`} kind="type" alt={type.toUpperCase()}>{type.toUpperCase()}</GameMark> : type.toUpperCase()}</i> : null}
     </span>
   );
 }
@@ -69,12 +105,29 @@ export function ago(iso: string | null | undefined): string {
   return t("daysAgo", { n: Math.round(hours / 24) });
 }
 
+const GAME_LAMPS: Record<string, string> = {
+  FC: "fc-fc", "FC+": "fc-fcp", AP: "fc-ap", "AP+": "fc-app",
+  FS: "sync-fs", "FS+": "sync-fsp", FDX: "sync-fdx", "FDX+": "sync-fdxp", SYNC: "sync-sync",
+};
+
 export function Lamp({ fc, fs }: { fc: string; fs: string }) {
   const marks: string[] = [];
   if (fc && fc !== "NONE") marks.push(fc);
   if (fs && fs !== "NONE") marks.push(fs);
   if (!marks.length) return <span className="dim">—</span>;
-  return <span className="lamp-text">{marks.join(" · ")}</span>;
+  return (
+    <span className="lamp-text">
+      {marks.map((mark, i) => {
+        const icon = GAME_LAMPS[mark.toUpperCase()];
+        return (
+          <Fragment key={i}>
+            {i ? <span className="gm-sep"> · </span> : null}
+            {icon ? <GameMark name={icon} kind="lamp" alt={mark}>{mark}</GameMark> : mark}
+          </Fragment>
+        );
+      })}
+    </span>
+  );
 }
 
 export function Empty({ children }: { children: React.ReactNode }) {

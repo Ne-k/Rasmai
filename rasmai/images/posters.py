@@ -6,7 +6,7 @@ from typing import Any, Callable, Dict, List, Optional, Sequence
 from rasmai.bot.ui.emoji import COMBO, RANKS, SYNC
 from rasmai.config import site_label
 from rasmai.engine.analysis.rating import rating_band, rating_step
-from rasmai.images.markup import render, styleimage, template
+from rasmai.images.markup import game_css, game_has, render, styleimage, template
 
 CoverFn = Callable[[str, str], str]
 
@@ -62,11 +62,14 @@ def rank_mark(rank: Any) -> str:
     :type rank: Any
     :rtype: str
     """
-    return mark(RANKS.get(str(rank or "").upper(), "rank_low")) if rank else ""
+    name = str(rank or "").upper()
+    # rasmai has one mark for every rank below A, the game a picture for each, so its picture wins once cached
+    low = f"rank_{name.lower()}" if name in ("BBB", "BB", "B", "C", "D") and game_has(f"rank-{name.lower()}") else "rank_low"
+    return mark(RANKS.get(name, low)) if rank else ""
 
 
 def lamp_marks(fc: Any, fs: Any) -> str:
-    """A chart's lamps as their marks: the full combo or all perfect it holds, then its sync. A plain sync play has no mark, and is a word.
+    """A chart's lamps as their marks: the full combo or all perfect it holds, then its sync. A plain sync play has no Rasmai mark, so it shows as a word unless the game's picture is cached.
 
     :param fc: The combo lamp as maimai DX NET writes it (``"FC+"``), or nothing.
     :type fc: Any
@@ -76,8 +79,8 @@ def lamp_marks(fc: Any, fs: Any) -> str:
     """
     marks = ""
     for lamp, table in ((str(fc or "").upper(), COMBO), (str(fs or "").upper(), SYNC)):
-        if lamp in table:
-            marks += mark(table[lamp])
+        if lamp in table or (lamp == "SYNC" and game_has("sync-sync")):
+            marks += mark(table.get(lamp, "lamp_sync"))
         elif lamp not in ("", "NONE"):
             marks += f' <span class="lamp">{_esc(lamp)}</span>'
     return marks
@@ -92,6 +95,17 @@ def tier_mark(difficulty: Any) -> str:
     """
     key = str(difficulty or "").strip().lower()
     return mark(f"diff_{key}" if key in ("basic", "advanced", "expert", "master", "remaster") else "festival")
+
+
+def tier_label(difficulty: Any) -> str:
+    """A difficulty spelled out: the game's label picture once cached, otherwise the lantern and the word.
+
+    :param difficulty: The difficulty tier, such as ``"master"``.
+    :type difficulty: Any
+    :rtype: str
+    """
+    key = str(difficulty or "").strip().lower()
+    return mark(f"gdiff_{key}") if key in DIFFICULTY_STYLES and game_has(f"diff-{key}") else f"{tier_mark(key)}{tier(key)[0]}"
 
 
 def kind_mark(chart_type: Any) -> str:
@@ -132,9 +146,10 @@ BACKDROPS = ("", "bg-chain", "bg-seal", "bg-ripple")
 
 def _page(eyebrow: str, name: str, avatar_b64: str, headline_value: str,
           headline_caption: str, body: str, foot_more: str, foot_right: str, body_class: str = "") -> str:
+    headline_value = str(headline_value)
     return render(
         "page",
-        css=CSS,
+        css=CSS + game_css(body + headline_value),
         body_class=" ".join(c for c in (body_class, random.choice(BACKDROPS)) if c),
         avatar=_avatar(avatar_b64),
         eyebrow=_esc(eyebrow),
@@ -178,7 +193,8 @@ def rating_plate(rating: Any, small: bool = False) -> str:
     cells = '<i class="off">0</i>' * (5 - len(text)) + "".join(f"<i>{d}</i>" for d in text)
     stars = rating_step(rating)
     side = '<span class="rp-label">Rating</span>' + (f'<span class="rp-stars">{_STAR * stars}</span>' if stars else "")
-    return (f'<span class="rplate{" sm" if small else ""}" style="--band:{fill}" title="{key}">'
+    plate = f" game rp-{key}" if game_has(f"plate-{key}") else ""
+    return (f'<span class="rplate{" sm" if small else ""}{plate}" style="--band:{fill}" title="{key}">'
             f'<span class="rp-side">{side}</span><span class="rp-cells">{cells}</span></span>')
 
 

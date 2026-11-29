@@ -377,6 +377,15 @@ def _warm_area_pictures() -> None:
         logger.exception("area picture warm-up failed")
 
 
+def _warm_game_icons() -> None:
+    """Fetch, once, every game picture not cached yet; images only use cached ones and never fetch, so without this they keep Rasmai's marks."""
+    try:
+        from rasmai.scraping.scraper.game_icons import GAME_ICONS, warm_game_icons
+        logger.info("game icons: %d of %d cached", warm_game_icons(), len(GAME_ICONS))
+    except Exception:
+        logger.exception("game icon warm-up failed")
+
+
 def _read_mai_notes() -> None:
     """mai-notes' chart table (note split and pattern tags), refreshed daily behind an ETag."""
     try:
@@ -592,6 +601,7 @@ async def on_ready():
         _expired_account_sweep.start()   # accounts left expired past the allowance are deleted; once, not per reconnect
     # the chart table, and then the charts themselves: nothing to do with the wiki, so not behind its switch
     asyncio.get_running_loop().run_in_executor(None, _read_mai_notes_then_simai)
+    asyncio.get_running_loop().run_in_executor(None, _warm_game_icons)
     if WIKI_VIDEOS:
         # the wiki's song list gives every Japanese song its English name for search; one crawl a week, off the loop
         asyncio.get_running_loop().run_in_executor(None, _crawl_wiki_titles)

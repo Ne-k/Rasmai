@@ -389,6 +389,7 @@
     "lost": "lost",
     "all": "all",
     "pointsLost": "points lost",
+    "scoreDetails": "The <link>maimai score details</link> bookmarklet shows these losses on the play's page on maimai DX NET, with a min and max for perfect and great breaks.",
     "couldntLoad": "couldn't load this play",
     "none": "No plays saved yet. Hit refresh on the Account tab or run any command in Discord. Turn on the daily refresh with <code>/settings history</code> so plays don't fall off maimai's 50-play list between refreshes.",
     "saved": "{n} plays saved since {since}",

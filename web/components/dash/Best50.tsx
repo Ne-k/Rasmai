@@ -2,7 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { type ChartRow, type Overview } from "./api";
-import { Chip, Empty, Jacket, Label, TitleLink, num, pct, type OpenChart } from "./bits";
+import { Chip, Empty, Jacket, Label, Rank, TitleLink, num, pct, type OpenChart } from "./bits";
 
 export function levelValue(level: string): number {
   const n = parseFloat(level.replace("+", ""));
@@ -51,7 +51,7 @@ export function Best50({ charts, cutoffs, onOpen }: { charts: ChartRow[] | null;
                 <Chip difficulty={r.difficulty} level={r.level} constant={r.constant} type={r.type} />
               </td>
               <td className="c-num mono c-acc">
-                {pct(r.accuracy)} <b>{r.rank}</b>
+                {pct(r.accuracy)} <b><Rank value={r.rank} /></b>
                 {r.dx > 0 && <span className="b50-sub dim">DX {num(r.dx)}{r.maxDx > 0 ? ` / ${num(r.maxDx)}` : ""}</span>}
               </td>
               <td className="c-num mono strong c-rating">

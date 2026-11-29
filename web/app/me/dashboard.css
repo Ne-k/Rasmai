@@ -197,6 +197,7 @@
 :root[data-theme="dark"] .tbl.judge-profile tr.weak td { color: var(--pink); }
 .judge-lost { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--line); }
 .judge-lost .label { margin-right: 4px; }
+.judge-tool { margin: 10px 0 0; font-size: 12px; }
 .lost-tag { padding: 2px 9px; border: 1.5px solid var(--line); border-radius: 999px; background: var(--paper); font-family: var(--font-mono), monospace; font-size: 11px; letter-spacing: 1px; text-transform: uppercase; }
 .lost-tag b { color: var(--pink-edge); }
 :root[data-theme="dark"] .lost-tag b { color: var(--pink); }

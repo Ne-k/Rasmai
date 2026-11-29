@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Any, Dict, Optional, Sequence, Tuple
 
 from rasmai.images.posters import (CoverFn, _avatar, _esc, kind_mark, lamp_marks, mark, panel, rank_mark, rating_plate,
-                                   stats, tier, tier_mark)
+                                   stats, tier, tier_label, tier_mark)
 from rasmai.images.pages import _image, star_marks
 
 
@@ -169,7 +169,7 @@ def history_card_html(title: str, difficulty: str, level: str, chart_type: str, 
     :rtype: str
     """
     from rasmai.engine.analysis import rank_for
-    label, ink = tier(difficulty)
+    _label, ink = tier(difficulty)
     width, height = 1440, 600
     left, right, top, bottom = 170, 40, 54, 62
     plot_w, plot_h = width - left - right, height - top - bottom
@@ -273,7 +273,7 @@ def history_card_html(title: str, difficulty: str, level: str, chart_type: str, 
            '<span><i class="cd-sw play"></i>a recent play</span>'
            '<span><i class="cd-sw mark"></i>your current best</span></div>')
     chart = _jacket(cover_html, cover, ink, title,
-                    f'<span class="cd-jk-under">{tier_mark(difficulty)}{label} {_esc(level)}{kind_mark(chart_type)}</span>', key)
+                    f'<span class="cd-jk-under">{tier_label(difficulty)} {_esc(level)}{kind_mark(chart_type)}</span>', key)
     graph = (f'<div class="cd-graph"><svg viewBox="0 0 {width} {height}" xmlns="http://www.w3.org/2000/svg">{"".join(svg)}</svg>'
              f'{"".join(pins)}</div>')
     body = (_banner(stats(figures))
@@ -289,7 +289,7 @@ JUDGEMENTS = ("critical", "perfect", "great", "good", "miss")
 
 def play_card_html(play: Dict[str, Any], detail: Dict[str, Any], cover_html: CoverFn, player_name: str,
                    rating: int, avatar_b64: str, date_text: str = "") -> str:
-    label, ink = tier(play["difficulty"])
+    _label, ink = tier(play["difficulty"])
     achievement = float(detail.get("achievement") or play.get("achievement") or 0.0)
     dx = int(detail.get("dx_score") or play.get("dx") or 0)
     max_dx = int(detail.get("max_dx_score") or play.get("max_dx") or 0)
@@ -347,7 +347,7 @@ def play_card_html(play: Dict[str, Any], detail: Dict[str, Any], cover_html: Cov
              f'<div class="cd-score-flags">{flags or "<span>this play</span>"}</div></div></div>')
     jacket = _jacket(
         cover_html, play.get("cover", ""), ink, play["title"],
-        f'<span class="cd-jk-under">{tier_mark(play["difficulty"])}{label} {_esc(play["level"])}{kind_mark(play["chart_type"])}</span>'
+        f'<span class="cd-jk-under">{tier_label(play["difficulty"])} {_esc(play["level"])}{kind_mark(play["chart_type"])}</span>'
         f'<div class="cd-jk-lamps">{lamp_marks(play.get("fc"), play.get("fs"))}</div>')
     body = (_banner(stats(figures))
             + f'<div class="cd-lp{"" if judge else " bare"}">{jacket}<div class="cd-col">{score}{judge}</div></div>')

@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { getJSON, type ChartRow } from "./api";
-import { Chip, Empty, Jacket, Label, Lamp, num, pct } from "./bits";
+import { Chip, Empty, Jacket, Label, Lamp, Rank, num, pct } from "./bits";
 import { TitleLink, type OpenChart } from "./bits";
 
 const DIFFS = ["all", "remaster", "master", "expert", "advanced", "basic"];
@@ -234,7 +234,7 @@ export function Charts({ rows, onOpen }: { rows: ChartRow[]; onOpen?: OpenChart 
                 </td>
                 <td className="c-num mono" data-l={c("constant")}>{r.constant.toFixed(1)}</td>
                 <td className="c-num mono strong" data-l={c("achievement")}>{pct(r.accuracy, 4)}</td>
-                <td className="mono" data-l={c("rank")}>{r.rank}</td>
+                <td className="mono" data-l={c("rank")}><Rank value={r.rank} /></td>
                 <td data-l={c("lamp")}>
                   <Lamp fc={r.fc} fs={r.fs} />
                 </td>

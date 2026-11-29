@@ -817,6 +817,97 @@ def _rolls_fit_the_frame():
     return problems[:8]
 
 
+@check("/recent pages fit the 16:9 image at 11 tiles across or fewer and show every play once, in order; a reply page's image and menu hold the same plays")
+def _recent_pages():
+    import asyncio, html as markup, pathlib, re, tempfile
+
+    from rasmai.bot.builders.history import recent
+    from rasmai.bot.builders.results import embeds
+    from rasmai.bot.state.cache import CachedAnalysis
+    from rasmai.images.pages import recent_image_html, recent_pages, scores
+    from rasmai.storage.db import connection as store
+
+    css = (ROOT / "rasmai/images/templates/rasmai.css").read_text(encoding="utf-8")
+    problems = [f"rasmai.css no longer has {rule!r}, which the /recent arithmetic assumes" for rule in (
+        "gap: 0 14px; margin: 12px 0 6px; }", ".sc-mark { display: flex; align-items: center; gap: 14px; height: 28px;",
+        'aspect-ratio: var(--shape, 1.25); grid-template-areas: "top top top" "nm nm nm" "sc sc fig" "cs ft ft"; }') if rule not in css]
+
+    def play(i):
+        return {"title": f"song {i}", "difficulty": "master", "constant": 13.0, "chart_type": "dx", "achievement": 99.0, "level": "13", "rank": "SS",
+                "fc": "FC", "fs": "FS", "time": "12:00", "chart_rating": 250, "dx_pct": 90.0, "max_dx": 1000, "pb": False, "in_b50": False}
+
+    for sizes in ([6] * 8 + [2], [50], [2] * 25, [14, 8], [3], [30, 1, 19], [25, 25]):
+        days = [(f"Mon {d:02d} Aug 2026", [play(sum(sizes[:d - 1]) + i) for i in range(size)]) for d, size in enumerate(sizes, 1)]
+        split = recent_pages(days)
+        titles = []
+        for at, page in enumerate(split):
+            html = recent_image_html(page, "p", 14000, "", lambda cover, css: f'<div class="{css}"></div>', 0, page=at, pages=len(split),
+                                     total=sum(sizes), span=len(sizes))
+            titles += re.findall(r'class="track-name"><b>song (\d+)</b>', html)
+            across = int(re.search(r'class="tracks" style="--across:(\d+)"', html)[1])
+            rows = html.count('class="tracks"')
+            tall = rows * ((2320 - 14 * (across - 1)) / across / float(re.search(r"--shape:([\d.]+)", html)[1]) + 46)
+            if across > 11 or tall > 1026:
+                problems.append(f"{sizes}: page {at + 1} is {across} across with {tall:.0f}px of rows, past 11 across or the 1026px between banner and footer")
+            if len(split) > 1 and f"{at + 1} / {len(split)}" not in html:
+                problems.append(f"{sizes}: page {at + 1} of {len(split)} does not say which page it is")
+            if sum(html.count(f">{label.split()[1].lstrip('0')} Aug") for label, _group, _whole in page) < len(page):
+                problems.append(f"{sizes}: page {at + 1} does not name each of its days")
+        if titles != [str(i) for i in range(sum(sizes))]:
+            problems.append(f"{sizes}: the pages do not show every play once, in order: {titles}")
+        if any(sum(len(group) for _label, group, _whole in page) > scores._RECENT_PAGE for page in split) or scores._RECENT_PAGE > 25:
+            problems.append(f"{sizes}: a page holds more plays than a Discord menu has choices")
+    if len(recent_pages([("a", [play(i) for i in range(25)]), ("b", [play(i) for i in range(25)])])) != 3:
+        problems.append("two days of 25 plays take more than three pages: a long day does not fill the room its first page has left")
+    a = _export_analyzer()
+    if a is None or not a.recent_songs:
+        return problems
+    drawn = []
+
+    async def png(html):
+        drawn.append(html)
+        return b"png"
+
+    async def run():
+        from rasmai.web.dashboard.beta import set_beta
+        set_beta("1", {"images": True})
+        cached = CachedAnalysis(user_id="1", region="intl", analyzer=a, recommendations=a.found[0], value_charts=a.found[1])
+        _embed, _files, view = await recent.build_recent(cached, 1, 0)
+        listed = []
+        for page in range(view.pages):
+            _embed, _files, view = await recent.build_recent(cached, 1, page)
+            menu = next(item for item in view.children if hasattr(item, "options"))
+            # by title and not by count, so a page that drew another page's image is caught
+            titles = [markup.unescape(title) for title in re.findall(r'class="track-name"><b>(.*?)</b>', drawn[-1])]
+            labels = [option.label for option in menu.options]
+            if len(titles) != len(labels) or [f"{option.value}. {title}"[:100] for option, title in zip(menu.options, titles)] != labels:
+                problems.append(f"page {page + 1}: the image shows {titles} and the menu lists {labels}")
+            if (view.pages > 1) != any(getattr(item, "label", "") == "Next" for item in view.children):
+                problems.append(f"page {page + 1} of {view.pages}: the page buttons are missing, or shown for a single page")
+            listed += [int(option.value) for option in menu.options]
+        before = len(drawn)
+        await recent.build_recent(cached, 1, 0)
+        if len(drawn) != before:
+            problems.append("a page already drawn is drawn again when it is turned back to")
+        # the site's download asks with no owner, and gets every play in one image
+        _embed, _files, view = await recent.build_recent(cached)
+        held = drawn[-1].count('class="track sc-play"')
+        if view is not None or held != len(a.recent_songs):
+            problems.append(f"the site's image holds {held} of the {len(a.recent_songs)} recent plays, or has buttons")
+        if listed != list(range(1, len(a.recent_songs) + 1)):
+            problems.append(f"the reply's pages do not list every play once, in order: {listed}")
+
+    was, kept = store.DATABASE_PATH, embeds.try_render
+    store.DATABASE_PATH, store._database_ready = pathlib.Path(tempfile.mkdtemp()) / "recent.sqlite3", False
+    embeds.try_render = png
+    try:
+        asyncio.run(run())
+    finally:
+        store.DATABASE_PATH, store._database_ready = was, False
+        embeds.try_render = kept
+    return problems
+
+
 @check("with its image drawn a reply's embed keeps the links to its charts and leaves the figures to the image; without one it carries them")
 def _embeds_lean_on_the_image():
     import asyncio, pathlib, re, sys, tempfile
@@ -1328,6 +1419,66 @@ def _image_theme_switch():
     finally:
         forget_analysis("7")
         store.DATABASE_PATH, store._database_ready = was, False
+    return problems
+
+
+@check("a new-look image takes the game's pictures only when they are cached and keeps Rasmai's own marks, plate and stars when they are not; the classic look takes none")
+def _game_icons_in_images():
+    import base64, pathlib, re, tempfile
+
+    from rasmai.images import markup, posters
+    from rasmai.images.pages import star_marks
+    from rasmai.scraping.scraper import game_icons
+
+    problems = []
+    was_dir = game_icons.GAME_ICON_DIR
+    game_icons.GAME_ICON_DIR = pathlib.Path(tempfile.mkdtemp())
+    png = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR" + (200).to_bytes(4, "big") + (89).to_bytes(4, "big") + b"\0" * 16
+    uri = base64.b64encode(png).decode()
+
+    def drawn():
+        body = (posters.rank_mark("SSS+") + posters.rank_mark("BBB") + posters.lamp_marks("AP+", "SYNC") + star_marks(3) + star_marks(0)
+                + posters.tier_label("master") + posters.rating_plate(16200))
+        head = posters.rating_plate(15100)
+        return body + head, posters._page("x", "p", "", head, "", body, "", "")
+
+    try:
+        body, page = drawn()
+        if markup.game_css(page) or uri in page or page.count("<style>") != 1 or posters.CSS not in page:
+            problems.append("with nothing cached a page still carries rules for the game's pictures")
+        for what, needle in (("the rank keeps its own mark", '<i class="mk mk-rank_sssp"></i>'), ("a rank below A keeps the one low mark", '<i class="mk mk-rank_low"></i>'),
+                             ("a sync play stays a word", '<span class="lamp">SYNC</span>'), ("the stars stay the five drawn ones", 'class="dxstar"'),
+                             ("the difficulty stays the lantern and its word", '<i class="mk mk-diff_master"></i>MASTER')):
+            if needle not in body:
+                problems.append(f"with nothing cached, this no longer holds: {what}")
+        if "rplate game" in page or "mk-gdiff_" in page or "mk-dxstar_" in page or "mk-lamp_sync" in page:
+            problems.append("with nothing cached a page asks for a picture that is not there, which would draw an empty mark")
+        for key in ("rank-sssp", "rank-bbb", "sync-sync", "dxstar-3", "diff-master", "plate-rainbow", "plate-gold", "fc-fc"):
+            (game_icons.GAME_ICON_DIR / f"{key}.png").write_bytes(png)
+        body, page = drawn()
+        rules = markup.game_css(body)
+        for name in ("mk-rank_sssp", "mk-rank_bbb", "mk-lamp_sync", "mk-dxstar_3", "mk-gdiff_master"):
+            if f".mk.{name} " not in rules or f'class="mk {name}"' not in body:
+                problems.append(f"a cached picture is not drawn over {name}")
+        if ".mk.mk-lamp_app " in rules or ".mk.mk-lamp_fc " in rules or "rp-gold" in rules:
+            problems.append("a page carries a picture it does not show, or a rule for one that is not cached")
+        if "aspect-ratio: 200 / 89" not in rules:
+            problems.append("a rank's mark does not take the width its picture has")
+        if 'class="rplate game rp-rainbow"' not in page or ".rplate.game.rp-rainbow " not in rules or rules not in page:
+            problems.append("the rating plate does not sit on the game's plate for its band")
+        if "rp-kiwami" in page or 'class="rplate" style' not in body:
+            problems.append("a band the game has no plate for does not keep Rasmai's plate")
+        if star_marks(0).count("<svg") != 5 or "<svg" in star_marks(3):
+            problems.append("star_marks does not give the game's star for a count and five outlines for zero")
+        # the classic look has its own modules, and none of them may use the game's pictures
+        from rasmai.images.classic import posters as classic
+        if " game" in classic.rating_plate(15100) or uri in classic.CSS:
+            problems.append("the classic rating plate or stylesheet changed with the game's pictures cached")
+        for path in (ROOT / "rasmai/images/classic").rglob("*"):
+            if path.suffix in (".py", ".css", ".html") and re.search(r"game_icons|game_css|game_has|\.rplate\.game|mk-gdiff", path.read_text(encoding="utf-8")):
+                problems.append(f"{path.relative_to(ROOT)} reaches for the game's pictures; the classic look is meant to stay as it was")
+    finally:
+        game_icons.GAME_ICON_DIR = was_dir
     return problems
 
 

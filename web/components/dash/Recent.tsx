@@ -6,7 +6,7 @@ import { useLocale } from "@/components/I18n";
 import { activeTag } from "@/lib/i18n/active";
 import { noteKind } from "@/lib/i18n/traits";
 import { getJSON, type PlayDetail, type RecentPlay } from "./api";
-import { Chip, Empty, ErrorText, Jacket, Label, Lamp, TitleLink, num, pct, type OpenChart } from "./bits";
+import { Chip, Empty, ErrorText, Jacket, Label, Lamp, Rank, TitleLink, num, pct, type OpenChart } from "./bits";
 
 const PAGE = 60;
 const NOTE_ORDER = ["tap", "hold", "slide", "touch", "break"];
@@ -80,6 +80,13 @@ function Judgements({ detail, achievement }: { detail: PlayDetail; achievement: 
             </span>
           ))}
         </div>
+      )}
+      {lost.length > 0 && (
+        <p className="hint judge-tool">
+          {t.rich("scoreDetails", {
+            link: (c) => <a href="https://spiritsunite.github.io/maimai-score-details/" target="_blank" rel="noopener noreferrer">{c}</a>,
+          })}
+        </p>
       )}
     </div>
   );
@@ -158,7 +165,7 @@ export function Recent({ plays, total, onOpen }: { plays: RecentPlay[] | null; t
                     )}
                   </td>
                   <td className="c-num mono strong" data-l={c("achievement")}>
-                    {pct(p.achievement, 4)} <b>{p.rank}</b>
+                    {pct(p.achievement, 4)} <b><Rank value={p.rank} /></b>
                   </td>
                   <td data-l={c("lamp")}>
                     <Lamp fc={p.fc} fs={p.fs} />

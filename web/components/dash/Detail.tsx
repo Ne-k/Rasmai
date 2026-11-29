@@ -4,7 +4,7 @@ import { useLocale } from "@/components/I18n";
 import { activeTag } from "@/lib/i18n/active";
 import { noteKind, traitName } from "@/lib/i18n/traits";
 import { getJSON, type ChartDetail, type SongLookup, type UnlockArea } from "./api";
-import { Chip, Empty, Jacket, Label, Lamp, num, pct } from "./bits";
+import { Chip, Empty, GameMark, Jacket, Label, Lamp, Rank, num, pct } from "./bits";
 import { Observed } from "./Cohort";
 import { ScoreHistory } from "./ScoreHistory";
 
@@ -16,14 +16,15 @@ function constNote(chart: { history: { when: string; constant: number }[]; const
 
 const NOTE_KINDS = ["tap", "hold", "slide", "touch", "break"] as const;
 
-/** The five DX stars in Rasmai's star mark, the unearned ones faded. */
+/** The five DX stars in Rasmai's star mark, the unearned ones faded; under the new look, the game's own star for the count. */
 function DxStars({ n }: { n: number }) {
   const t = useTranslations("detail");
+  const five = [0, 1, 2, 3, 4].map((i) => (
+    <img key={i} src="/marks/dxstar.svg" alt="" width={14} height={14} className={i < n ? undefined : "off"} />
+  ));
   return (
     <span className="dxstars" role="img" aria-label={t("stars", { n })}>
-      {[0, 1, 2, 3, 4].map((i) => (
-        <img key={i} src="/marks/dxstar.svg" alt="" width={14} height={14} className={i < n ? undefined : "off"} />
-      ))}
+      {n >= 1 && n <= 5 ? <GameMark name={`dxstar-${n}`} kind="star" alt="">{five}</GameMark> : five}
     </span>
   );
 }
@@ -158,7 +159,7 @@ export function Detail({ song, chart, selected, onSelect, onTrait }: { song: Son
             <div className="fact wide">
               <div className="k">{t("yourScore")}</div>
               <div className="v">
-                {pct(chart.accuracy, 4)} <small>{chart.rank}</small>
+                {pct(chart.accuracy, 4)} <small><Rank value={chart.rank ?? ""} /></small>
                 <em>{t("rating", { n: chart.rating ?? 0 })}</em>
               </div>
             </div>

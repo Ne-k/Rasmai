@@ -61,6 +61,24 @@ def nameplate(handler: BaseHTTPRequestHandler, key: str) -> None:
     _send_file(handler, path, kinds.get(path.suffix, "image/png"))
 
 
+def game_icon(handler: BaseHTTPRequestHandler, key: str) -> None:
+    """Serve one of the game's pictures by our name for it, fetched from maimai DX NET on first request; 404 for a name outside the table or a picture that cannot be had.
+
+    The name only ever picks a row of the table in game_icons.py: nothing from the request reaches an address or a file path.
+
+    :param handler: The request being answered.
+    :type handler: BaseHTTPRequestHandler
+    :param key: Our name for the picture, such as ``"rank-sssp"``.
+    :type key: str
+    """
+    from rasmai.scraping.scraper.game_icons import ensure_game_icon
+    path = ensure_game_icon(key)
+    if path is None:
+        handler._send_json(404, {"ok": False, "error": "not_found"})
+        return
+    _send_file(handler, path, "image/png")
+
+
 def image_export(handler: Any, cached: Any, kind: str) -> None:
     """Hand over the picture a command would attach, as a download.
 

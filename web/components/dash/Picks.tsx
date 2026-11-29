@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { getJSON, type Picks as PicksData } from "./api";
-import { Chip, Empty, Jacket, Label, LoadError, num, pct } from "./bits";
+import { Chip, Empty, Jacket, Label, LoadError, Rank, num, pct } from "./bits";
 import { TitleLink, type OpenChart } from "./bits";
 
 const LEVELS = ["easy", "balanced", "hard", "extreme"];
@@ -134,7 +134,7 @@ function PickTables({ picks, onOpen }: { picks: PicksData; onOpen?: OpenChart })
                   <td className="c-num mono" data-l={c("now")}>{r.is_unplayed ? <span className="dim">{t("new")}</span> : pct(r.current_accuracy)}</td>
                   <td className="c-num mono strong" data-l={c("target")}>{pct(r.target_accuracy)}</td>
                   <td className="mono" data-l={c("rank")}>
-                    {r.is_unplayed ? <b>{r.target_rank}</b> : <>{r.current_rank} → <b>{r.target_rank}</b></>}
+                    {r.is_unplayed ? <b><Rank value={r.target_rank} /></b> : <><Rank value={r.current_rank} /> → <b><Rank value={r.target_rank} /></b></>}
                   </td>
                   <td className="c-num mono" data-l={c("odds")}>{Math.round(r.feasibility * 100)}%</td>
                   <td className="c-num mono dim" data-l={c("plays")}>{r.plays > 0 ? r.plays : "?"}</td>
@@ -219,7 +219,7 @@ function PickTables({ picks, onOpen }: { picks: PicksData; onOpen?: OpenChart })
                   <td className="c-num mono" data-l={c("now")}>{s.option.is_unplayed ? "—" : pct(s.option.current_accuracy)}</td>
                   <td className="c-num mono strong" data-l={c("target")}>{pct(s.option.target_accuracy)}</td>
                   <td className="mono" data-l={c("rank")}>
-                    {s.option.current_rank} → <b>{s.option.target_rank}</b>
+                    <Rank value={s.option.current_rank} /> → <b><Rank value={s.option.target_rank} /></b>
                   </td>
                   <td className="c-num mono" data-l={c("odds")}>{Math.round(s.option.feasibility * 100)}%</td>
                   <td className="c-num mono gain" data-l={c("gain")}>+{s.gain}</td>

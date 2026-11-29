@@ -389,6 +389,7 @@
     "lost": "減点",
     "all": "合計",
     "pointsLost": "減点の内訳",
+    "scoreDetails": "ブックマークレット <link>maimai score details</link> を使うと、maimai DX NET のプレイ履歴の詳細ページでもこの減点を確認できます（BREAK の PERFECT・GREAT は最小〜最大で表示）。",
     "couldntLoad": "このプレイを読み込めませんでした",
     "none": "保存されたプレイはまだありません。「アカウント」タブで読み取るか、Discord でいずれかのコマンドを実行してください。<code>/settings history</code> で毎日の読み取りをオンにすると、読み取りの間にプレイが maimai の直近50プレイから消えてしまうのを防げます。",
     "saved": "{since} から {n} プレイを保存",

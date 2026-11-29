@@ -226,6 +226,9 @@ class InternalApiServer:
                 if route.path.startswith("/internal/area-image/"):
                     dashboard.area_image(self, route.path[len("/internal/area-image/"):])
                     return
+                if route.path.startswith("/internal/game-icon/"):
+                    dashboard.game_icon(self, route.path[len("/internal/game-icon/"):])
+                    return
                 if route.path.startswith("/internal/nameplate/"):
                     dashboard.nameplate(self, route.path[len("/internal/nameplate/"):])
                     return

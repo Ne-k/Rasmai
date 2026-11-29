@@ -4,6 +4,7 @@ from rasmai.images.pages.common import (  # noqa: F401
 from rasmai.images.pages.scores import (  # noqa: F401
     best50_image_html,
     recent_image_html,
+    recent_pages,
     level_image_html,
     STAR_STEPS,
     stars_for,

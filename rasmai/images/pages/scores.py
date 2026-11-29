@@ -1,5 +1,6 @@
 from typing import Any, Dict, List, Sequence, Tuple
 
+from rasmai.images.markup import game_has
 from rasmai.images.posters import _esc, CoverFn, STAR_POINTS, kind_mark, lamp_marks, mark, panel, rank_mark, rating_plate, stats, tier, tier_mark
 from rasmai.bot.ui.emoji import RANKS
 from rasmai.images.pages.common import _image
@@ -84,10 +85,67 @@ def _tally(rows: Sequence[Dict[str, Any]]) -> str:
 
 _ACROSS = 8
 _RUNS = ("pink", "cyan", "gold")
+# a full /recent page is three rows of eight, under the 25 choices a Discord menu holds
+_RECENT_PAGE = 24
+# 1026px measured between banner and footer, less a little for Blitz and Chromium; a strip is 28px plus .sc-marks' 18px margin
+_ROOM, _MARK = 1020, 46
 
 
-def recent_image_html(days: Sequence[Tuple[str, Sequence[Dict[str, Any]]]], player_name: str, rating: int,
-                      avatar_b64: str, cover_html: CoverFn, pbs: int, date_text: str = "") -> str:
+def recent_pages(days: Sequence[Tuple[str, Sequence[Dict[str, Any]]]], most: int = _RECENT_PAGE) -> List[List[Tuple[str, Sequence[Dict[str, Any]], int]]]:
+    """Split the recent days into pages of at most ``most`` plays, keeping each day on one page unless it is longer than a page;
+    such a day fills what its first page has left, then runs over the next.
+
+    :param days: ``(label, plays)`` for each day, newest first.
+    :type days: Sequence[Tuple[str, Sequence[Dict[str, Any]]]]
+    :param most: The most plays a page holds.
+    :type most: int
+    :returns: Each page's days as ``(label, plays on this page, plays that day in all)``.
+    :rtype: List[List[Tuple[str, Sequence[Dict[str, Any]], int]]]
+    """
+    pages: List[List[Tuple[str, Sequence[Dict[str, Any]], int]]] = []
+    held = 0
+    for label, group in days:
+        at = 0
+        while at < len(group):
+            if not pages or held == most or (len(group) <= most and held + len(group) > most):
+                pages.append([])
+                held = 0
+            part = group[at:at + most - held]
+            pages[-1].append((label, part, len(group)))
+            held += len(part)
+            at += len(part)
+    return pages
+
+
+def recent_image_html(days: Sequence[Tuple[str, Sequence[Dict[str, Any]], int]], player_name: str, rating: int,
+                      avatar_b64: str, cover_html: CoverFn, pbs: int, date_text: str = "",
+                      page: int = 0, pages: int = 1, total: int = 0, span: int = 0) -> str:
+    """One page of the recent plays as a single run of tiles, newest first, with a strip over each row naming its days.
+
+    :param days: The page's days as ``(label, plays on this page, plays that day in all)``, one page from :func:`recent_pages`.
+    :type days: Sequence[Tuple[str, Sequence[Dict[str, Any]], int]]
+    :param player_name: The player's name on maimai DX NET.
+    :type player_name: str
+    :param rating: The player's rating.
+    :type rating: int
+    :param avatar_b64: The player's avatar, base64 encoded.
+    :type avatar_b64: str
+    :param cover_html: Renders a jacket as markup.
+    :type cover_html: CoverFn
+    :param pbs: Unused here; the classic image, which shares this signature, prints it.
+    :type pbs: int
+    :param date_text: The date to print on the image.
+    :type date_text: str
+    :param page: Which page this is, from 0.
+    :type page: int
+    :param pages: How many pages the list has.
+    :type pages: int
+    :param total: The play count of the whole list; the banner shows it when it is more than this page's.
+    :type total: int
+    :param span: The day count of the whole list.
+    :type span: int
+    :rtype: str
+    """
     def average(plays: Sequence[Dict[str, Any]]) -> str:
         scored = [p["achievement"] for p in plays if p.get("achievement") is not None]
         return f"{sum(scored) / len(scored) if scored else 0.0:.2f}%"
@@ -111,56 +169,50 @@ def recent_image_html(days: Sequence[Tuple[str, Sequence[Dict[str, Any]]]], play
                        f"<b>{score}</b><small>{label} {_esc(p['level'])}</small>{dx}",
                        f'<span>{rank_mark(p.get("rank"))}{lamp_marks(p.get("fc"), p.get("fs"))}</span>', flags, " sc-play")
 
-    def pack(across: int) -> List[List[List[int]]]:
-        lines: List[List[List[int]]] = []
-        for at, (_label, group) in enumerate(days):
-            cells = len(group)
-            wide = min(cells, across)
-            # the gap between days takes room, so a line shared by several days holds one tile fewer than `across`
-            if not lines or sum(day[1] for day in lines[-1]) + wide > across - 1:
-                lines.append([])
-            lines[-1].append([at, wide, cells])
-        for line in lines:
-            # the last day on a line takes the room the line leaves, so every line of days ends level
-            line[-1][1] += across - (len(line) > 1) - sum(day[1] for day in line)
-        return lines
-
-    def tall(lines: List[List[List[int]]], across: int) -> float:
-        # a day's heading is 87px tall, and its rows of 5:4 tiles have 14px between them (rasmai.css .run .tracks); a line shared by
-        # several days holds one tile fewer, so its tiles are wider and taller
-        return sum(87 + max(-(-cells // wide) for _at, wide, cells in line) * (0.8 * (2320 - 14 * (n - 1)) / n + 14) - 14
-                   for line in lines for n in [across - (len(line) > 1)])
-
-    plays = [p for _d, group in days for p in group]
-    # the fewest tiles across from 11 whose days fit the 1026px between banner and footer (measured); past 16 the page grows.
-    # shortcut: two days of 8 to 10 plays never share a line below 17 across, so six or more such days still run past 1350px; raise the
-    # range if that turns out common, once the tiles' text has a smaller size to go to
-    across = next((a for a in range(11, 17) if tall(pack(a), a) <= 1026), 16)
-    sheets = ""
-    for line in pack(across):
-        sheets += '<div class="sc-line">'
-        for at, wide, _cells in line:
-            label, group = days[at]
-            colour = _RUNS[at % len(_RUNS)]
+    def strip(at: int, tiles: int, opens: bool) -> str:
+        label, group, whole = days[at]
+        if not opens:
+            words = [date(label, False), "continued"]
+        else:
             new = sum(1 for p in group if p.get("pb"))
-            body = "".join(play(p) for p in group)
-            # a day's figures go in its heading's note: a day two tiles wide or less has room for the count alone
-            figures = [count(len(group), "play"), count(new, "new best") if new else "", f"average {average(group)}"]
-            note = ", ".join(f for f in figures if f) if wide > 2 else figures[0]
-            if at == 0:
-                note = ", ".join(n for n in (note, "times in JST") if n)
-            # the day's inner gaps go in its basis, so every tile on the line comes out the same width
-            sheets += (f'<div class="sc-sheet" style="flex:{wide} 1 {14 * (wide - 1)}px">'
-                       + panel(f"{colour} run sc-day", date(label, wide > 1), f'<div class="tracks" style="--across:{wide}">{body}</div>', note)
-                       + "</div>")
-        sheets += "</div>"
-    days_tally = ("".join(f"<span>{mark('plays')}{len(group)} on {_esc(date(label, False))}</span>" for label, group in days[:6])
-                  + (f"<span>+{len(days) - 6} more days</span>" if len(days) > 6 else ""))
-    banner = (f'<div class="banner">{stats([("Days", str(len(days))), ("Plays", str(len(plays))), ("Average", average(plays))])}'
-              f'<div class="tally"><span>{mark("pb")}{pbs}</span><span>{mark("best50")}{sum(1 for p in plays if p.get("in_b50"))}</span>{days_tally}</div>'
+            words = [date(label, tiles > 1), f"{len(group)} of {whole} plays" if whole > len(group) else count(len(group), "play"),
+                     count(new, "new best") if new else "", f"average {average(group)}"]
+            # about 11px a letter at the strip's size; the date and count always stay, and the last figures drop until the rest fits
+            while len(words) > 2 and 11 * len("  ".join(w for w in words if w)) > tiles * wide:
+                words.pop()
+        return (f'<div class="sc-mark" style="grid-column:span {tiles};--edge:var(--{_RUNS[at % len(_RUNS)]})"><b>{_esc(words[0])}</b>'
+                + "".join(f"<span>{_esc(w)}</span>" for w in words[1:] if w) + "</div>")
+
+    def width(n: int) -> float:
+        return (2320 - 14 * (n - 1)) / n
+
+    cells = [(at, p) for at, day in enumerate(days) for p in day[1]]
+    plays = [p for _at, p in cells]
+    # the fewest tiles across whose rows fit with tiles no flatter than 4:3; the rows then grow into the room left, up to square.
+    # Past 11 across a tile is too small to read, so more than 55 plays stay at 11 and the page grows taller
+    across = next((n for n in range(6, 12) if -(-len(cells) // n) * (0.75 * width(n) + _MARK) <= _ROOM), 11)
+    wide = width(across)
+    high = max(0.75 * wide, min(wide, _ROOM / max(1, -(-len(cells) // across)) - _MARK))
+    sheets = ""
+    for start in range(0, len(cells), across):
+        row = cells[start:start + across]
+        marks = ""
+        for i, (at, _p) in enumerate(row):
+            if i == 0 or row[i - 1][0] != at:
+                marks += strip(at, sum(1 for other, _q in row[i:] if other == at), start + i == 0 or cells[start + i - 1][0] != at)
+        sheets += (f'<div class="sc-marks" style="--across:{across}">{marks}</div>'
+                   f'<div class="tracks" style="--across:{across}">{"".join(play(p) for _at, p in row)}</div>')
+    figures = [("Page", f"{page + 1} / {pages}")] if pages > 1 else []
+    figures += [("Plays", f"{len(plays)}<small>of {total}</small>" if total > len(plays) else str(len(plays))),
+                ("Days", f"{len(days)}<small>of {span}</small>" if span > len(days) else str(len(days))),
+                ("Average", average(plays)), ("Times", "JST")]
+    banner = (f'<div class="banner">{stats(figures)}'
+              f'<div class="tally"><span>{mark("pb")}{sum(1 for p in plays if p.get("pb"))}</span>'
+              f'<span>{mark("best50")}{sum(1 for p in plays if p.get("in_b50"))}</span></div>'
               f'<div class="tally">{_tally(plays)}</div></div>')
-    # from 13 across a tile has no room for the chart rating beside the score or the constant beside the marks, so both are dropped
-    body = banner + f'<div class="sc-days{" dense" if across >= 13 else ""}">{sheets}</div>' if plays else '<p class="sc-empty">No recent plays yet.</p>'
+    # --k is 1 at 11 across; text and marks grow slower than the tile, so a bigger tile shows more jacket
+    grid = f'<div class="sc-days" style="--k:{(wide / 198) ** 0.8:.2f};--shape:{wide / high:.3f}">{sheets}</div>'
+    body = banner + grid if plays else '<p class="sc-empty">No recent plays yet.</p>'
     return _image("Recent plays", player_name, avatar_b64, rating_plate(rating), "rating", body, date_text)
 
 
@@ -240,13 +292,15 @@ _STAR_OFF = f'<svg class="dxstar off" viewBox="0 0 128 128"><polygon points="{ST
 
 
 def star_marks(stars: int) -> str:
-    """Five DX stars for an image: the earned ones in the dxstar mark, the rest as dim outlines.
+    """The DX stars for an image: the game's star picture for the count once cached, otherwise five dxstar marks with the unearned ones as dim outlines.
 
     :param stars: How many of the five are earned.
     :type stars: int
     :rtype: str
     """
     stars = max(0, min(5, int(stars)))
+    if stars and game_has(f"dxstar-{stars}"):
+        return mark(f"dxstar_{stars}")
     return _STAR_ON * stars + _STAR_OFF * (5 - stars)
 
 

@@ -2,7 +2,7 @@ import { ImageResponse } from "next/og";
 import { clientKey } from "@/lib/http";
 import { internal } from "@/lib/internal";
 import { ratingBand, ratingDigits, ratingStep } from "@/components/dash/band";
-import { STAR } from "@/components/dash/RatingPlate";
+import { STAR } from "@/components/dash/band";
 
 const SLUG = /^[A-Za-z0-9_-]{10,64}$/;
 

@@ -61,8 +61,18 @@
   .rplate.sm .rp-label { display: none; }
   .rplate.sm .rp-star { width: .42em; height: .42em; }
   .rplate.sm .rp-stars:has(> :nth-child(4)) { display: grid; grid-template-columns: repeat(2, auto); }
+  /* the game's plate (set by markup.game_css) has its own label and five cells, so the side hides and the digits fill its cells */
+  .rplate.game, .rplate.sm.game { box-sizing: border-box; width: 5.72em; height: 1.66em; gap: 0; padding: .33em .27em .35em 2.36em; border: 0;
+                                  border-radius: 0; box-shadow: none; background: center / 100% 100% no-repeat; }
+  .rplate.game .rp-side { display: none; }
+  .rplate.game .rp-cells { flex: 1; align-self: stretch; gap: 0; }
+  .rplate.game .rp-cells i { flex: 1; width: auto; padding: 0; display: flex; align-items: center; justify-content: center; font-size: .66em;
+                             background: none; border-radius: 0; color: #fff; }
+  .rplate.game .rp-cells i.off { visibility: hidden; }
   /* the foot: who drew it and when */
   footer { margin-top: auto; padding-top: 10px; display: flex; justify-content: space-between; font-size: 15px; font-weight: 700; color: var(--muted); }
+  /* the background art runs under the corners, so the footer's words sit on the same dark wash the tiles use */
+  footer > span:not(:empty) { padding: 3px 11px 4px; border-radius: 8px; background: rgb(8 11 28 / .78); color: var(--ink-2); }
   .hot { color: var(--hot); }
 
   /* ---- the kit: what every board is built from ---- */
@@ -357,21 +367,27 @@
   .banner:has(+ .run), .banner:has(+ .sc-days) { margin-bottom: 0; }
 .sc-empty { width: fit-content; padding: 14px 26px; border: 2px solid var(--rule); border-radius: 14px; background: var(--sheet);
             font-family: var(--font-display); font-size: 24px; font-weight: 900; }
-/* /recent: the plays in order, a section for each day under its date. Days too short to fill a line share it, the last on
-   the line taking what is left; a long day runs on in rows of 11 to 16 tiles, the fewest that keep the page 1350px tall, or 16
-   when none does. A day's share of its line is its width in tiles */
-.sc-line { display: flex; gap: 0 12px; }
-  .sc-days.dense .track.sc-play:has(> .track-body > .track-jacket) .track-stub > strong, .sc-days.dense .track.sc-play:has(> .track-body > .track-jacket) .track-stub > small { display: none; }
-  .sc-days.dense .track.sc-play:has(> .track-body > .track-jacket) .track-foot .mk { width: 18px; height: 18px; }
-  .sc-sheet { display: flex; min-width: 0; }
+/* /recent: one run of tiles with a strip over each row naming its days; scores.py sets --across, --shape and --k, the text scale */
+.sc-marks { display: grid; grid-template-columns: repeat(var(--across), minmax(0, 1fr)); gap: 0 14px; margin: 12px 0 6px; }
+  .sc-mark { display: flex; align-items: center; gap: 14px; height: 28px; min-width: 0; border-bottom: 3px solid var(--edge); font-size: 17px; font-weight: 700;
+             color: var(--muted); white-space: nowrap; overflow: hidden; }
+  .sc-mark b { font-family: var(--font-display); font-size: 21px; font-weight: 900; color: var(--ink); }
   .sc-play .track-score > b { font-size: 21px; }
   .sc-play .track-foot > span { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; white-space: normal; overflow: visible; }
   .sc-play .track-score small, .sc-near .track-score small { font-size: 14px; }
-  /* a day's tiles are small: the marks keep to one line, and the level is left to the difficulty mark and the constant */
+  /* the marks keep to one line, and the level is left to the frame and the constant */
   .track.sc-play:has(> .track-body > .track-jacket) .track-score small { display: none; }
-  .track.sc-play:has(> .track-body > .track-jacket) .track-foot > span { flex-wrap: nowrap; gap: 1px; }
-  .track.sc-play:has(> .track-body > .track-jacket) .track-foot .mk { width: 20px; height: 20px; }
-  .track.sc-play:has(> .track-body > .track-jacket) .track-name .mk { width: 22px; height: 22px; }
+  .track.sc-play:has(> .track-body > .track-jacket) .track-foot > span { flex-wrap: nowrap; gap: 3px; }
+  /* the level is hidden, so the constant moves into its cell and the marks get two */
+  .track.sc-play:has(> .track-body > .track-jacket) { aspect-ratio: var(--shape, 1.25); grid-template-areas: "top top top" "nm nm nm" "sc sc fig" "cs ft ft"; }
+  .track.sc-play:has(> .track-body > .track-jacket) .track-stub > b { font-size: calc(17px * var(--k, 1)); }
+  .track.sc-play:has(> .track-body > .track-jacket) .track-stub > .mk { width: calc(34px * var(--k, 1)); height: calc(34px * var(--k, 1)); }
+  .track.sc-play:has(> .track-body > .track-jacket) .track-name b { font-size: calc(16px * var(--k, 1)); }
+  .track.sc-play:has(> .track-body > .track-jacket) .track-name .mk { width: calc(25px * var(--k, 1)); height: calc(25px * var(--k, 1)); }
+  .track.sc-play:has(> .track-body > .track-jacket) .track-score > b { font-size: calc(21px * var(--k, 1)); }
+  .track.sc-play:has(> .track-body > .track-jacket) .track-stub > strong { font-size: calc(30px * var(--k, 1)); }
+  .track.sc-play:has(> .track-body > .track-jacket) .track-stub > small { font-size: calc(13px * var(--k, 1)); }
+  .track.sc-play:has(> .track-body > .track-jacket) .track-foot .mk { width: calc(27px * var(--k, 1)); height: calc(27px * var(--k, 1)); }
 .sc-unplayed .track-jacket { filter: grayscale(.85); opacity: .7; }
 /* /dxscore: the star counts as a tally of dxstar marks in the banner; a tile's stub carries the points short, its foot the stars now over next */
 .sc-starcount { gap: 4px 30px; }
@@ -381,7 +397,12 @@
   .sc-rung small { font-size: 15px; font-weight: 700; color: var(--ink); }
   .sc-near .sc-next { display: grid; gap: 3px; }
   .sc-near .stars { font-size: 15px; line-height: 1; }
+  /* the game's stars are one picture each, so now and next stand side by side */
+  .sc-near .sc-next:has(.mk) { display: flex; align-items: center; gap: 6px; }
+  .track.sc-near .track-foot .stars .mk { width: 32px; height: 32px; }
   .stars { white-space: nowrap; }
+  /* the game's star for the count, in place of the five */
+  .stars .mk { width: 2.4em; height: 2.4em; vertical-align: middle; }
   /* the dxstar mark inline; the unearned ones are only an outline */
   .dxstar { width: 1.2em; height: 1.2em; vertical-align: -0.22em; margin-right: 1px; }
   .dxstar polygon { fill: var(--gold); stroke: var(--on-bright); stroke-width: 7; stroke-linejoin: round; }
@@ -467,7 +488,7 @@
   .cd-steps { flex: 1; display: grid; grid-auto-rows: minmax(0, 1fr); gap: 12px; }
   .cd-step { --stub: 118px; --tier: var(--gold); }
   .cd-step .track-stub { align-content: center; gap: 2px; color: var(--on-bright); }
-  .cd-step .track-stub .mk { width: 84px; height: 62px; }
+  .cd-step .track-stub .mk { width: 84px; height: 62px; max-width: 106px; }
   .cd-step .track-stub strong { font-size: 32px; }
   .cd-step-figs { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; align-content: center; gap: 6px 12px; padding: 8px 18px 10px; }
   .cd-step-figs dt { font-family: var(--font-display); font-size: 15px; font-weight: 700; color: var(--dim); white-space: nowrap; }
@@ -492,7 +513,7 @@
   .cd-g-empty { fill: var(--ink); font-size: 32px; font-weight: 900; stroke: var(--sheet); stroke-width: 10px; paint-order: stroke; }
   .cd-g-empty.small { fill: var(--dim); font-size: 21px; font-weight: 700; }
   .cd-g-rankmk, .cd-g-pb { position: absolute; transform: translate(-50%, -50%); line-height: 0; }
-  .cd-g-rankmk .mk { width: 66px; height: 44px; }
+  .cd-g-rankmk .mk { width: 66px; height: 44px; max-width: 82px; }
   .cd-g-pb .mk { width: 42px; height: 42px; }
   .cd-hc .cd-jk-title { font-size: 28px; }
   .cd-key { display: grid; gap: 8px; font-family: var(--font-display); font-size: 16px; font-weight: 700; color: var(--dim); }
@@ -509,7 +530,7 @@
   .cd-lp .cd-jk-title { font-size: 30px; }
   .cd-score { --stub: 200px; --tier: var(--gold); margin-top: 12px; }
   .cd-score .track-stub { align-content: center; gap: 6px; padding: 14px 0; color: var(--on-bright); }
-  .cd-score .track-stub .mk { width: 150px; height: 110px; }
+  .cd-score .track-stub .mk { width: 150px; height: 110px; max-width: 180px; }
   .cd-score-body { display: flex; flex-direction: column; justify-content: center; gap: 10px; padding: 18px 30px; min-width: 0; }
   .cd-score-pct { font-family: var(--font-display); font-size: 128px; font-weight: 900; line-height: .95; letter-spacing: -1px; }
   .cd-score-pct small { font-size: 60px; margin-left: 6px; color: var(--dim); }
@@ -519,7 +540,7 @@
   .cd-lp.bare { grid-template-columns: 340px minmax(0, 1fr); }
   .cd-lp.bare .cd-jk-title { font-size: 24px; }
   .cd-lp.bare .cd-score { flex: 1; --stub: 260px; }
-  .cd-lp.bare .cd-score .track-stub .mk { width: 200px; height: 150px; }
+  .cd-lp.bare .cd-score .track-stub .mk { width: 200px; height: 150px; max-width: 240px; }
   .cd-lp.bare .cd-score-pct { font-size: 170px; }
   .cd-judge { --critical: var(--gold); --perfect: color-mix(in srgb, var(--gold) 45%, var(--ink)); --great: var(--pink); --good: var(--mint); --miss: var(--dim);
               flex: 1; display: grid; grid-template-rows: auto; grid-auto-rows: minmax(52px, 1fr); gap: 8px; }

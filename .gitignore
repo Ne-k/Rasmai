@@ -16,6 +16,8 @@ debug/
 
 # caches
 otoge_cache/
+# maimai DX NET's icons, cached at run time beside the database wherever it lives
+game_icons/
 simai_cache/
 astrodx/
 __pycache__/

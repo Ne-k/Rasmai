@@ -11,15 +11,12 @@ from rasmai.bot.ui.views import PagedView, from_cache
 from rasmai.security import public_reason
 from rasmai.storage.db import count_play_history
 from rasmai.images.render import cover_html_factory
-from rasmai.images.pages import recent_image_html
+from rasmai.images.pages import recent_image_html, recent_pages
 from rasmai.images.themes import themed
 from rasmai.bot.builders.history.lastplay import build_lastplay
 from rasmai.bot.builders.history.plays import _day_label, _short_day, recent_plays
 
 logger = logging.getLogger(__name__)
-
-
-PAGE = 12
 
 
 async def build_recent(cached: CachedAnalysis, owner_id: Optional[int] = None, page: int = 0
@@ -36,11 +33,26 @@ async def build_recent(cached: CachedAnalysis, owner_id: Optional[int] = None, p
             days.append((play["day"], [play]))
     pbs = sum(1 for p in plays if p["pb"])
     labelled = [(_day_label(day), group) for day, group in days]
-    shot = None
+    # pages follow the new-look image's split, so a page's fields, menu and image show the same plays; the site's download, which has
+    # no owner and no buttons, gets every play on one page
+    split = recent_pages(labelled) if owner_id is not None else recent_pages(labelled, max(1, len(plays)))
+    pages = max(1, len(split))
+    page = max(0, min(page, pages - 1))
+    shown = [p for chunk in split[page] for p in chunk[1]] if split else []
+    shot, whole = None, ""
     if plays:
-        shot = await _image(cached, "recent", lambda: themed(cached.user_id, recent_image_html)(
-            labelled, player.name, cached.start_rating, player.avatar_base64, cover_html_factory(a.jacket_path), pbs, date_text=today(),
-        ))
+        draw = themed(cached.user_id, recent_image_html)
+        if draw is recent_image_html:
+            shot = await _image(cached, f"recent:{page}" if owner_id is not None else "recent:all", lambda: draw(
+                split[page], player.name, cached.start_rating, player.avatar_base64, cover_html_factory(a.jacket_path), pbs, date_text=today(),
+                page=page, pages=pages, total=len(plays), span=len(days),
+            ))
+        else:
+            # the classic image is one board of every play, whichever page the reply is on
+            shot = await _image(cached, "recent", lambda: draw(
+                labelled, player.name, cached.start_rating, player.avatar_base64, cover_html_factory(a.jacket_path), pbs, date_text=today(),
+            ))
+            whole = " · every play in the image" if shot is not None else ""
     files, avatar_url = message_files(player, shot, "rasmai-recent.png")
     drawn = shot is not None
     embed = discord.Embed(title="Recent plays", color=palette.LOOKUP)
@@ -54,17 +66,7 @@ async def build_recent(cached: CachedAnalysis, owner_id: Optional[int] = None, p
     if not drawn:
         embed.description = (f"**{len(plays)}** plays across **{len(days)}** day{'s' if len(days) != 1 else ''} · "
                              f"**{pbs}** new best{'s' if pbs != 1 else ''} · {b50_hits} on best-50 charts · average **{average:.2f}%**")
-    pages = max(1, (len(plays) + PAGE - 1) // PAGE)
-    page = max(0, min(page, pages - 1))
-    shown = plays[page * PAGE:(page + 1) * PAGE]
-    # one field per day of this page, side by side, so the reply stays wide rather than tall
-    by_day: List[Tuple[str, List[Dict[str, Any]]]] = []
-    for p in shown:
-        if by_day and by_day[-1][0] == p["day"]:
-            by_day[-1][1].append(p)
-        else:
-            by_day.append((p["day"], [p]))
-    for day, group in by_day:
+    for label, group, _whole in split[page]:
         lines = []
         for p in group:
             short = TIER_SHORT.get(p["difficulty"], p["difficulty"][:3].upper())
@@ -76,14 +78,19 @@ async def build_recent(cached: CachedAnalysis, owner_id: Optional[int] = None, p
                 lines.append(f"{clock} {chart_link(p['title'], p['chart_type'], p['difficulty'], p.get('cover', ''), limit=16)} {short}")
                 continue
             lines.append(f"{clock} {chart_link(p['title'], p['chart_type'], p['difficulty'], p.get('cover', ''), limit=16)} {flags}\n-# {short} {level_text(p['level'], p.get('constant'))} · {score}")
+        name = f"{_short_day(label)} · {len(group)}"
         if drawn:
-            add_link_run(embed, f"{_short_day(_day_label(day))} · {len(group)}", lines)
-        else:
-            embed.add_field(name=f"{_short_day(_day_label(day))} · {len(group)}", value=_fit(lines), inline=True)
+            add_link_run(embed, name, lines)
+            continue
+        # six plays to a field, side by side, keep each under Discord's 1024 characters, so a long day loses none of its plays
+        for at in range(0, len(lines), 6):
+            value = _fit(lines[at:at + 6])
+            if len(embed.fields) < 25 and len(embed) + len(name) + len(value) <= 6000:
+                embed.add_field(name=name if not at else f"{_short_day(label)} · continued", value=value, inline=True)
     stored = count_play_history(cached.user_id)
     kept = f" · {stored} plays kept in your history" if stored else ""
     legend = "" if drawn else "PB = matches your current best · B50 = counts toward your rating · "
-    embed.set_footer(text=(f"page {page + 1}/{pages} · " if pages > 1 else "") + f"{legend}days are JST · every play in the image{kept}")
+    embed.set_footer(text=(f"page {page + 1}/{pages} · " if pages > 1 else "") + f"{legend}days are JST{whole}{kept}")
     view = RecentView(owner_id, shown, page, pages, from_cache(owner_id, lambda c, p: build_recent(c, owner_id, p))) if owner_id is not None else None
     return embed, files, view
 

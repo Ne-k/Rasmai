@@ -29,6 +29,9 @@ export function ratingStep(rating: number): number {
   return ["gold", "platinum", "rainbow", "kiwami"].includes(band.key) ? Math.min(4, 1 + Math.floor((rating - band.min) / 250)) : 0;
 }
 
+/** The plate's step star, as polygon points in a 128 box; kept out of RatingPlate.tsx so the share card's route can import it without a client component. */
+export const STAR = "64,13 79.9,47.2 117.3,51.7 89.7,77.3 96.9,114.3 64,96 31.1,114.3 38.3,77.3 10.7,51.7 48.1,47.2";
+
 /** The five cells of the plate: the digits, and how many leading ones are only padding. */
 export function ratingDigits(rating: number): { digits: string[]; pad: number } {
   const text = String(Math.max(0, Math.min(99999, Math.floor(rating || 0))));

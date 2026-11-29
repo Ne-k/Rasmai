@@ -1,16 +1,21 @@
-import type { CSSProperties } from "react";
-import { ratingBand, ratingDigits, ratingStep } from "./band";
+import { useState, type CSSProperties } from "react";
+import { STAR, ratingBand, ratingDigits, ratingStep } from "./band";
+import { useNewLook } from "./bits";
 
-export const STAR = "64,13 79.9,47.2 117.3,51.7 89.7,77.3 96.9,114.3 64,96 31.1,114.3 38.3,77.3 10.7,51.7 48.1,47.2";
-
-/** The rating on its plate, as the images draw it: the band's colour, a cell per digit, a star per 250-point step. */
+/** The rating on its plate, as the images draw it: the band's colour, a cell per digit, a star per 250-point step.
+ *  Under the new look the game's own plate for the band goes under the digits once it has loaded (new-look.css); kiwami has none. */
 export function RatingPlate({ rating }: { rating: number }) {
   const band = ratingBand(rating);
   const { digits, pad } = ratingDigits(rating);
   const stars = ratingStep(rating);
+  const [base, setBase] = useState<"" | "on" | "off">("");
+  const look = useNewLook();
   return (
-    <span className="rplate" style={{ "--band": band.fill } as CSSProperties} role="img"
+    <span className={`rplate${base === "on" ? " game" : ""}`} style={{ "--band": band.fill } as CSSProperties} role="img"
           aria-label={`rating ${rating}, ${band.key}${stars ? `, step ${stars}` : ""}`}>
+      {base === "off" || !look || band.key === "kiwami" ? null : (
+        <img hidden loading="lazy" className="rp-base" src={`/api/game-icon/plate-${band.key}`} alt="" onLoad={() => setBase("on")} onError={() => setBase("off")} />
+      )}
       <span className="rp-side" aria-hidden>
         <span className="rp-label">rating</span>
         {stars ? (

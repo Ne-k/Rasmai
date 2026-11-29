@@ -126,3 +126,18 @@ html:root[data-look="new"] .plate-goal.done .n { color: var(--gold); }
 html:root[data-look="new"] .chance .meter { border: 0; background: var(--card); }
 html:root[data-look="new"] .chance.likely b { color: var(--ok); }
 html:root[data-look="new"] .chance.maybe b { color: var(--gold); }
+
+/* GameMark's picture sits 1px and transparent, not display:none, so the lazy load still fires; it replaces the text only once loaded */
+html:root[data-look="new"] .gm > img { display: inline-block; position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+html:root[data-look="new"] .gm.on > img { position: static; width: auto; height: 1.5em; margin: -.3em 0; opacity: 1; vertical-align: middle; }
+html:root[data-look="new"] .gm.on > .gm-t { display: none; }
+html:root[data-look="new"] .gm-lamp.on > img { height: 2.2em; margin: -.6em 2px -.6em 0; }
+html:root[data-look="new"] .lamp-text:has(.gm.on) .gm-sep { display: none; }
+html:root[data-look="new"] .gm-star.on > img { height: 2em; margin: -.55em 0; }
+/* the game's label carries the difficulty's colour itself, so the chip around it drops its own */
+html:root[data-look="new"] .chip:has(> .gm-diff.on) { align-items: center; padding-left: 0; background: none; color: var(--ink-2); }
+html:root[data-look="new"] .chip .gm-diff.on > img { height: 16px; margin: 0; }
+html:root[data-look="new"] .chip .gm-type.on > img { height: 14px; margin: 0; }
+/* a best-50 tile is too narrow for the labels, and its frame already says the difficulty */
+html:root[data-look="new"] .tbl.b50 .c-title .chip .gm > img { display: none; }
+html:root[data-look="new"] .tbl.b50 td.c-acc .gm-rank.on > img { height: 1.4em; margin: -.25em 0; }

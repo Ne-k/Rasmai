@@ -11,6 +11,17 @@ MARK_DIR = Path(__file__).resolve().parents[2] / "brand" / "emoji" / "png"
 FONTS = (("Zen Maru Gothic", 700, "ZenMaruGothic-700"), ("Zen Maru Gothic", 900, "ZenMaruGothic-900"),
          ("Zen Kaku Gothic New", 400, "ZenKakuGothicNew-400"), ("Zen Kaku Gothic New", 700, "ZenKakuGothicNew-700"))
 
+# mark class to its GAME_ICONS key; game_css draws that picture over our mark once it is cached
+def _game_marks():
+    from rasmai.scraping.scraper.game_icons import GAME_ICONS
+    mark_of = {"rank": "rank", "fc": "lamp", "sync": "lamp", "dxstar": "dxstar", "diff": "gdiff"}
+    return {f"{mark_of[kind]}_{name}": key for key in GAME_ICONS for kind, name in [key.split("-", 1)] if kind in mark_of}
+
+
+GAME_MARKS = _game_marks()
+# the game's rank and difficulty pictures are wider than tall, so these marks keep the picture's aspect ratio
+_WIDE = ("rank_", "gdiff_")
+
 _MARKER = re.compile(r"^<!--\s*@([\w-]+)\s*-->.*$", re.M)
 
 
@@ -59,3 +70,49 @@ def render(name: str, /, **values) -> str:
     :rtype: str
     """
     return template(name).format(**values)
+
+
+def game_has(key: str) -> bool:
+    """Whether the game's picture for one of the names in ``GAME_ICONS`` is cached, so a page can use it; never fetches.
+
+    :param key: Our name for the picture, such as ``"plate-gold"``.
+    :type key: str
+    :rtype: bool
+    """
+    from rasmai.scraping.scraper.game_icons import game_icon_path
+    return game_icon_path(key) is not None
+
+
+def game_css(page: str) -> str:
+    """CSS that draws the game's cached pictures over the marks and rating plates a page uses.
+
+    Only the marks the page shows get a rule, so a page embeds a few pictures rather than the whole set; an uncached one keeps Rasmai's drawing.
+
+    :param page: The page's markup.
+    :type page: str
+    :rtype: str
+    """
+    from rasmai.scraping.scraper.game_icons import game_icon_path
+
+    def data(key: str) -> tuple:
+        path = game_icon_path(key)
+        try:
+            body = path.read_bytes() if path else b""
+        except OSError:
+            body = b""
+        if len(body) < 24:
+            return "", 1, 1
+        # a PNG's width and height sit at fixed offsets in its header
+        return f"data:image/png;base64,{base64.b64encode(body).decode()}", int.from_bytes(body[16:20], "big"), int.from_bytes(body[20:24], "big")
+
+    rules = ""
+    for name in sorted(set(re.findall(r"\bmk-([a-z0-9_]+)", page)) & GAME_MARKS.keys()):
+        uri, width, height = data(GAME_MARKS[name])
+        if uri:
+            wide = f" width: auto !important; max-width: 100%; aspect-ratio: {width} / {height};" if name.startswith(_WIDE) else ""
+            rules += f'.mk.mk-{name} {{ background-image: url("{uri}");{wide} }}\n'
+    for band in sorted(set(re.findall(r"\brplate(?: sm)? game rp-([a-z]+)", page))):
+        uri, _width, _height = data(f"plate-{band}")
+        if uri:
+            rules += f'.rplate.game.rp-{band} {{ background-image: url("{uri}"); }}\n'
+    return rules

@@ -1697,6 +1697,191 @@ def _nameplate_cache():
     return problems
 
 
+@check("a game icon is fetched only by a name in the fixed table and only from maimai DX NET; a name that is not there, or would be a path, fetches and serves nothing")
+def _game_icon_allow_list():
+    import io, pathlib, re, tempfile
+    from rasmai.scraping.scraper import game_icons
+    from rasmai.web.dashboard import files
+    problems = []
+    was_dir = game_icons.GAME_ICON_DIR
+    game_icons.GAME_ICON_DIR = pathlib.Path(tempfile.mkdtemp())
+    game_icons._failed.clear()
+    png = b"\x89PNG\r\n\x1a\n" + b"\0" * 64
+    good = "https://maimaidx-eng.com/maimai-mobile/img/playlog/sssplus.png"
+    answers = {good: (200, "image/png", png),
+               "https://maimaidx-eng.com/maimai-mobile/img/music_icon_fc.png": (200, "text/html", b"<html>sign in</html>"),
+               "https://maimaidx.jp/maimai-mobile/img/music_icon_fc.png": (200, "image/png", png + b"\0" * (1024 * 1024))}
+    calls = []
+
+    class Asked:
+        def __init__(self):
+            self.status, self.headers, self.wfile = 0, {}, io.BytesIO()
+
+        def send_response(self, status):
+            self.status = status
+
+        def send_header(self, name, value):
+            self.headers[name] = value
+
+        def end_headers(self):
+            pass
+
+        def _send_json(self, status, body):
+            self.status = status
+
+    # the site's route lets through only names of this shape, and every name in the table has to pass it
+    route = (ROOT / "web/app/api/game-icon/[key]/route.ts").read_text(encoding="utf-8")
+    shape = re.search(r"if \(!/\^(.+?)\$/\.test\(key\)\)", route)
+    if not shape:
+        problems.append("the site's game-icon route no longer checks the name's shape before asking the bot")
+    for key, path in game_icons.GAME_ICONS.items():
+        if shape and not re.fullmatch(shape[1], key):
+            problems.append(f"{key} is in the table but the site's route would refuse it")
+        if not re.fullmatch(r"(?:[a-z0-9_]+/)?[a-z0-9_]+\.png", path):
+            problems.append(f"{key} maps to {path!r}, which is not a plain file under the site's img folder")
+    fake = _fake_image_get(answers, calls)
+
+    def strict(url, **kwargs):
+        # the design rests on these two: the request stays on the game's own site and carries no one's session
+        if kwargs.get("allow_redirects") is not False or "cookies" in kwargs:
+            problems.append(f"an icon was asked for with redirects allowed or a session: {sorted(kwargs)}")
+        return fake(url, **kwargs)
+
+    with stub_get(game_icons, strict):
+        try:
+            for stranger in ("", "rank-zzz", "plate-kiwami", "../rank-sssp", "rank-sssp/../../x", "rank-sssp.png", "rank:sssp", "RANK-SSSP",
+                             "playlog/sssplus.png", "https://evil.example/x.png", "//evil.example/x.png", "c:\\x", "rank-sssp\x00", "NamePlate/abc"):
+                asked = Asked()
+                files.game_icon(asked, stranger)
+                if game_icons.ensure_game_icon(stranger) or game_icons.game_icon_path(stranger) or asked.status != 404:
+                    problems.append(f"{stranger!r} was taken for one of the game's icons")
+            if calls:
+                problems.append(f"a name outside the table was still fetched: {calls}")
+            asked = Asked()
+            files.game_icon(asked, "rank-sssp")
+            if asked.status != 200 or asked.wfile.getvalue() != png or "immutable" not in asked.headers.get("Cache-Control", ""):
+                problems.append("an icon in the table was not fetched, kept and served with the long cache the other pictures get")
+            if calls != [good] or [p.name for p in game_icons.GAME_ICON_DIR.iterdir()] != ["rank-sssp.png"]:
+                problems.append(f"the icon was not fetched once from its own address and kept under its own name: {calls}")
+            files.game_icon(Asked(), "rank-sssp")
+            if calls != [good]:
+                problems.append("a cached icon was fetched again")
+            calls.clear()
+            asked = Asked()
+            files.game_icon(asked, "fc-fc")
+            if asked.status != 404 or game_icons.game_icon_path("fc-fc") is not None:
+                problems.append("a sign-in page or a megabyte answer was kept as an icon")
+            if any(not url.startswith(("https://maimaidx-eng.com/maimai-mobile/img/", "https://maimaidx.jp/maimai-mobile/img/")) for url in calls):
+                problems.append(f"an icon was asked for somewhere other than maimai DX NET: {calls}")
+            asked_before = len(calls)
+            game_icons.ensure_game_icon("fc-fc")
+            if len(calls) != asked_before:
+                problems.append("an icon that could not be had is asked for again on every request")
+            # a fetch under way holds the lock: a cached icon still answers, and a missing one falls back without queueing
+            import threading
+            seen = {}
+            with game_icons._lock:
+                before = len(calls)
+                # in a thread with a time limit, so a lock that blocks again fails this check rather than hanging it
+                probe = threading.Thread(target=lambda: seen.update(cached=game_icons.ensure_game_icon("rank-sssp"),
+                                                                    missing=game_icons.ensure_game_icon("dxstar-1")), daemon=True)
+                probe.start()
+                probe.join(5)
+            if probe.is_alive() or seen.get("cached") is None:
+                problems.append("a cached icon waited behind a fetch of another one")
+            elif seen.get("missing") is not None or len(calls) != before:
+                problems.append("a missing icon queued behind a fetch under way instead of falling back")
+        finally:
+            game_icons.GAME_ICON_DIR = was_dir
+            game_icons._failed.clear()
+    # with the site down, the first icon tries each host once and the rest are not asked for until the wait is over
+    down = []
+
+    def unreachable(url, **kwargs):
+        down.append(url)
+        raise OSError("site down")
+    game_icons.GAME_ICON_DIR = pathlib.Path(tempfile.mkdtemp())
+    with stub_get(game_icons, unreachable):
+        try:
+            game_icons.ensure_game_icon("dxstar-2")
+            game_icons.ensure_game_icon("dxstar-3")
+            if len(down) != 2:
+                problems.append(f"an unreachable site was asked {len(down)} times for two icons, not once per host")
+        finally:
+            game_icons.GAME_ICON_DIR = was_dir
+            game_icons._failed.clear()
+    return problems
+
+
+@check("the game's icons live only in the cache folder, which git ignores wherever the database is, and none is tracked")
+def _game_icons_untracked():
+    import shutil, subprocess
+    from rasmai.scraping.scraper import game_icons
+    git = shutil.which("git")
+    if not git or not (ROOT / ".git").exists():
+        return []
+    problems = []
+    if game_icons.GAME_ICON_DIR.name != "game_icons":
+        problems.append(f"the cache folder is {game_icons.GAME_ICON_DIR.name}, which .gitignore does not name")
+    for place in ("data/game_icons/rank-sssp.png", "beta/game_icons/plate-gold.png", "game_icons/fc-ap.png"):
+        if subprocess.run([git, "check-ignore", "-q", place], cwd=ROOT).returncode != 0:
+            problems.append(f"{place} would not be ignored by git")
+    tracked = subprocess.run([git, "ls-files", "--", "game_icons", "*/game_icons/*"], cwd=ROOT, capture_output=True, text=True).stdout.split()
+    if tracked:
+        problems.append(f"game icons are tracked by git: {tracked[:5]}")
+    return problems
+
+
+@check("the dashboard shows a game icon only under the new look: its pictures start hidden, give way to their text when they fail, and name only icons in the table")
+def _game_icons_dashboard():
+    import re
+    from rasmai.scraping.scraper.game_icons import GAME_ICONS
+    problems = []
+    dash = ROOT / "web/components/dash"
+    bits = (dash / "bits.tsx").read_text(encoding="utf-8")
+    plate = (dash / "RatingPlate.tsx").read_text(encoding="utf-8")
+    for name, text in (("bits.tsx", bits), ("RatingPlate.tsx", plate)):
+        for tag in re.findall(r"<img[^>]*/api/game-icon/[^>]*/>", text):
+            if not re.match(r"<img hidden loading=\"lazy\" ", tag):
+                problems.append(f"{name}: a game icon is not hidden and lazy to begin with, so the usual look would show or fetch it")
+            if "onError=" not in tag or "onLoad=" not in tag:
+                problems.append(f"{name}: a game icon does not wait for its load or give way when it fails")
+    if bits.count("/api/game-icon/") != 1 or plate.count("/api/game-icon/") != 1:
+        problems.append("the game icons are no longer drawn in the two places this check reads")
+    # every name the site can ask for is one the bot will serve
+    ranks = re.search(r"const GAME_RANKS = \[([^\]]+)\]", bits)
+    tiers = re.search(r"const TIER: Record<string, string> = \{([^}]+)\}", bits)
+    bands = re.findall(r'key: "([a-z]+)"', (dash / "band.ts").read_text(encoding="utf-8"))
+    asked = set(re.findall(r'"((?:fc|sync)-[a-z]+)"', bits)) | {"type-dx", "type-std"} | {f"dxstar-{n}" for n in range(1, 6)}
+    asked |= {"rank-" + r.lower().replace("+", "p") for r in re.findall(r'"([^"]+)"', ranks[1])} if ranks else set()
+    asked |= {"diff-" + key for key in re.findall(r"^\s*(\w+):", tiers[1], re.M)} if tiers else set()
+    asked |= {"plate-" + key for key in bands if key != "kiwami"}
+    if not ranks or not tiers or len(bands) < 12 or len(asked) < 40:
+        problems.append("the names the dashboard asks for could not be read out of bits.tsx and band.ts")
+    problems += [f"the dashboard asks for {name}, which is not in the bot's table" for name in sorted(asked - GAME_ICONS.keys())]
+    # the usual look must not style these: dashboard.css may not name the marks, and every new-look rule must sit under the data-look switch
+    base = (ROOT / "web/app/me/dashboard.css").read_text(encoding="utf-8")
+    if re.search(r"\.gm\b|\.rp-base|\.rplate\.game", base):
+        problems.append("dashboard.css styles the game icons, so the usual look is no longer as it was")
+    for name in ("new-look.css", "new-look-scores.css", "new-look-panels.css"):
+        css = re.sub(r"/\*.*?\*/", "", (ROOT / "web/app/me" / name).read_text(encoding="utf-8"), flags=re.S)
+        for chunk in re.findall(r"([^{}]+)\{", css):
+            depth, start, chunk = 0, 0, chunk.strip()
+            if chunk.startswith("@"):
+                continue
+            parts = []
+            for at, char in enumerate(chunk):
+                depth += (char == "(") - (char == ")")
+                if char == "," and depth == 0:
+                    parts.append(chunk[start:at])
+                    start = at + 1
+            parts.append(chunk[start:])
+            loose = [part.strip() for part in parts if not part.strip().startswith('html:root[data-look="new"]')]
+            if loose:
+                problems.append(f"{name}: {loose[0][:70]!r} applies without the new look switched on")
+    return problems[:8]
+
+
 @check("a shared profile carries the owner's name plate when there is one, and nothing when there is not")
 def _nameplate_public():
     import base64, tempfile, pathlib
