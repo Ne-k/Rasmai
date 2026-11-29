@@ -6,7 +6,7 @@ from rasmai.storage.db import (
     best_recorded_scores, load_judgements, record_area_progress, record_chart_scores, record_rating_point,
     update_account_snapshot,
 )
-from rasmai.config import MAIMAI_BASE_URLS
+from rasmai.config import MAIMAI_BASE_URLS, SNAPSHOT_MAX_AGE
 from rasmai.util import _json_safe
 
 logger = logging.getLogger(__name__)
@@ -277,7 +277,8 @@ def analyzer_from_snapshot(user_id: str, account: Dict[str, Any]) -> Optional[An
         for r in rows
     ]
     analyzer.user_id = user_id
-    analyzer.play_counts = load_play_counts(user_id)
+    # a count only moves with a play, and a stored read is only used while nothing was played since it
+    analyzer.play_counts = load_play_counts(user_id, ttl=SNAPSHOT_MAX_AGE)
     analyzer.recorded_plays = load_recorded_plays(user_id)
     analyzer.judgements = load_judgements(user_id)
     analyzer.recent_songs = list(snapshot.get("recentPlays") or snapshot.get("recent") or [])     # "recent": rows stored before the two were one

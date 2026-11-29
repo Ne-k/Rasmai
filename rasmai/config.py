@@ -233,9 +233,9 @@ def site_label() -> str:
 
 
 PLAY_COUNT_TTL = timedelta(hours=12)
-# a stored read is reused while a light check says nothing changed; after this long it is read in full regardless,
-# so chart constants and the profile never drift for more than a week
-SNAPSHOT_MAX_AGE = timedelta(hours=int(os.getenv("MAIMAI_SNAPSHOT_MAX_AGE_HOURS", "168")))
+# after this long a stored read is redone in full even when a light check sees nothing new; constants, ratings and the new/old split are rebuilt on every load,
+# so this bounds what only a full read refreshes: the song list (charts locked or opened since), the stored profile the public page shows, and the fallback map
+SNAPSHOT_MAX_AGE = timedelta(hours=int(os.getenv("MAIMAI_SNAPSHOT_MAX_AGE_HOURS", "720")))
 # a command run this long after the last check of maimai DX NET checks again before answering from memory
 RECHECK_AFTER = timedelta(minutes=int(os.getenv("MAIMAI_RECHECK_MINUTES", "3")))
 

@@ -369,6 +369,53 @@ def _one_read():
     return problems
 
 
+@check("a light check that finds only plays it stored before keeps the stored read")
+def _idle_check_changes_nothing():
+    import asyncio, pathlib, tempfile, types
+    import rasmai.bot.builders.results.stored as stored
+    from rasmai.storage.db import connection as store
+
+    asked = []
+
+    class Probe:
+        events_read_at = None
+
+        def _normalize_official_song_name(self, name):
+            return name
+
+        def fetch_official_check(self, token, region, with_areas=True):
+            asked.append(with_areas)
+            return types.SimpleNamespace(total_play_count=600, rating=13597), [
+                {"songName": "Song", "musicType": "dx", "difficulty": "master", "achievement": 1005000,
+                 "playedAt": "2026-10-02T13:05:00+09:00", "idx": "1"}]
+
+    account = {"officialProfile": {"totalPlayCount": 600, "rating": 13597}}
+    kept = stored.MaimaiRatingAnalyzer, stored.collect_judgements, store.DATABASE_PATH
+    stored.MaimaiRatingAnalyzer, stored.collect_judgements = Probe, lambda *a, **k: 0
+    store.DATABASE_PATH, store._database_ready = pathlib.Path(tempfile.mkdtemp()) / "idle.sqlite3", False
+    problems = []
+
+    async def twice():
+        try:
+            await stored._light_check("idle", account, "token", "intl")
+            problems.append("a play never stored before did not call for a full read")
+        except stored.Changed:
+            pass
+        try:
+            await stored._light_check("idle", account, "token", "intl", with_areas=False)
+        except stored.Changed as why:
+            problems.append(f"an account with nothing new was sent to a full read: {why}")
+
+    try:
+        asyncio.run(twice())
+        if asked != [True, False]:
+            problems.append(f"the map pages were not left out when asked: {asked}")
+    finally:
+        stored.MaimaiRatingAnalyzer, stored.collect_judgements, store.DATABASE_PATH = kept
+        store._database_ready = False
+    return problems
+
+
 @check("a play page met with a session maimai has closed signs in again rather than failing")
 def _stale_session():
     from rasmai.bot.builders.history.lastplay import play_detail

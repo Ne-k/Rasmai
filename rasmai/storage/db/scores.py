@@ -8,7 +8,7 @@ from rasmai.util import _json_safe, instant
 
 
 def load_play_counts(
-    user_id: str, latest_plays: Optional[Dict[Tuple[str, str, str], datetime]] = None
+    user_id: str, latest_plays: Optional[Dict[Tuple[str, str, str], datetime]] = None, ttl: timedelta = PLAY_COUNT_TTL
 ) -> Dict[Tuple[str, str, str], int]:
     """Per-chart play counts scraped earlier for this user, if still fresh.
 
@@ -18,6 +18,8 @@ def load_play_counts(
 
     :param user_id: The Discord user id.
     :type user_id: str
+    :param ttl: How long a count stays fresh.
+    :type ttl: timedelta
     :rtype: Dict[Tuple[str, str, str], int]
     """
     connection = get_database_connection()
@@ -28,7 +30,7 @@ def load_play_counts(
     finally:
         connection.close()
     now = datetime.now()
-    cutoff = now - PLAY_COUNT_TTL
+    cutoff = now - ttl
     unknown_cutoff = now - timedelta(hours=1)
     counts: Dict[Tuple[str, str, str], int] = {}
     for row in rows:
@@ -78,8 +80,9 @@ def record_chart_scores(user_id: str, rows: List[Tuple[Any, ...]]) -> int:
 
     :param user_id: The Discord user id.
     :type user_id: str
-    :param rows: The rows to render.
+    :param rows: The score rows to store.
     :type rows: List[Tuple[Any, ...]]
+    :returns: How many rows were new; a row already held only gets its judgement filled in.
     :rtype: int
     """
     if not rows:
@@ -87,7 +90,10 @@ def record_chart_scores(user_id: str, rows: List[Tuple[Any, ...]]) -> int:
     connection = get_database_connection()
     try:
         with connection:
-            cursor = connection.executemany(
+            # rowcount counts the upsert of a play already held as a change, which made every check see new plays
+            connection.execute("BEGIN IMMEDIATE")
+            held = connection.execute("SELECT COUNT(*) FROM chart_scores WHERE user_id = ?", (user_id,)).fetchone()[0]
+            connection.executemany(
                                 "INSERT INTO chart_scores (user_id, chart_key, played_at, achievement, dx_score, fc, fs, source, max_dx, track, judgement) "
                                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
                                 "ON CONFLICT(user_id, chart_key, played_at) DO UPDATE SET judgement = "
@@ -97,7 +103,7 @@ def record_chart_scores(user_id: str, rows: List[Tuple[Any, ...]]) -> int:
                                     json.dumps(_json_safe(row[9]), ensure_ascii=False) if len(row) > 9 and row[9] else "")
                  for row in rows],
             )
-            return cursor.rowcount if cursor.rowcount is not None else 0
+            return connection.execute("SELECT COUNT(*) FROM chart_scores WHERE user_id = ?", (user_id,)).fetchone()[0] - held
     finally:
         connection.close()
 

@@ -4,7 +4,7 @@ import asyncio
 import discord
 import logging
 
-from rasmai.bot.state.cache import CachedAnalysis, cache_put
+from rasmai.bot.state.cache import ANALYSIS_TTL, CachedAnalysis, cache_put
 from rasmai.errors import expected
 from rasmai.bot.core import relink_reply, relink_told, watch
 from rasmai.bot.tasks.chart_db import resolve_unknown_later
@@ -117,11 +117,14 @@ def _attach_areas(user_id: str, cached: CachedAnalysis) -> None:
         cached.analyzer.events_data, cached.analyzer.events_read_at = fresh
 
 
-async def _light_check(user_id: str, account: Dict[str, Any], token: str, region: str) -> Tuple[Any, List[Dict[str, Any]]]:
+async def _light_check(user_id: str, account: Dict[str, Any], token: str, region: str,
+                       with_areas: bool = True) -> Tuple[Any, List[Dict[str, Any]]]:
     """Sign in and read the profile and recent plays; raise Changed when the stored scores are out of date.
 
     New plays are recorded as they would be by the daily read. Any of them, a changed play
     count or a changed rating means a full read is due. Errors from maimai propagate.
+    The map pages are skipped when `with_areas` is off: the map changes only with a play,
+    and a play sends the account to a full read that reads the map itself.
 
     :param user_id: The Discord user id.
     :type user_id: str
@@ -131,11 +134,13 @@ async def _light_check(user_id: str, account: Dict[str, Any], token: str, region
     :type token: str
     :param region: ``"intl"``, ``"jp"`` or ``"cn"``.
     :type region: str
+    :param with_areas: Whether to read the map pages as well.
+    :type with_areas: bool
     :rtype: Tuple[Any, List[Dict[str, Any]]]
     """
     probe = await asyncio.to_thread(MaimaiRatingAnalyzer)
     probe.stored_details = await asyncio.to_thread(judgement_pages, user_id)
-    player, plays = await asyncio.to_thread(probe.fetch_official_check, token, region)
+    player, plays = await asyncio.to_thread(probe.fetch_official_check, token, region, with_areas)
     added = await asyncio.to_thread(record_plays, user_id, probe, plays)
     # the judgement pages of new plays are read behind the command, not in front of it
     asyncio.get_running_loop().run_in_executor(None, collect_judgements, user_id, probe, plays, region)
@@ -178,7 +183,10 @@ async def _still_current(user_id: str, cached: CachedAnalysis) -> bool:
         return True
     region = str(account.get("region", "intl")).strip().lower()
     try:
-        player, plays = await _light_check(user_id, account, token, region if region in MAIMAI_BASE_URLS else "intl")
+        # the map is read again only when the copy's own is older than the copy may live, as one built during downtime is
+        read_at = cached.analyzer.events_read_at
+        player, plays = await _light_check(user_id, account, token, region if region in MAIMAI_BASE_URLS else "intl",
+                                           with_areas=read_at is None or datetime.now() - read_at > ANALYSIS_TTL)
     except Changed as why:
         logger.info("memory copy for %s is out of date: %s", user_id, why)
         return False

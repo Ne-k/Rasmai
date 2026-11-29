@@ -69,11 +69,12 @@ _inflight: Dict[str, "asyncio.Future[Optional[CachedAnalysis]]"] = {}
 async def load_analysis(interaction: discord.Interaction, force: bool = False) -> Optional[CachedAnalysis]:
     """The user's analysis, from memory, from the stored read, or from maimai DX NET, in that order.
 
-    Memory holds finished analyses for a few minutes so switching views never re-reads.
+    Memory holds finished analyses for up to an hour so switching views never re-reads.
     After that the stored read is reused for as long as a light check of maimai DX NET
-    (profile and recent plays, a few seconds) says nothing has changed; a full read of
-    every score page happens only when it has, when the stored read is a week old, or
-    when `force` asks for it. A second command from the same person while their scores
+    (profile and recent plays, a few seconds) says nothing has changed; the reply mentions
+    the check only when it runs long. A full read of every score page happens only when
+    something has changed, when the stored read is a month old, or when `force` asks for it.
+    A second command from the same person while their scores
     are being read waits for that read instead of starting another, and so does one that
     finds a read from the website under way, for up to `reads.WAIT_LIMIT`. Replies on its own
     when no account is linked and returns None.

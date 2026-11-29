@@ -138,6 +138,15 @@ async def _kamaitachi_analysis(interaction: discord.Interaction, user_id: str, a
         return stored
 
 
+CHECK_QUIET = 4.0     # seconds the new-play check may take before the reply says what it is waiting for
+
+
+async def _say_checking(progress: Progress) -> None:
+    await asyncio.sleep(CHECK_QUIET)
+    progress.waiting = "I'm checking maimai DX NET for new plays."
+    await progress.flush(force=True)
+
+
 async def _fresh_analysis(interaction: discord.Interaction, user_id: str, force: bool = False) -> Optional[CachedAnalysis]:
     account = await asyncio.to_thread(get_connected_account, user_id)
     if account and not account.get("token") and account.get("kamaitachi"):
@@ -163,13 +172,15 @@ async def _fresh_analysis(interaction: discord.Interaction, user_id: str, force:
         await interaction.edit_original_response(content=f"{down} Try again once it is back; `/ping` shows the schedule.",
                                                  embed=None, attachments=[], view=None)
         return None
-    # show the bar before the new-play check, which signs in to maimai DX NET and can take a while
     progress = Progress(interaction)
     try:
         if not force:
-            progress.waiting = "I'm checking maimai DX NET for new plays."
-            await progress.flush(force=True)
-            stored = await _stored_analysis(interaction, user_id, account, token, region)
+            # a check that answers within CHECK_QUIET stays under Discord's thinking; a bar on every command looked like a full read each time
+            slow = asyncio.ensure_future(_say_checking(progress))
+            try:
+                stored = await _stored_analysis(interaction, user_id, account, token, region)
+            finally:
+                slow.cancel()
             if stored is not None:
                 return stored
         progress.waiting = ""
