@@ -49,16 +49,34 @@ def _progress_svg(points: Sequence[Dict[str, Any]], width: int = 2290, height: i
     rating_line = " ".join(f"{X(t):.1f},{Y(v):.1f}" for t, v in zip(stamps, ratings))
     floor = height - mb
     parts.append(f'<polygon points="{ml},{floor} {rating_line} {X(t1):.1f},{floor}" class="ch-band"/>')
+    line = [(X(t), Y(v)) for t, v in zip(stamps, ratings)]
+
+    def crosses(left: float, right: float, top: float, bottom: float) -> bool:
+        # whether the rating line passes through the box: each segment is cut to the box's width and its y-range tested
+        if len(line) == 1:
+            return left <= line[0][0] <= right and top < line[0][1] < bottom
+        for (xa, ya), (xb, yb) in zip(line, line[1:]):
+            a, b = max(left, xa), min(right, xb)
+            if a > b or xb <= xa:
+                continue
+            ys = [ya + (yb - ya) * (x - xa) / (xb - xa) for x in (a, b)]
+            if min(ys) < bottom and max(ys) > top:
+                return True
+        return False
+
     for milestone in range((y0 // 1000 + 1) * 1000, y1, 1000):
         # a thousand is a line across with its figure on a gold tag at the left
         label = f"{milestone:,}"
         wide = 30 + 14 * len(label)
+        # the tag drops below its line when the rating line would cross it above
+        up = Y(milestone) - 46 if not crosses(ml + 10, ml + 40 + wide, Y(milestone) - 62, Y(milestone) + 4) else Y(milestone) + 10
         parts.append(f'<line x1="{ml}" y1="{Y(milestone):.1f}" x2="{width - mr + 40}" y2="{Y(milestone):.1f}" class="pg-thousand"/>'
-                     f'<rect x="{ml + 10}" y="{Y(milestone) - 46:.1f}" width="{wide}" height="36" rx="8" class="pg-tag"/>'
-                     f'<text x="{ml + 10 + wide / 2}" y="{Y(milestone) - 20:.1f}" text-anchor="middle" class="pg-tag-text">{label}</text>')
-    parts.append(f'<polyline points="{total_line}" class="pg-total"/>')
+                     f'<rect x="{ml + 10}" y="{up:.1f}" width="{wide}" height="36" rx="8" class="pg-tag"/>'
+                     f'<text x="{ml + 10 + wide / 2}" y="{up + 26:.1f}" text-anchor="middle" class="pg-tag-text">{label}</text>')
+    # the best-50 sum runs close to the rating, so its dots are drawn over the rating line
     parts.append(f'<polyline points="{rating_line}" class="pg-key"/><polyline points="{rating_line}" class="pg-line"/>')
-    # a marker a reading while they can be told apart; a long history is the line alone
+    parts.append(f'<polyline points="{total_line}" class="pg-total"/>')
+    # a marker on each reading while they can be told apart; a long history is the line alone
     if len(points) <= 60:
         for t, v in zip(stamps, ratings):
             parts.append(f'<circle cx="{X(t):.1f}" cy="{Y(v):.1f}" r="13" class="pg-dot"/><circle cx="{X(t):.1f}" cy="{Y(v):.1f}" r="5" class="pg-pip"/>')
