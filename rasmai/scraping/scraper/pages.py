@@ -9,7 +9,7 @@ from urllib.parse import urlparse
 
 from rasmai.config import get_maimai_base_url
 from rasmai.scraping.otoge.search import search_song
-from rasmai.scraping.scraper.session import SessionRejected
+from rasmai.scraping.scraper.session import SessionRejected, SignedOutMidRead
 from rasmai.engine.analysis import calculate_rating, loose_title
 from rasmai.storage.models import SongInfo
 
@@ -52,8 +52,8 @@ class ScorePages:
                 # (the player opening the site on their phone, say) says nothing about the password. Treated
                 # as a lost session it marked the account expired, stopped its reads and started the
                 # deletion clock on a sign-in that still worked; as a passing failure the next read retries.
-                raise ValueError("maimaidx.jp signed this read out part way through, usually because the account was "
-                                 "opened somewhere else at the same moment. Try again in a few minutes.")
+                raise SignedOutMidRead("maimaidx.jp signed this read out part way through, usually because the account was "
+                                       "opened somewhere else at the same moment. Try again in a few minutes.")
             if "/maimai-mobile/error" in location:
                 raise SessionRejected(
                     "maimai DX NET signed this session out part way through the read. That usually means the "

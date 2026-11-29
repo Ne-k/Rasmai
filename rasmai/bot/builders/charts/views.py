@@ -161,6 +161,7 @@ class SongView(OwnerOnlyView):
         async def callback(interaction: discord.Interaction) -> None:
             from rasmai.bot.state.cache import cache_get
             from rasmai.bot.builders.history import build_lastplay
+            from rasmai.bot.builders.history.lastplay import play_failed
             await interaction.response.defer()
             cached = cache_get(str(self.owner_id))
             if cached is None:
@@ -169,8 +170,7 @@ class SongView(OwnerOnlyView):
             try:
                 embed, files, view = await build_lastplay(cached, self.owner_id, position)
             except Exception as error:
-                logger.exception("last play button failed")
-                await interaction.followup.send(f"Couldn't read that play: {public_reason(error)}", ephemeral=True)
+                await play_failed(interaction, self.owner_id, error, "last play button failed")
                 return
             await interaction.edit_original_response(embed=embed, attachments=files, view=view)
             if view is not None:

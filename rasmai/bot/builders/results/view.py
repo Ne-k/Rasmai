@@ -8,7 +8,7 @@ from rasmai.bot.state.cache import ANALYSIS_TTL, CachedAnalysis, cache_get
 from rasmai.bot.core import command_context, interaction_gone, private_only, relink_reply, relink_told, tell_it_is_ready
 from rasmai.errors import report
 from rasmai.bot.ui.views import OwnerOnlyView
-from rasmai.scraping.scraper import SessionRejected
+from rasmai.scraping.scraper import SessionRejected, SignedOutMidRead
 from rasmai.config import support_line
 from rasmai.security import public_reason
 from rasmai.bot.ui.login import send_login_card
@@ -52,6 +52,9 @@ async def failure_reply(interaction: discord.Interaction, failure: str, error: E
         text, view = relink_reply((account or {}).get("sessionExpired") or "")
         relink_told(user_id)        # this reply says it, so the reminder after the command does not
         return {"content": text, "view": view}
+    if isinstance(error, SignedOutMidRead):
+        # the stored sign-in still works and only this read was signed out, so the reason's try-again is the reply and there is no bug to report
+        return {"content": f"{failure}\n-# {public_reason(error)}", "view": None}
     if interaction_gone(error):
         # the read outlasted the fifteen minutes Discord keeps a command open for: nothing broke, and the reply cannot be edited any more,
         # so they are told by message. The edit this returns for will be refused too, which every caller already shrugs off

@@ -1,5 +1,4 @@
 from typing import Any, Dict, List, Optional, Tuple
-import logging
 
 import discord
 from rasmai.bot.ui import palette
@@ -8,15 +7,12 @@ from rasmai.bot.state.cache import CachedAnalysis, cache_get
 from rasmai.bot.ui.formatting import TIER_SHORT, _fit, add_link_run, chart_link, level_text, message_files, stamp, today
 from rasmai.bot.ui import emoji
 from rasmai.bot.ui.views import PagedView, from_cache
-from rasmai.security import public_reason
 from rasmai.storage.db import count_play_history
 from rasmai.images.render import cover_html_factory
 from rasmai.images.pages import recent_image_html, recent_pages
 from rasmai.images.themes import themed
-from rasmai.bot.builders.history.lastplay import build_lastplay
+from rasmai.bot.builders.history.lastplay import build_lastplay, play_failed
 from rasmai.bot.builders.history.plays import _day_label, _short_day, recent_plays
-
-logger = logging.getLogger(__name__)
 
 
 async def build_recent(cached: CachedAnalysis, owner_id: Optional[int] = None, page: int = 0
@@ -120,8 +116,7 @@ class RecentView(PagedView):
             try:
                 embed, files, view = await build_lastplay(cached, self.owner_id, int(menu.values[0]))
             except Exception as error:
-                logger.exception("playlog detail failed")
-                await interaction.followup.send(f"Couldn't read that play: {public_reason(error)}", ephemeral=True)
+                await play_failed(interaction, self.owner_id, error, "playlog detail failed")
                 return
             await interaction.edit_original_response(embed=embed, attachments=files, view=view)
             if view is not None:

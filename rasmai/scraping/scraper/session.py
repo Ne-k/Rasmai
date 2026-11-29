@@ -15,6 +15,11 @@ class SessionRejected(ValueError):
     """maimai DX NET did not accept the saved sign-in; the player has to link again."""
 
 
+class SignedOutMidRead(ValueError):
+    """maimai DX NET signed a read out part way through, usually because the account was opened elsewhere, while the stored sign-in still works.
+    The player is told to try again instead of relinking, and it is never reported as a bug."""
+
+
 class RequestPacer:
     """Spaces the requests this process sends to maimai DX NET, across every thread.
 

@@ -13,10 +13,11 @@ from rasmai.bot.ui.formatting import TIER_NAMES, message_files, stamp, today
 from rasmai.web.links import chart_url
 from rasmai.bot.ui import emoji
 from rasmai.bot.ui.views import OwnerOnlyView
-from rasmai.scraping.scraper import SessionRejected
+from rasmai.errors import expected
+from rasmai.scraping.scraper import SessionRejected, SignedOutMidRead
 from rasmai.security import public_reason
 from rasmai.storage.db import get_connected_account, mark_session_expired
-from rasmai.bot.core import try_render
+from rasmai.bot.core import relink_reply, relink_told, try_render
 from rasmai.images.cards import play_card_html
 from rasmai.images.render import cover_html_factory
 from rasmai.images.pages import stars_for
@@ -59,12 +60,18 @@ def play_detail(cached: CachedAnalysis, idx: str) -> Dict[str, Any]:
             _sign_in(cached)      # an analysis loaded from the stored copy has never signed in
         try:
             detail = a.fetch_playlog_detail(idx, cached.region)
-        except SessionRejected:
-            # maimai signs a session out when the account is opened elsewhere, and the one held in
+        except (SessionRejected, SignedOutMidRead):
+            # maimai signs a session out when the account is opened elsewhere (Japan reports it as SignedOutMidRead), and the one held in
             # memory outlives the read that made it, so a button pressed later meets a dead session.
             # One fresh sign-in costs a round trip and saves the player a /login they did not need.
             _sign_in(cached)
-            detail = a.fetch_playlog_detail(idx, cached.region)
+            try:
+                detail = a.fetch_playlog_detail(idx, cached.region)
+            except SessionRejected as error:
+                # _sign_in above raises SessionRejected when the stored login is dead, so a refusal here means the account
+                # was opened elsewhere mid-read and the player only needs to try again
+                raise SignedOutMidRead("maimai DX NET signed this read out part way through, usually because your account is open on the "
+                                       "site or at a cabinet. Try again once you're done there.") from error
         cached.extras[slot] = detail
         record = next((r for r in a.recent_songs or [] if str(r.get("idx", "")) == idx), None)
         if record:
@@ -75,6 +82,34 @@ def play_detail(cached: CachedAnalysis, idx: str) -> Dict[str, Any]:
             except Exception:
                 logger.exception("Could not store a judgement page")
     return detail
+
+
+async def play_failed(interaction: discord.Interaction, owner_id: int, error: Exception, what: str) -> None:
+    """Tell the player why a play would not open: the relink message when maimai refused the sign-in, otherwise the reason.
+    A sign-out mid-read is not logged, maimai DX NET or the network saying no is logged quietly, and anything else is logged as an error.
+
+    :param interaction: The button or menu press, already deferred.
+    :type interaction: discord.Interaction
+    :param owner_id: Whose results these are.
+    :type owner_id: int
+    :param error: What went wrong.
+    :type error: Exception
+    :param what: The text the log line starts with.
+    :type what: str
+    """
+    if isinstance(error, SessionRejected):
+        user_id = str(owner_id)
+        account = await asyncio.to_thread(get_connected_account, user_id, False)
+        text, view = relink_reply((account or {}).get("sessionExpired") or "")
+        relink_told(user_id)
+        await interaction.followup.send(text, view=view, ephemeral=True)
+        return
+    if isinstance(error, SignedOutMidRead):
+        await interaction.followup.send(public_reason(error), ephemeral=True)
+        return
+    quiet = expected(error)
+    (logger.info if quiet else logger.error)("%s: %s", what, public_reason(error), exc_info=None if quiet else error)
+    await interaction.followup.send(f"Couldn't read that play: {public_reason(error)}", ephemeral=True)
 
 
 def _sign_in(cached: CachedAnalysis) -> None:
@@ -212,8 +247,7 @@ class LastPlayView(OwnerOnlyView):
             try:
                 embed, files, view = await build_lastplay(cached, self.owner_id, self.position + delta)
             except Exception as error:
-                logger.exception("playlog detail failed")
-                await interaction.followup.send(f"Couldn't read that play: {public_reason(error)}", ephemeral=True)
+                await play_failed(interaction, self.owner_id, error, "playlog detail failed")
                 return
             await interaction.edit_original_response(embed=embed, attachments=files, view=view)
             if view is not None:

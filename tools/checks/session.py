@@ -466,10 +466,96 @@ def _stale_session():
             problems.append("a dead token should have raised")
         except SessionRejected:
             pass
+        # a working sign-in followed by a refused page means the account was opened elsewhere, so the player is told to try again
+        from rasmai.scraping.scraper import SignedOutMidRead
+        analyzer.fetch_official_player_profile = lambda token, region: None
+        analyzer.fetch_playlog_detail = lambda idx, region: (_ for _ in ()).throw(SessionRejected("signed out again"))
+        try:
+            play_detail(cached, "5,6")
+            problems.append("a page refused after a working sign-in should have raised")
+        except SignedOutMidRead as error:
+            # the player sees this text through public_reason, which cuts at 160 characters
+            if len(str(error)) > 160 or "try again" not in str(error).lower():
+                problems.append(f"the try-again message is too long for public_reason or lost its try again: {error}")
+        except SessionRejected:
+            problems.append("a page refused after a working sign-in asked for a relink, though the sign-in worked")
+        # Japan reports a session signed out mid-read as SignedOutMidRead, and the fresh sign-in is still tried for it
+        japan = Analyzer()
+        japan.fetch_playlog_detail = lambda idx, region: (
+            {"notes": {}, "achievement": 99.0} if japan.signed_in else (_ for _ in ()).throw(SignedOutMidRead("signed out")))
+        cached_jp = CachedAnalysis(user_id="1", region="jp", analyzer=japan, recommendations=[], value_charts=[])   # type: ignore[arg-type]
+        if not play_detail(cached_jp, "7,8") or japan.signed_in != 1:
+            problems.append(f"a Japan page signed out mid-read was not retried after a fresh sign-in (signed in {japan.signed_in} times)")
     except Exception as error:
         problems.append(f"{type(error).__name__}: {error}")
     finally:
         lastplay.get_connected_account = kept
+    return problems
+
+
+@check("a play button or command signed out mid-read says to try again and reports nothing, a refused sign-in gets the relink message, "
+       "maimai or the network saying no is logged quietly, and anything else is logged as an error once")
+def _play_button_signed_out():
+    import asyncio, logging
+    import rasmai.bot.builders.history.lastplay as lastplay
+    import rasmai.bot.builders.results.view as view
+    from rasmai.scraping.scraper import SessionRejected, SignedOutMidRead
+
+    class Followup:
+        def __init__(self):
+            self.sent = []
+
+        async def send(self, text, **kwargs):
+            self.sent.append((text, kwargs.get("view")))
+
+    class Press:
+        def __init__(self):
+            self.followup = Followup()
+
+    class Logged(logging.Handler):
+        def __init__(self):
+            super().__init__()
+            self.records = []
+
+        def emit(self, record):
+            self.records.append(record)
+
+    logged = Logged()
+    lastplay.logger.addHandler(logged)
+    view.logger.addHandler(logged)
+    kept = lastplay.get_connected_account
+    errors = lambda: [r for r in logged.records if r.levelno >= logging.ERROR]
+    mid_read = SignedOutMidRead("maimai DX NET signed this read out part way through. Try again once you're done there.")
+    problems = []
+    try:
+        lastplay.get_connected_account = lambda user_id, with_snapshot=True: {"token": "x", "sessionExpired": ""}
+        press = Press()
+        asyncio.run(lastplay.play_failed(press, 1, mid_read, "playlog detail failed"))
+        if logged.records:
+            problems.append("a play signed out mid-read was logged")
+        if not press.followup.sent or "try again" not in press.followup.sent[0][0].lower():
+            problems.append(f"a play signed out mid-read did not say to try again: {press.followup.sent}")
+        press = Press()
+        asyncio.run(lastplay.play_failed(press, 2, SessionRejected("refused"), "playlog detail failed"))
+        if logged.records or not press.followup.sent or press.followup.sent[0][1] is None or "relink" not in press.followup.sent[0][0]:
+            problems.append(f"a refused sign-in did not get the relink message and its button: {press.followup.sent}")
+        reply = asyncio.run(view.failure_reply(None, "Something went wrong reading that play.", mid_read))
+        if errors() or "try again" not in (reply.get("content") or "").lower():
+            problems.append(f"a command signed out mid-read was reported, or did not say to try again: {reply}")
+        press = Press()
+        asyncio.run(lastplay.play_failed(press, 3, ValueError("Failed to fetch official page: HTTP 503"), "playlog detail failed"))
+        if errors():
+            problems.append("maimai answering with an error page should be logged quietly, not as an error")
+        press = Press()
+        asyncio.run(lastplay.play_failed(press, 4, RuntimeError("boom"), "playlog detail failed"))
+        if len(errors()) != 1:
+            problems.append("a failure that is not maimai or the network saying no should be logged as an error, once")
+    except Exception as error:
+        problems.append(f"{type(error).__name__}: {error}")
+    finally:
+        lastplay.get_connected_account = kept
+        view.logger.removeHandler(logged)
+        lastplay.logger.removeHandler(logged)
     return problems
 
 
