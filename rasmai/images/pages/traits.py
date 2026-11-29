@@ -162,7 +162,9 @@ def traits_image_html(axes: Sequence[Dict[str, Any]], weak: Sequence[Dict[str, A
             out += (f'<div class="pg-trait pg-tk {tone}{"" if item.get("verified") else " unsure"}"><b>{off:+.2f}</b>'
                     f'<div class="pg-trait-what"><span>{label}</span><small>{item["count"]} '
                     f'{"play" if item.get("dimension") == "judgement" else "chart"}{"" if item["count"] == 1 else "s"}{mark}</small>'
-                    f'<div class="pg-bar"><i style="width:{abs(off) / scale * 100:.0f}%"></i></div></div></div>')
+                    # a full-length fill shrinks (flex) to leave the arrowhead after it room on any bar width
+                    f'<div class="pg-scale"><small>0</small><div class="pg-bar"><i style="width:{abs(off) / scale * 100:.0f}%"></i><s></s></div></div>'
+                    f'</div></div>')
         return out or '<div class="pg-trait pg-tk none">nothing stands out yet</div>'
 
     def bold(text: str) -> str:
