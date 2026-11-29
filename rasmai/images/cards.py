@@ -71,19 +71,19 @@ def song_card_html(title: str, artist: str, genre: str, version_label: str, cove
             frame = ink
         meta = []
         if r.get("notes"):
-            meta.append(f'<b>{r["notes"]:,}</b> notes')
+            meta.append(f'<span><b>{r["notes"]:,}</b> notes</span>')
         if r.get("designer"):
-            meta.append(_esc(r["designer"]))
+            meta.append(f'<span class="cd-by">{_esc(r["designer"])}</span>')
         if r.get("played"):
             score = f'<b>{r["accuracy"]:.4f}%</b>'
             marks = rank_mark(r["rank"]) + lamp_marks(r.get("fc"), r.get("fs"))
             worth = str(r["rating"])
             if r.get("max_dx"):
-                meta.append(f'DX <b>{r["dx"]:,}</b> / {r["max_dx"]:,} <span class="stars">{star_marks(r["stars"])}</span>')
+                meta.append(f'<span>DX <b>{r["dx"]:,}</b> / {r["max_dx"]:,} <span class="stars">{star_marks(r["stars"])}</span></span>')
             elif r.get("dx"):
-                meta.append(f'DX <b>{r["dx"]:,}</b>')
+                meta.append(f'<span>DX <b>{r["dx"]:,}</b></span>')
             if r.get("plays"):
-                meta.append(f'{mark("plays")}<b>{r["plays"]}</b> play{"s" if r["plays"] != 1 else ""}')
+                meta.append(f'<span>{mark("plays")}<b>{r["plays"]}</b> play{"s" if r["plays"] != 1 else ""}</span>')
         else:
             score, marks, worth = '<span class="cd-never">never played</span>', "", "—"
         flag = '<em class="cd-pick">This chart</em>' if pick else ""
@@ -94,7 +94,7 @@ def song_card_html(title: str, artist: str, genre: str, version_label: str, cove
           <div class="cd-diff-body">
             <div class="track-name"><b>{label}</b>{kind_mark(r["chart_type"])}{flag}</div>
             <div class="cd-diff-score">{score}<span class="cd-marks">{marks}</span></div>
-            <div class="cd-diff-meta">{"".join(f"<span>{m}</span>" for m in meta)}</div>{note}
+            <div class="cd-diff-meta">{"".join(meta)}</div>{note}
           </div>
         </div>"""
     # what the reply's text used to say about the chart it opened on, a line each; where a line lists things, commas for the embed's dots
@@ -109,8 +109,10 @@ def song_card_html(title: str, artist: str, genre: str, version_label: str, cove
                    f'<div class="cd-tags">{tags}</div>' + (f'<div class="cd-about">{about}</div>' if about else ""))
     # past five charts (a song with standard and DX charts) the tiles run in two columns so the card stays landscape
     tall = len(rows) if len(rows) <= 5 else -(-len(rows) // 2)
+    # five tiles down are packed tight to fit the card, and one or two are set large to fill it
+    shape = (" two" if len(rows) > 5 else "") + (" tight" if tall >= 5 else "") + (" few" if len(rows) <= 2 else "")
     middle = panel("pink run cd-grow", "Difficulties",
-                   f'<div class="cd-diffs{" two" if len(rows) > 5 else ""}" style="--rows:{max(1, tall)};">{tickets}</div>',
+                   f'<div class="cd-diffs{shape}" style="--rows:{max(1, tall)};">{tickets}</div>',
                    "stub: rating")
     climb = ""
     if ladder:
@@ -171,7 +173,8 @@ def history_card_html(title: str, difficulty: str, level: str, chart_type: str, 
     from rasmai.engine.analysis import rank_for
     _label, ink = tier(difficulty)
     width, height = 1440, 600
-    left, right, top, bottom = 170, 40, 54, 62
+    # the left margin holds the widest rank mark, SSS+, clear of the axis figures
+    left, right, top, bottom = 190, 40, 54, 62
     plot_w, plot_h = width - left - right, height - top - bottom
 
     times = [p["when"] for p in points]
@@ -204,8 +207,8 @@ def history_card_html(title: str, difficulty: str, level: str, chart_type: str, 
             y = y_at(value)
             svg.append(f'<line class="cd-g-rank" x1="{left}" x2="{width - right}" y1="{y:.1f}" y2="{y:.1f}"/>')
             if last_label_y - y >= 44:      # labels for lines that sit on top of each other would just overprint
-                svg.append(f'<text class="cd-g-axis" x="{left - 14}" y="{y + 7:.1f}" text-anchor="end">{value:g}</text>')
-                pins.append(pin(70, y, rank_mark(name), "cd-g-rankmk"))
+                svg.append(f'<text class="cd-g-axis" x="{left - 20}" y="{y + 7:.1f}" text-anchor="end">{value:g}</text>')
+                pins.append(pin(58, y, rank_mark(name), "cd-g-rankmk"))
                 last_label_y = y
     svg.append(f'<line class="cd-g-frame" x1="{left}" x2="{width - right}" y1="{top + plot_h}" y2="{top + plot_h}"/>')
 
@@ -225,6 +228,13 @@ def history_card_html(title: str, difficulty: str, level: str, chart_type: str, 
         step.append(f"L{x_at(points[-1]['when'], len(points) - 1):.1f} {y_at(best):.1f}")
         path = " ".join(step)
         svg.append(f'<path class="cd-g-best edge" d="{path}"/><path class="cd-g-best" d="{path}"/>')
+        # from the latest best back, a best gets a star only when it stands clear of the last star placed, so stars never overlap
+        starred, clear_of = set(), None
+        for index in sorted(fresh, reverse=True):
+            x = x_at(points[index]["when"], index)
+            if clear_of is None or clear_of - x >= 46:
+                starred.add(index)
+                clear_of = x
         for index, point in enumerate(points):
             x, y = x_at(point["when"], index), y_at(float(point["achievement"]))
             cls = "cd-g-dot top" if index in fresh else "cd-g-dot"
@@ -233,16 +243,19 @@ def history_card_html(title: str, difficulty: str, level: str, chart_type: str, 
                 svg.append(f'<rect class="{cls}" x="{x - 11:.1f}" y="{y - 11:.1f}" width="22" height="22" rx="3" transform="rotate(45 {x:.1f} {y:.1f})"/>')
             else:
                 svg.append(f'<circle class="{cls}" cx="{x:.1f}" cy="{y:.1f}" r="{14 if index in fresh else 11}"/>')
-            if index in fresh:
+            if index in starred:
                 pins.append(pin(x, y - 38, mark("pb"), "cd-g-pb"))
         # date labels at the ends and a few in between, never overlapping
         labels = [0] if len(points) == 1 else sorted({0, len(points) - 1, len(points) // 2, len(points) // 4, 3 * len(points) // 4})
         last_x = -1e9
+        printed = set()
         for index in labels:
             x = x_at(points[index]["when"], index)
-            if x - last_x < 190:
+            # plays on one day share one date
+            if x - last_x < 190 or _day(points[index]["when"]) in printed:
                 continue
             last_x = x
+            printed.add(_day(points[index]["when"]))
             anchor = "middle" if len(points) == 1 else "start" if index == 0 else "end" if index == len(points) - 1 else "middle"
             svg.append(f'<text class="cd-g-axis" x="{x:.1f}" y="{top + plot_h + 42}" text-anchor="{anchor}">'
                        f'{_day(points[index]["when"])}</text>')
