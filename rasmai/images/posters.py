@@ -212,8 +212,8 @@ def fit_across(places: int, room: int = 960) -> int:
     return next((a for a in range(6, 13) if -(-places // a) * (0.8 * (2320 - 14 * (a - 1)) / a + 14) <= room), 12)
 
 
-def _roll(plates: Sequence[str], room: int = 960) -> str:
-    return f'<div class="tracks" style="--across:{fit_across(len(plates), room)}">{"".join(plates)}</div>'
+def _roll(plates: Sequence[str], room: int = 960, shape: str = "") -> str:
+    return f'<div class="tracks{shape}" style="--across:{fit_across(len(plates), room)}">{"".join(plates)}</div>'
 
 
 def _lanterns(difficulties: Sequence[Any]) -> str:
@@ -248,7 +248,8 @@ def _step(option: Any, position: int, cover_html: CoverFn, flags: str, gain: int
         <div class="track-name"><b>{_esc(option.title)}</b>{kind_mark(option.chart_type)}</div>
         {cover_html(option.cover, "track-jacket")}
         <div class="track-score"><b>{option.target_accuracy:.2f}%</b><small>{label.title()} {_esc(option.level)}, {where}</small></div>
-        <div class="track-foot"><span>{mark("new") if new else rank_mark(option.current_rank)}<i class="rs-to"></i>{rank_mark(option.target_rank)}</span>{flags}</div>
+        <div class="track-foot"><span>{mark("new") if new else rank_mark(option.current_rank)}<i class="rs-to"></i>{rank_mark(option.target_rank)}</span></div>
+        {f'<div class="rs-tags">{flags}</div>' if flags else ""}
       </div>
     </div>"""
 
@@ -283,8 +284,8 @@ def plan_poster_html(plan: Any, player_name: str, player_rating: int, avatar_b64
             f'<div class="rs-road-end"><small>goal</small><span class="rs-goal">{plan.goal_rating}</span></div></div>')
     kind = ("stretch targets" if stretch else "grind targets, 25% odds or better") + (f" · {limit_label} only" if limit_label else "")
     if steps:
-        route = _roll([_step(step.option, position, cover_html, "", step.gain)
-                       for position, step in enumerate(steps, 1)], room=800)
+        route = '<div class="rs-route">' + _roll([_step(step.option, position, cover_html, "", step.gain)
+                                                  for position, step in enumerate(steps, 1)], room=800) + "</div>"
     else:
         route = '<div class="rs-empty">No achievable steps yet - play a few more charts and try again.</div>'
     body = (banner + panel("gold run", "The road", road, "one dot per step")
@@ -314,7 +315,8 @@ def session_poster_html(session: Any, player_name: str, avatar_b64: str,
                         + (f'<span class="rs-tag">try {play.attempt}</span>' if play.attempt > 1 else ""),
                         play.gain)
                   for position, play in enumerate(plays, 1)]
-        order = _roll(plates)
+        # the same tiles as /plan, so the level line keeps its own row
+        order = '<div class="rs-route">' + _roll(plates) + "</div>"
     else:
         order = '<div class="rs-empty">Nothing tonight moves your best-50 at these odds. Try bolder targets.</div>'
     body = banner + panel("pink run", "Running order", order, "warm-ups first, then by difficulty")
@@ -334,13 +336,13 @@ def new_poster_html(picks: Sequence[Any], player_name: str, player_rating: int, 
         # a chart that would add nothing now banks for later, so its loud figure is the chance of an S instead of a +0
         loud = f"<strong>+{pick.rating_gain}</strong>" if pick.rating_gain > 0 else f'<strong class="rs-odds">{pick.odds_of_s * 100:.0f}%</strong>'
         return f"""
-    <div class="track" style="--tier:{ink};">
+    <div class="track rs-new" style="--tier:{ink};">
       <div class="track-stub"><b>{position}</b>{tier_mark(pick.difficulty)}<small>{f"{constant:.1f}" if constant > 0 else ""}</small>{loud}</div>
       <div class="track-body">
         <div class="track-name"><b>{_esc(pick.title)}</b>{kind_mark(pick.chart_type)}</div>
         {cover_html(pick.cover, "track-jacket")}
         <div class="track-score"><b>~{pick.expected_accuracy:.1f}%</b><small>First try, {name.title()} {_esc(pick.level)}</small>
-          <small>{pick.odds_of_s * 100:.0f}% odds of S</small><small>Genre: {_esc(pick.genre)}</small></div>
+          {f"<small>{pick.odds_of_s * 100:.0f}% odds of S</small>" if pick.rating_gain > 0 else ""}<small>Genre: {_esc(pick.genre)}</small></div>
         <div class="track-foot"><span>{rank_mark(pick.expected_rank)}{mark("new")}</span></div>
       </div>
     </div>"""
@@ -359,7 +361,8 @@ def new_poster_html(picks: Sequence[Any], player_name: str, player_rating: int, 
               f'{_lanterns([pick.difficulty for pick in picks]) if picks else ""}{asked}'
               f'{f"<p class='rs-note'>{banks}</p>" if banks and not asked else ""}</div>')
     if picks:
-        shelf = _roll([plate(position, pick) for position, pick in enumerate(picks, start)])
+        # a page holds at most NEW_PAGE (12) picks, two rows of six, so square tiles still fit and show the whole jacket
+        shelf = _roll([plate(position, pick) for position, pick in enumerate(picks, start)], shape=" square")
     else:
         shelf = '<div class="rs-empty">No chart you have never played is in range at this difficulty.</div>'
     body = banner + panel("cyan run", "Never played", shelf, "first-try estimates" + (f" · {banks}" if banks and asked else ""))
@@ -444,12 +447,19 @@ def _skill_chart_svg(profile: Any, songs: Sequence[Any], width: int = 1000, heig
     parts.append(f'<polyline points="{" ".join(line)}" class="rs-ch-under"/><polyline points="{" ".join(line)}" class="rs-ch-line"/>')
 
     marks = [(float(getattr(profile, "comfort_constant", 0)), "comfort"), (float(getattr(profile, "reach_constant", 0)), "reach")]
-    for value, name in (m for m in marks if x0 <= m[0] <= x1):
+    shown = [m for m in marks if x0 <= m[0] <= x1]
+    # reach leans right while its label fits before the edge
+    reach_right = X(marks[1][0]) + 135 < width
+    for value, name in shown:
         x = X(value)
         # each label above the plot at the top of its line, comfort leaning left and reach right, so the two a few tenths apart never meet
-        right = name == "reach" and x + 135 < width
+        right = name == "reach" and reach_right
+        at = x + 6 if right else x - 6
+        if name == "comfort" and len(shown) == 2 and not reach_right:
+            # reach leans left too at the edge, so comfort ends where reach's label begins
+            at = min(at, X(marks[1][0]) - 150)
         parts.append(f'<line x1="{x:.1f}" y1="{mt - 8}" x2="{x:.1f}" y2="{height - mb}" class="rs-ch-mark"/>')
-        parts.append(f'<text x="{x + 6 if right else x - 6:.1f}" y="{mt - 14}" text-anchor="{"start" if right else "end"}" class="rs-ch-label">{name} {value:.1f}</text>')
+        parts.append(f'<text x="{at:.1f}" y="{mt - 14}" text-anchor="{"start" if right else "end"}" class="rs-ch-label">{name} {value:.1f}</text>')
 
     return f'<svg viewBox="0 0 {width} {height}" width="{width}" height="{height}" xmlns="http://www.w3.org/2000/svg">{"".join(parts)}</svg>'
 
@@ -492,7 +502,7 @@ def profile_poster_html(summary: Dict[str, Any], profile: Any, songs: Sequence[A
     age = habits.get("age") or {}
     if age.get("plays", 0) >= 10:
         rerates, notes = habits.get("rerates") or {}, habits.get("notes") or {}
-        deeper += deep("How you pick", f"{float(age.get('medianYears', 0)):.1f} yr<small>median age of the charts you play</small>",
+        deeper += deep("How you pick", f"{float(age.get('medianYears', 0)):.1f} yr <small>median age of the charts you play</small>",
                        f"{float(age.get('freshShare', 0)) * 100:.0f}% were less than a year old"
                        + (f" &middot; re-rating has moved your best 50 by <b>{int(rerates['rating']):+d}</b> across {int(rerates['charts'])} charts"
                           if rerates.get("charts") else "")
@@ -503,13 +513,13 @@ def profile_poster_html(summary: Dict[str, Any], profile: Any, songs: Sequence[A
         late = judged.get("lateShare")
         kind = _esc(str(top["kind"]).title() + ("es" if top["kind"] == "touch" else "s"))
         deeper += deep(f"Judgements &middot; {judged['plays']} plays' judgement pages",
-                       f"{kind}<small>carry {top['lossShare'] * 100:.0f}% of what you lose on {top['share'] * 100:.0f}% of the notes</small>",
+                       f"{kind} <small>carry {top['lossShare'] * 100:.0f}% of what you lose on {top['share'] * 100:.0f}% of the notes</small>",
                        f'hits land {"late" if late >= 0.6 else "early"} {max(late, 1 - late) * 100:.0f}% of the time'
                        if late is not None and (late >= 0.6 or late <= 0.4) else "")
     calibration = p.get("calibration") or {}
     if calibration.get("plays", 0) >= 15:
         deeper += deep(f"Model check &middot; {calibration.get('plays', 0)} recorded plays",
-                       f"{float(calibration.get('coverage', 0)) * 100:.0f}%<small>of plays inside the predicted range</small>",
+                       f"{float(calibration.get('coverage', 0)) * 100:.0f}% <small>of plays inside the predicted range</small>",
                        f"new-best odds said {float(calibration.get('newBestPredicted') or 0) * 100:.0f}%, "
                        f"{float(calibration.get('newBestActual') or 0) * 100:.0f}% happened &middot; spread scaled "
                        f"&times;{float(calibration.get('sigmaScale', 1.0)):.2f} &middot; centre shifted {float(calibration.get('shift', 0.0)):+.2f}, "
@@ -537,7 +547,7 @@ def profile_poster_html(summary: Dict[str, Any], profile: Any, songs: Sequence[A
                      for key in ("basic", "advanced", "expert", "master", "remaster") if key in held)
     if moved:
         legend += '<span><i class="rs-swatch-ring"></i>best set in recent plays</span>'
-    curve = panel("pink run", "Skill curve", f'<div class="rs-curve">{_skill_chart_svg(profile, songs, moved=moved)}'
+    curve = panel("pink run", "Skill curve", f'<div class="rs-curve">{_skill_chart_svg(profile, songs, height=500 if deeper else 600, moved=moved)}'
                   f'<div class="rs-legend"><span><i class="rs-swatch-line"></i>what you usually score, &plusmn;{consistency}</span>'
                   f'<span><i class="rs-swatch-mark"></i>comfort (SS) / reach (S)</span>{legend}</div></div>', "every chart you have a score on")
     figures = [("SS up to", f'{rank_mark("SS")}{p.get("comfortConstant", 0)}'), ("S up to", f'{rank_mark("S")}{p.get("reachConstant", 0)}'),
@@ -545,11 +555,13 @@ def profile_poster_html(summary: Dict[str, Any], profile: Any, songs: Sequence[A
                ("Usual on 14s", f"{p.get('expectedAt14', 0)}<small>% &plusmn;{consistency}</small>"), ("Played up to", str(p.get("playedCeiling", 0)))]
     reach = panel("cyan run", "Range", '<dl class="rs-figs">' + "".join(f"<div><dt>{_esc(k)}</dt><dd>{v}</dd></div>" for k, v in figures) + "</dl>",
                   "the constants you hold, and what you usually score")
-    swings = (panel("purple run", "Points won and lost", f'<div class="rs-swings">{trait_bars(p.get("traits") or [])}</div>',
-                    "vs your curve")
+    # the two sets of bars stand side by side, so eight traits and six genres keep the page to 16:9
+    swings = ('<div class="rs-pair">'
+              + panel("purple run", "Points won and lost", f'<div class="rs-swings">{trait_bars(p.get("traits") or [])}</div>',
+                      "vs your curve")
               + panel("gold run", "Genres", f'<div class="rs-swings">{bars(getattr(profile, "genre_bias", {}) or {})}</div>',
-                      "vs your average"))
-    # what the database adds when it has it sits in a strip of its own, so the columns above hold the same blocks for every player
+                      "vs your average") + "</div>")
+    # the database's extras get a strip of their own and the graph shrinks to make room, so the columns above hold the same blocks for every player
     body = (banner + f'<div class="rs-card">{curve}<div class="rs-side">{reach}{swings}</div></div>'
             + (panel("gold run", "Habits and checks", f'<dl class="rs-deep">{deeper}</dl>') if deeper else ""))
     return _page("Play profile", player_name, avatar_b64, rating_plate(player_rating),
