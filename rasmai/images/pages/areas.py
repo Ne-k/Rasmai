@@ -48,19 +48,23 @@ def _ticket(area: Dict[str, Any], state: str) -> str:
     picture = f'<img src="{art}" class="pg-art" />' if art else ""
     paper = "pg-paper" if art else "pg-paper bare"
     english = _esc(str(area.get("english") or ""))
-    name = f'<div class="pg-name"><b>{_esc(area["name"])}</b>' + (f"<span>{english}</span>" if english else "") + "</div>"
+    names = f'<b>{_esc(area["name"])}</b>' + (f"<span>{english}</span>" if english else "")
+    name = f'<div class="pg-name">{names}</div>'
     try:
         end = datetime.fromisoformat(str(area["periodEnd"]))
         ends = f'<span class="pg-ends">until {end.day} {end:%b %Y} JST</span>'
     except (KeyError, ValueError):
         ends = ""
-    stub = f'<div class="pg-stub"><strong>{int(area.get("distance") or 0):,}</strong><small>km</small></div>'
+    distance = f'{int(area.get("distance") or 0):,}'
+    stub = f'<div class="pg-stub"><strong>{distance}</strong><small>km</small></div>'
+    # the stub widens with the figure's length (rasmai.css .pg-trip), so a long distance stays inside it
+    wider = f' style="--chars:{len(distance)}"'
     if state != "in_progress":
         if state == "completed":
             line = '<span class="pg-note">every reward collected</span>'
         else:
             line = f'<span class="pg-note">First play &middot; {_reward_text(area.get("firstGift")) or "a gift is waiting"}</span>'
-        return f'<article class="pg-tk pg-trip mini">{stub}<div class="{paper}">{name}{picture}<div class="pg-side">{line}{ends}</div></div></article>'
+        return f'<article class="pg-tk pg-trip mini"{wider}>{stub}<div class="{paper}">{name}{picture}<div class="pg-side">{line}{ends}</div></div></article>'
     reward = area.get("nextReward")
     if reward:
         to_go = int(reward.get("toGo") or 0)
@@ -69,12 +73,14 @@ def _ticket(area: Dict[str, Any], state: str) -> str:
         if to_go == 0:
             prize = f'<div class="pg-prize ready"><span class="k">Next reward</span>{what}<b class="pg-go">ready to collect</b></div>'
         else:
-            mark_at = f"<br>at {int(area['milestone']):,} km" if area.get("milestone") else ""
+            mark_at = f" &middot; at {int(area['milestone']):,} km" if area.get("milestone") else ""
             go = (f'<b class="pg-go">{mark("plays")}in ~{plays} play{"" if plays == 1 else "s"}</b>' if plays is not None else "")
             prize = f'<div class="pg-prize"><span class="k">Next reward</span>{what}<span class="w">{to_go:,} km to go{mark_at}</span>{go}</div>'
     else:
         prize = '<div class="pg-prize none"><span class="k">Next reward</span><span class="w">none listed</span></div>'
-    return f'<article class="pg-tk pg-trip">{stub}<div class="{paper}">{name}{picture}<div class="pg-side">{prize}{ends}</div></div></article>'
+    # the closing date stands beside the names, so three rows of tiles keep to 16:9
+    head = f'<div class="pg-name pg-head"><div>{names}</div>{ends}</div>'
+    return f'<article class="pg-tk pg-trip"{wider}>{stub}<div class="{paper}">{head}{picture}<div class="pg-side">{prize}</div></div></article>'
 
 
 def area_image_html(areas: Sequence[Dict[str, Any]], player_name: str, rating: int, avatar_b64: str,
