@@ -222,7 +222,7 @@ async def _fresh_analysis(interaction: discord.Interaction, user_id: str, force:
     cached = CachedAnalysis(user_id=user_id, region=region, analyzer=analyzer,
                             recommendations=recommendations, value_charts=value_charts)
     cache_put(cached)
-    persist_progress(user_id, analyzer)
+    await asyncio.to_thread(persist_progress, user_id, analyzer)      # a first play rebuilds the old profile to store its guess
     # the judgement pages of the plays just read, fetched behind the reply so the results are not held for them
     asyncio.get_running_loop().run_in_executor(None, collect_judgements, user_id, analyzer, analyzer.recent_songs, region)
     if account.get("kamaitachi"):

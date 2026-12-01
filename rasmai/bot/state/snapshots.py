@@ -1,15 +1,19 @@
 from datetime import datetime
 from typing import Dict, List, Optional, Tuple, Any
 import logging
+import traceback
 
 from rasmai.storage.db import (
     best_recorded_scores, load_judgements, record_area_progress, record_chart_scores, record_rating_point,
-    update_account_snapshot,
+    recorded_play_times, save_first_play_guesses, update_account_snapshot,
 )
 from rasmai.config import MAIMAI_BASE_URLS, SNAPSHOT_MAX_AGE
 from rasmai.util import _json_safe
 
 logger = logging.getLogger(__name__)
+
+
+RECENT_LIST = 50      # maimai DX NET lists this many recent plays and no more
 
 
 CHART_FIELDS = ("name", "chart_type", "difficulty_type", "accuracy", "rating", "level",
@@ -104,6 +108,95 @@ def play_rows(analyzer: Any, recent: List[Dict[str, Any]]) -> List[Tuple[Any, ..
     return rows
 
 
+def first_play_guesses(user_id: str, rows: List[Tuple[Any, ...]]) -> List[Dict[str, Any]]:
+    """What the model would have guessed, before these rows, for each chart they give the player a first score on.
+
+    The guess comes from the scores stored before this read, so it is one the bot could really have made. An account with
+    nothing stored yet has no such guess, and neither has a chart that already holds a score under any spelling of its title.
+
+    :param user_id: The Discord user id.
+    :type user_id: str
+    :param rows: Score rows about to be stored, as ``record_chart_scores`` takes them.
+    :type rows: List[Tuple[Any, ...]]
+    :rtype: List[Dict[str, Any]]
+    """
+    from rasmai.engine.analysis.profile.model import SCORE_MODEL
+    from rasmai.storage.db import get_connected_account
+    from rasmai.util import instant
+    known = best_recorded_scores(user_id)
+    if not known:
+        return []
+    seen = [instant(row[1]) for row in rows if row[6] == "play"]
+    stored = [instant(when) for when in recorded_play_times(user_id)]
+    # shortcut: a full recent list that starts after the newest stored play may have dropped runs before it, so none of it
+    # proves a first run; a list cut under 50 by unreadable rows is taken as complete
+    gap = len(seen) >= RECENT_LIST and (not stored or min(seen) > max(stored))
+    first: Dict[str, Tuple[Any, ...]] = {}
+    for row in rows:
+        if row[0] in known or not (0 < float(row[2]) <= 101.0):
+            continue
+        if gap and row[6] == "play":
+            row = (*row[:6], "best", *row[7:])
+        held = first.get(row[0])
+        # the first run itself when it was seen, and otherwise the best, which is all a read after unseen runs can show
+        if held is None or (row[6] == "play", -instant(row[1]) if row[6] == "play" else float(row[2])) > \
+                (held[6] == "play", -instant(held[1]) if held[6] == "play" else float(held[2])):
+            first[row[0]] = row
+    if not first:
+        return []
+    account = get_connected_account(user_id)
+    previous = analyzer_from_snapshot(user_id, account) if account else None
+    if previous is None:
+        return []
+    profile = previous.build_profile()
+    index = previous.chart_index
+    scored = set()
+    for stored in known:
+        parts = stored.rsplit("|", 2)
+        ref = index.get((parts[0], parts[1], parts[2])) if len(parts) == 3 else None
+        if ref is not None:
+            scored.add(ref.key)
+    # the snapshot can hold a score the history lacks, after a store that failed, and a guess built on it would have seen it
+    for song in previous.songs:
+        ref = index.get(chart_key(song)) if float(getattr(song, "accuracy", 0) or 0) > 0 else None
+        if ref is not None:
+            scored.add(ref.key)
+    out: List[Dict[str, Any]] = []
+    for stored, row in first.items():
+        parts = stored.rsplit("|", 2)
+        ref = index.get((parts[0], parts[1], parts[2])) if len(parts) == 3 and parts[2] != "utage" else None
+        if ref is None or ref.constant <= 0 or ref.key in scored:
+            continue
+        guess = profile.first_pass(ref.constant, ref.difficulty, ref.key)
+        if guess is None:
+            continue
+        scored.add(ref.key)
+        out.append({"chart_key": stored, "played_at": row[1], "achievement": float(row[2]), "source": row[6],
+                    "expected": guess[0], "upper": guess[1].upper, "lower": guess[1].lower,
+                    "community": profile.community.get(ref.key), "guessed_from": str((account.get("officialProfile") or {}).get("updatedAt") or ""),
+                    "model": SCORE_MODEL})
+    return out
+
+
+def store_scores(user_id: str, rows: List[Tuple[Any, ...]]) -> int:
+    """Store score rows a read of maimai DX NET revealed, keeping first what the model expected of any chart they are the first score on.
+
+    :param user_id: The Discord user id.
+    :type user_id: str
+    :param rows: The score rows to store.
+    :type rows: List[Tuple[Any, ...]]
+    :returns: How many score rows were new.
+    :rtype: int
+    """
+    try:
+        save_first_play_guesses(user_id, first_play_guesses(user_id, rows))
+    except Exception as error:
+        # the scores matter more than the model's homework, and a traceback here could carry a chart's title
+        where = traceback.extract_tb(error.__traceback__)[-1]
+        logger.warning("first-play guesses were not recorded: %s at %s:%s", type(error).__name__, where.filename, where.lineno)
+    return record_chart_scores(user_id, rows)
+
+
 def moved_by_recent(analyzer: Any) -> List[Any]:
     """The scored charts whose best is a score from the recent-plays list: the dots those plays put where they are.
 
@@ -129,7 +222,7 @@ def record_plays(user_id: str, analyzer: Any, recent: List[Dict[str, Any]]) -> i
     :type recent: List[Dict[str, Any]]
     :rtype: int
     """
-    added = record_chart_scores(user_id, play_rows(analyzer, recent))
+    added = store_scores(user_id, play_rows(analyzer, recent))
     store_recent(user_id, recent)
     return added
 
@@ -236,7 +329,7 @@ def record_scores(user_id: str, analyzer: Any) -> int:
         key = "|".join(chart_key(song))
         if key not in known or accuracy > known[key] + 0.00005:
             rows.append((key, now, accuracy, int(song.dx_score or 0), song.fc_status or "", song.fs_status or "", "best"))
-    return record_chart_scores(user_id, rows)
+    return store_scores(user_id, rows)
 
 
 def analyzer_from_snapshot(user_id: str, account: Dict[str, Any]) -> Optional[Any]:

@@ -276,6 +276,124 @@ def _unlink_everything():
     return problems
 
 
+@check("a first score on a chart keeps what the model expected of it beforehand, once; a first link and a replay keep nothing; "
+       "the rows are the player's alone, go into their export and leave with the account")
+def _first_play_guesses():
+    import json
+
+    from rasmai.bot.state import snapshots
+    from rasmai.bot.state.cache import CachedAnalysis
+    from rasmai.engine.analysis import ChartIndex, ChartRef, calculate_rating
+    from rasmai.engine.analysis.profile.model import SCORE_MODEL
+    from rasmai.storage.db import (delete_connected_account, get_connected_account, load_first_play_guesses,
+                                   upsert_connected_account)
+
+    problems = []
+    index = ChartIndex("intl")
+    charts = []
+    for tenth in range(110, 131):
+        for n in range(2):
+            constant, accuracy = tenth / 10.0, round(100.4 - (tenth - 110) * 0.12 - n * 0.3, 4)
+            title = f"held {tenth} {n}"
+            index.add(ChartRef(title=title, chart_type="dx", difficulty="master", constant=constant, level=str(int(constant)),
+                               notes=700, genre="maimai", artist="a", cover="", version=25, intl=True))
+            charts.append([title, "dx", "master", accuracy, calculate_rating(constant, accuracy), str(int(constant)), constant, "", "", False, 0])
+    for title in ("New One", "New Two", "New Three", "New Four"):
+        index.add(ChartRef(title=title, chart_type="dx", difficulty="master", constant=12.0, level="12", notes=700,
+                           genre="maimai", artist="a", cover="", version=25, intl=True))
+    real = snapshots.analyzer_from_snapshot
+
+    def stored(user_id, account):
+        analyzer = real(user_id, account)
+        if analyzer is not None:
+            analyzer._chart_index = index       # the check's own charts, not the song database on this machine
+        return analyzer
+
+    def row(title, when, achievement, source):
+        return (f"{title.casefold()}|dx|master", when, achievement, 0, "", "", source)
+
+    store, was = _scratch_database()
+    snapshots.analyzer_from_snapshot = stored
+    try:
+        # the snapshot also holds a chart the history lacks, as after a store that failed
+        held_only = ["New Three", "dx", "master", 99.0, calculate_rating(12.0, 99.0), "12", 12.0, "", "", False, 0]
+        snapshot = {"fields": list(snapshots.CHART_FIELDS), "charts": charts + [held_only]}
+        for user in ("first-u", "other-u"):
+            upsert_connected_account(user, "intl", "token", {"name": "p", "rating": 12000, "updatedAt": "2026-11-01T09:00:00"}, snapshot)
+        # the first link: every chart is new to the store, and nothing was guessed before it
+        seeded = [row(chart[0], "2026-11-01T10:00:00+00:00", chart[3], "best") for chart in charts]
+        snapshots.store_scores("first-u", seeded)
+        snapshots.store_scores("other-u", seeded)
+        if load_first_play_guesses("first-u"):
+            problems.append("the first link stored guesses, for charts nobody had guessed at")
+
+        account = get_connected_account("first-u")
+        profile = stored("first-u", account).build_profile()
+        want = profile.first_pass(12.0, "master", ("new one", "dx", "master"))
+        # a sitting: two runs on a chart never scored, the best the site then shows for it, and a run on a chart already held
+        snapshots.store_scores("first-u", [
+            row("New One", "2026-11-02T12:05:00+09:00", 98.2, "play"), row("New One", "2026-11-02T12:00:00+09:00", 97.1234, "play"),
+            row("New One", "2026-11-02T04:00:00+00:00", 98.2, "best"), row(charts[0][0], "2026-11-02T12:10:00+09:00", 100.1, "play"),
+        ])
+        kept = load_first_play_guesses("first-u")
+        if len(kept) != 1:
+            problems.append(f"one chart got its first score and {len(kept)} guesses were stored")
+        else:
+            guess = kept[0]
+            if (guess["chart_key"], guess["achievement"], guess["source"], guess["played_at"]) != ("new one|dx|master", 97.1234, "play", "2026-11-02T12:00:00+09:00"):
+                problems.append(f"the guess is filed against {guess['source']} {guess['achievement']} at {guess['played_at']}, not the first run")
+            if (guess["expected"], guess["upper"], guess["lower"]) != (want[0], want[1].upper, want[1].lower):
+                problems.append("the stored guess is not what the profile built before the new scores expected")
+            if guess["model"] != SCORE_MODEL or guess["community"] is not None or guess["guessed_from"] != "2026-11-01T09:00:00":
+                problems.append(f"the guess carries model {guess['model']!r}, community {guess['community']!r}, read at {guess['guessed_from']!r}")
+            if set(guess) != {"chart_key", "played_at", "achievement", "source", "expected", "upper", "lower", "community",
+                              "guessed_from", "recorded_at", "model"}:
+                problems.append(f"a guess row holds {sorted(guess)}")
+        # the chart again: it has a score now, so nothing new is guessed and the first guess stands
+        snapshots.store_scores("first-u", [row("New One", "2026-11-03T12:00:00+09:00", 99.0, "play")])
+        if load_first_play_guesses("first-u") != kept:
+            problems.append("a replay of the chart changed or added to its first-play guess")
+        # only the best was seen: it is kept, marked as not the first run itself
+        snapshots.store_scores("first-u", [row("New Two", "2026-11-04T04:00:00+00:00", 96.5, "best")])
+        kept = load_first_play_guesses("first-u")
+        if [guess["source"] for guess in kept] != ["play", "best"]:
+            problems.append(f"after a best with no run seen, the guesses read {[guess['source'] for guess in kept]}")
+        # a chart the snapshot already scored: a guess from that snapshot would have seen the score
+        snapshots.store_scores("first-u", [row("New Three", "2026-11-04T12:00:00+09:00", 99.0, "play")])
+        if any(guess["chart_key"] == "new three|dx|master" for guess in load_first_play_guesses("first-u")):
+            problems.append("a chart the stored snapshot already scored got a first-play guess")
+        # a full recent list that starts after every stored play may have lost the first run off its end
+        full = [row(charts[n % len(charts)][0], f"2026-11-05T{10 + n // 60:02d}:{n % 60:02d}:00+00:00", 99.5, "play") for n in range(49)]
+        snapshots.store_scores("first-u", full + [row("New Four", "2026-11-05T09:59:00+00:00", 97.0, "play")])
+        late = [guess for guess in load_first_play_guesses("first-u") if guess["chart_key"] == "new four|dx|master"]
+        if [guess["source"] for guess in late] != ["best"]:
+            problems.append(f"a first score at the end of a full recent list is filed as {[guess['source'] for guess in late]}, not as a best")
+        if load_first_play_guesses("other-u"):
+            problems.append("one player's first plays stored guesses under another's id")
+
+        cached = CachedAnalysis(user_id="first-u", region="intl", analyzer=stored("first-u", get_connected_account("first-u")),
+                                recommendations=[], value_charts={})
+        cached.analyzer.build_profile()
+        from rasmai.bot.builders.social import build_export
+        from rasmai.web.dashboard.scores import export_payload
+        kept = load_first_play_guesses("first-u")
+        site = export_payload(cached).get("firstPlayGuesses")
+        bot = json.loads(build_export(cached, "json").fp.read().decode("utf-8")).get("firstPlayGuesses")
+        if site != kept or bot != kept:
+            problems.append("the player's own export, from the site or from /export, does not carry their first-play guesses")
+
+        delete_connected_account("first-u")
+        c = store.get_database_connection()
+        left = c.execute("SELECT user_id, COUNT(*) FROM first_play_guesses GROUP BY user_id").fetchall()
+        c.close()
+        if left:
+            problems.append(f"after unlinking, first-play guesses are still stored for {len(left)} account(s)")
+    finally:
+        snapshots.analyzer_from_snapshot = real
+        store.DATABASE_PATH, store._database_ready = was, False
+    return problems
+
+
 @check("a server that removes the bot has its settings forgotten")
 def _guild_left():
     import asyncio

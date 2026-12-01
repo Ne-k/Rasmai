@@ -9,7 +9,7 @@ from rasmai.bot.ui import palette
 from rasmai.bot.tasks.presence import maintenance_at
 from rasmai.bot.state.cache import forget_analysis
 from rasmai.bot.state.prefs import get_prefs
-from rasmai.bot.state.snapshots import collect_judgements, play_rows, store_recent
+from rasmai.bot.state.snapshots import collect_judgements, play_rows, store_recent, store_scores
 from rasmai.bot.ui.formatting import chart_link, stamp
 from rasmai.bot.ui.login import dm_login_card
 from rasmai.config import MAIMAI_BASE_URLS, PRESENCE_REGION
@@ -17,7 +17,7 @@ from rasmai.scraping.scraper import MaimaiRatingAnalyzer, SessionRejected
 from rasmai.security import public_reason
 from rasmai.storage.db import (
     best_recorded_scores, get_connected_account, is_discord_id, judgement_pages, mark_session_expired, session_deletes_at, notified_rating, quiet_read_done, quiet_read_status, quiet_reads_due,
-    record_chart_scores, set_notified_rating,
+    set_notified_rating,
 )
 
 logger = logging.getLogger(__name__)
@@ -57,7 +57,7 @@ class HistoryWatch:
             before = known.get(row[0], 0.0)
             if row[2] > before + 0.00005 and row[2] > bests.get(row[0], {}).get("now", 0.0):
                 bests[row[0]] = {"key": row[0], "before": before, "now": row[2], "difficulty": row[0].rsplit("|", 1)[-1]}
-        added = record_chart_scores(user_id, rows)
+        added = store_scores(user_id, rows)
         store_recent(user_id, plays)
         collect_judgements(user_id, analyzer, plays, region)
         return {"added": added, "bests": list(bests.values()), "rating": int(player.rating or 0)}
