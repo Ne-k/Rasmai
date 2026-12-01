@@ -27,7 +27,10 @@ type PlateDetail = {
 type Order = "likely" | "unlikely";
 
 // a chance as a percentage that never claims certainty, as the bot prints it (chance_text in rasmai/engine/plates.py)
-const chanceText = (p: number) => (p < 0.005 ? "<1%" : p > 0.995 ? ">99%" : `${Math.round(p * 100)}%`);
+const chanceText = (p: number) => {
+  const percent = Math.round(p * 100);
+  return percent < 1 ? "<1%" : percent > 99 ? ">99%" : `${percent}%`;
+};
 
 // the list grows in steps: Mai alone can be two thousand charts
 const STEP = 60;

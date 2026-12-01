@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, Optional, Tuple
 import logging
 import math
@@ -21,6 +21,8 @@ class _Built:
     cohort: Cohort
     found: Difficulty
     at: float
+    # made once per build and handed to every analysis as it is: nobody may change it
+    offsets: Dict[Key, float] = field(default_factory=dict)
 
 
 _lock = threading.Lock()
@@ -63,7 +65,8 @@ def _build() -> _Built:
     cohort = model.build_cohort(((str(user_id).encode(), rating, best(raw)) for user_id, rating, raw in cohort_accounts()), constants)
     found = model.fit_difficulty(cohort)
     logger.info("cohort built: %d players, %d charts with enough players, %.1fs", cohort.players, len(found.charts), time.monotonic() - started)
-    return _Built(cohort, found, time.monotonic())
+    offsets = {key: row[3] for key, row in found.charts.items() if math.isfinite(row[3])} if cohort.players >= model.MIN_COHORT else {}
+    return _Built(cohort, found, time.monotonic(), offsets)
 
 
 def _due() -> bool:
@@ -129,9 +132,7 @@ def offsets() -> Dict[Key, float]:
     """
     _start_build()
     built = _built
-    if built is None or built.cohort.players < model.MIN_COHORT:
-        return {}
-    return {key: row[3] for key, row in built.found.charts.items() if math.isfinite(row[3])}
+    return built.offsets if built is not None else {}
 
 
 def observed_line(key: Key) -> str:

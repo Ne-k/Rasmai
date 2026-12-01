@@ -352,7 +352,8 @@ def chance_text(p: Optional[float]) -> str:
     """
     if p is None:
         return ""
-    return "<1%" if p < 0.005 else ">99%" if p > 0.995 else f"{round(p * 100)}%"
+    percent = round(p * 100)      # cut on the rounded figure: 0.995 itself rounds to 100
+    return "<1%" if percent < 1 else ">99%" if percent > 99 else f"{percent}%"
 
 
 def plate_missing(songs: Iterable[Any], index: ChartIndex, key: str, goal: str, profile: Any = None,

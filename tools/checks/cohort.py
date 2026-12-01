@@ -292,3 +292,80 @@ def _line():
         root.removeHandler(handler)
         root.setLevel(previous)
     return problems
+
+
+@check("an analysis never waits for the cohort: a due build runs once on its own thread while every reader keeps the copy held, and a failed one changes nothing")
+def _never_waits():
+    import logging
+    import threading
+    import time
+    from rasmai.bot.state import cohort
+
+    problems = []
+    const, _delta, accounts, _rng = _world(seed=17)
+    with _scratch(), _charts(_constants(const)):
+        _store(accounts)
+        cohort.players()                      # the first build, waited for
+        held = cohort.offsets()
+        if not held or cohort.offsets() is not held:
+            problems.append("offsets are made again on every read instead of once per build")
+        real, started, release = cohort._build, [], threading.Event()
+
+        def slow():
+            started.append(threading.get_ident())
+            release.wait(5)
+            return real()
+
+        def failing():
+            started.append("failed")
+            raise RuntimeError("planted")
+
+        cohort._build = slow
+        try:
+            cohort._built.at = float("-inf")  # due now
+            waits, seen = [], []
+
+            def read():
+                began = time.perf_counter()
+                seen.append(cohort.offsets())
+                waits.append(time.perf_counter() - began)
+            readers = [threading.Thread(target=read) for _ in range(8)]
+            for reader in readers:
+                reader.start()
+            for reader in readers:
+                reader.join()
+            if max(waits) > 1.0:
+                problems.append(f"a reader waited {max(waits):.1f}s on a build that was still running")
+            if any(copy is not held for copy in seen):
+                problems.append("a reader got something other than the copy held while the build ran")
+            if len(started) != 1 or started[0] == threading.get_ident():
+                problems.append(f"{len(started)} builds were started for one due copy, or it ran on a reader's thread")
+            release.set()
+            for _ in range(200):
+                if not cohort._lock.locked():
+                    break
+                time.sleep(0.05)
+            fresh = cohort.offsets()
+            if fresh is held or fresh != held:
+                problems.append("the finished build did not replace the copy held, or changed what it says")
+            cohort._build, cohort._built.at = failing, float("-inf")
+            log = logging.getLogger(cohort.__name__)
+            level = log.level
+            log.setLevel(logging.CRITICAL)    # the planted failure is meant, not news
+            try:
+                cohort.offsets()
+                for _ in range(200):
+                    if not cohort._lock.locked():
+                        break
+                    time.sleep(0.05)
+                if cohort.offsets() is not fresh:
+                    problems.append("a failed build threw away the copy that was held")
+                cohort.offsets()
+                if started.count("failed") != 1:
+                    problems.append(f"a failed build was tried {started.count('failed')} times straight away")
+            finally:
+                log.setLevel(level)
+        finally:
+            release.set()
+            cohort._build = real
+    return problems
