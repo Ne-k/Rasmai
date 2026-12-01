@@ -521,9 +521,8 @@ def profile_poster_html(summary: Dict[str, Any], profile: Any, songs: Sequence[A
         deeper += deep(f"Model check &middot; {calibration.get('plays', 0)} recorded plays",
                        f"{float(calibration.get('coverage', 0)) * 100:.0f}% <small>of plays inside the predicted range</small>",
                        f"new-best odds said {float(calibration.get('newBestPredicted') or 0) * 100:.0f}%, "
-                       f"{float(calibration.get('newBestActual') or 0) * 100:.0f}% happened &middot; spread scaled "
-                       f"&times;{float(calibration.get('sigmaScale', 1.0)):.2f} &middot; centre shifted {float(calibration.get('shift', 0.0)):+.2f}, "
-                       f"already in the odds you see")
+                       f"{float(calibration.get('newBestActual') or 0) * 100:.0f}% happened &middot; "
+                       f"centre shifted {float(calibration.get('shift', 0.0)):+.2f}, already in the odds you see")
 
     consistency = p.get("consistency", 0)
     chart_type = str(p.get("favoriteChartType", "?"))

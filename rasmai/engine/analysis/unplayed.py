@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-from rasmai.engine.analysis.rating import ACHIEVEMENT_CAP, _normal_cdf, calculate_rating, challenge_for, rank_for
+from rasmai.engine.analysis.rating import ACHIEVEMENT_CAP, calculate_rating, challenge_for, odds_of, rank_for
 from rasmai.engine.analysis.charts import ChartIndex, constant_span
 from rasmai.engine.analysis.profile import PlayProfile
 from rasmai.engine.analysis.pools import Best50
@@ -141,22 +141,23 @@ def recommend_unplayed(
         elif not (lower <= chart.constant <= upper):
             continue
 
-        sigma = profile.sigma_at(chart.constant)
-        expected = profile.expected_for(chart.constant, chart.difficulty) - 0.35 - 0.4 * sigma
+        guess = profile.first_pass(chart.constant, chart.difficulty, key)
+        if guess is None:
+            continue
+        expected, spread = guess
         if expected < mode.new_floor and not wanted_level:
             continue
-        expected = min(ACHIEVEMENT_CAP, expected)
         is_new = bool(current_version) and chart.version == current_version
         expected_rating = calculate_rating(chart.constant, expected)
         gain = best50.gain_if(key, is_new, expected_rating)
-        odds_s = _normal_cdf((expected - 97.0) / sigma)
+        odds_s = odds_of(expected, spread, 97.0)
         affinity = profile.affinity(chart.chart_type, chart.genre, chart.difficulty, key)
         trait_offset = chart_trait_offset(traits, chart) if focus else 0.0
         if focus == "weak" and trait_offset > -0.5:
             continue
         if focus == "strong" and trait_offset < 0.5:
             continue
-        target = min(ACHIEVEMENT_CAP, expected + mode.sigmas * sigma)
+        target = min(ACHIEVEMENT_CAP, expected + mode.sigmas * spread.upper)
         target_rating = calculate_rating(chart.constant, target)
         target_gain = best50.gain_if(key, is_new, target_rating)
         # the level decides what a pick is judged on, so the three lists actually differ:

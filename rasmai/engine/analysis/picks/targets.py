@@ -1,6 +1,6 @@
 from typing import Optional, Tuple
 
-from rasmai.engine.analysis.rating import ACHIEVEMENT_CAP, CHALLENGES, Challenge, RANK_TARGETS, _normal_cdf, calculate_rating
+from rasmai.engine.analysis.rating import ACHIEVEMENT_CAP, CHALLENGES, Challenge, RANK_TARGETS, calculate_rating, odds_of
 from rasmai.engine.analysis.profile import PlayProfile
 from rasmai.engine.analysis.picks.model import DROPPED_BEST_STRETCH
 
@@ -52,16 +52,19 @@ def _target_for(
     :returns: The rank and the achievement it needs, or ``None`` when nothing is worth chasing.
     :rtype: Optional[Tuple[str, float]]
     """
-    expected, sigma = profile.chart_expectation(key, constant, accuracy)
+    guess = profile.chart_expectation(key, constant, accuracy)
+    if guess is None:
+        return None
+    expected, sigma = guess
     # how far the chart could take them is a question about practice, and charts differ; whether one
     # run lands it is a question about that run alone. The first sets what may be aimed at, the
     # second prices it, so a chart with real headroom is still offered and still priced honestly.
-    reach = max(sigma, profile.sigma_at(constant))
+    reach = max(sigma.upper, profile.sigma_at(constant))
     ceiling = min(ACHIEVEMENT_CAP, expected + challenge.sigmas * reach)
     if profile.dropped_best(key, constant, accuracy):
         # a best that was itself a dropped run is no anchor: the target is what a first pass would land.
         # The estimate is a guess from the curve alone, so no level stretches far past it
-        ceiling = min(ceiling, expected + DROPPED_BEST_STRETCH * sigma)
+        ceiling = min(ceiling, expected + DROPPED_BEST_STRETCH * sigma.upper)
     else:
         # a score they are working up from: the target stays within a few points of it
         plays = profile.plays_for(key)
@@ -78,7 +81,7 @@ def _target_for(
             continue
         if threshold >= 97.0 and threshold > proof + 1e-9:
             continue
-        feasibility = _normal_cdf((expected - threshold) / sigma)
+        feasibility = odds_of(expected, sigma, threshold)
         if feasibility < challenge.min_feasibility:
             continue
         gain = calculate_rating(constant, threshold) - current_rating

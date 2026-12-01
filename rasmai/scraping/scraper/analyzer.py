@@ -200,13 +200,25 @@ class MaimaiRatingAnalyzer(ScorePages, AreaPages, PlaylogPages, ProfilePages):
             logger.exception(f"pattern fit could not weigh the shortlist: {error}")      # all local: a failure here is a bug
             return {}
 
-    def generate_recommendations(self) -> Tuple[List[Recommendation], Dict]:
-        """Rank what the player should play next.
+    @staticmethod
+    def _community() -> Dict[Tuple[str, str, str], float]:
+        """How each chart plays for the people who have played it, for the first-run guesses; empty when the cohort cannot be read.
 
-        :rtype: Tuple[List[Recommendation], Dict]
+        :rtype: Dict[Tuple[str, str, str], float]
+        """
+        try:
+            from rasmai.bot.state import cohort
+            return cohort.offsets()
+        except Exception:
+            logger.exception("the cohort could not be read; first-run guesses go without the community's reading")
+            return {}
+
+    def build_profile(self) -> PlayProfile:
+        """Measure how the player plays from the scores held, without ranking anything: the first half of an analysis.
+
+        :rtype: PlayProfile
         """
         chart_index = self.chart_index
-
         self.current_version = analysis.detect_current_version(self.songs, chart_index)
         chart_index.current_version = self.current_version
         analysis.enrich_songs(self.songs, chart_index, self.current_version)
@@ -215,6 +227,16 @@ class MaimaiRatingAnalyzer(ScorePages, AreaPages, PlaylogPages, ProfilePages):
             self.songs, self.recent_songs, chart_index, self.current_version,
             play_counts=self.play_counts, recorded_plays=self.recorded_plays, judgements=self.judgements,
         )
+        self.play_profile.community = self._community()
+        return self.play_profile
+
+    def generate_recommendations(self) -> Tuple[List[Recommendation], Dict]:
+        """Rank what the player should play next.
+
+        :rtype: Tuple[List[Recommendation], Dict]
+        """
+        self.build_profile()
+        chart_index = self.chart_index
         self.best50 = analysis.build_best50(self.songs)
         # needs the pools, so it is filled once they exist rather than inside the profile build
         self.play_profile.habits = insights.play_habits(

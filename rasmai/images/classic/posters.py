@@ -394,7 +394,7 @@ def profile_poster_html(summary: Dict[str, Any], profile: Any, songs: Sequence[A
         model_tile = render(
             "profile-model", plays=calibration.get("plays", 0), coverage=float(calibration.get("coverage", 0)) * 100,
             predicted=float(calibration.get("newBestPredicted") or 0) * 100, actual=float(calibration.get("newBestActual") or 0) * 100,
-            scale=float(calibration.get("sigmaScale", 1.0)), shift=float(calibration.get("shift", 0.0)),
+            shift=float(calibration.get("shift", 0.0)),
         )
 
     habits = p.get("habits") or {}

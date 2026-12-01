@@ -53,7 +53,7 @@ def generate_recommendations(
         if not target:
             continue
         target_rank, target_accuracy = target
-        expected_here, _sigma_here = profile.chart_expectation(key, constant, accuracy)
+        expected_here = profile.chart_expectation(key, constant, accuracy)[0]      # a chart with no expectation got no target above
 
         current_rating = int(getattr(song, "rating", 0) or 0)
         target_rating = calculate_rating(constant, target_accuracy)

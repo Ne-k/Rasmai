@@ -113,7 +113,7 @@ def _spread():
         floor = challenge_for(tier).new_floor
         offered = {round(chart.constant, 1) for chart in index.values()
                    if low <= chart.constant <= high
-                   and profile.expected_for(chart.constant, chart.difficulty) - 0.35 - 0.4 * profile.sigma_at(chart.constant) >= floor}
+                   and profile.first_pass(chart.constant, chart.difficulty, chart.key)[0] >= floor}
         picks = recommend_unplayed(songs, profile, build_best50(songs), index, 26, limit=12, challenge=tier)
         if not picks or not offered:
             continue
@@ -237,15 +237,16 @@ def _dropped():
     return problems
 
 
-@check("a prediction never sits above a score the player has already proved")
+@check("a prediction sits at most half a run spread above a score the player has already proved")
 def _no_free_improvement():
+    import math
     from rasmai.engine.analysis import rating
     from rasmai.engine.analysis.profile.model import PlayProfile
 
     problems = []
-    if rating.BEST_HEADROOM > 0.0:
-        problems.append(f"the centre is allowed {rating.BEST_HEADROOM} sigmas above the player's own best; "
-                        f"measured over real runs, assuming improvement without evidence costs accuracy")
+    if not 0.0 <= rating.BEST_HEADROOM <= 0.5:
+        problems.append(f"the centre is allowed {rating.BEST_HEADROOM} run spreads above the player's own best; "
+                        f"replayed over held-out runs, half a spread lowered the error and Brier scores against none")
 
     profile = PlayProfile()
     profile.sample_size = 200
@@ -254,12 +255,15 @@ def _no_free_improvement():
     key = ("a song", "dx", "master")
     curve = profile.expected_for(13.0, "master")
 
-    # someone a little under their curve: the model may lean towards the curve, never past the best.
+    # someone a little under their curve: the model may lean towards the curve, by half a run spread and no more.
     # Further under than DROPPED_BEST_GAP is a different case, handled as an abandoned run.
     under = curve - 1.0
     low, _sigma = profile.chart_expectation(key, 13.0, under)
-    if low > under + 1e-6:
-        problems.append(f"predicted {low:.2f} on a chart whose best is {under:.2f}, above what they have proved")
+    lean = rating.BEST_HEADROOM * profile.run_sigma_at(13.0) * math.sqrt(2.0)      # one proved play widens the run spread by sqrt(1 + 1/1)
+    if low > under + lean + 1e-6:
+        problems.append(f"predicted {low:.2f} on a chart whose best is {under:.2f}, further above it than {lean:.2f}")
+    if low < under - 1e-6:
+        problems.append(f"predicted {low:.2f}, under a best of {under:.2f} on a chart whose curve sits a point higher")
 
     # and someone whose best is above their curve keeps it, rather than being dragged back down
     high_best = curve + 2.0
@@ -274,6 +278,298 @@ def _no_free_improvement():
     lifted, _sigma = profile.chart_expectation(key, 13.0, curve)
     if lifted <= curve:
         problems.append("a chart the player is measurably improving on should still be allowed to rise")
+    return problems
+
+
+def _first_run_world():
+    from rasmai.engine.analysis import ChartIndex, ChartRef, build_play_profile, calculate_rating
+    from rasmai.storage.models import SongInfo
+    index = ChartIndex("intl")
+    for tenth in range(110, 136):
+        constant = tenth / 10.0
+        for n in range(3):
+            index.add(ChartRef(title=f"untried {tenth} {n}", chart_type="dx", difficulty="master", constant=constant,
+                               level=str(int(constant)), notes=700, genre="maimai", artist="a", cover="", version=25, intl=True))
+    songs = []
+    for tenth in range(105, 131):
+        constant = tenth / 10.0
+        for n in range(3):
+            accuracy = round(100.6 - (constant - 10.5) * 1.2 - n * 0.3, 4)
+            songs.append(SongInfo(name=f"held {tenth} {n}", chart_type="dx", difficulty_type="master", accuracy=accuracy, is_new=False,
+                                  level=str(int(constant)), difficulty=constant, rating=calculate_rating(constant, accuracy)))
+    return index, songs, build_play_profile(songs, [], index, 26)
+
+
+@check("every guess at an unplayed chart comes from first_pass, and a chart's community reading moves that chart alone")
+def _first_run():
+    from rasmai.engine.analysis import (ChartRef, build_best50, calculate_rating, chart_prediction, odds_of, rank_for,
+                                        rank_ladder, recommend_unplayed)
+    from rasmai.engine.analysis.picks.candidates import _unplayed_candidates
+    from rasmai.engine.analysis.planning.build import unplayed_plan_options
+    from rasmai.engine.analysis.profile import model
+    from rasmai.engine.analysis.rating import RANK_TARGETS
+
+    index, songs, profile = _first_run_world()
+    best50 = build_best50(songs)
+    problems = []
+
+    def same(a, b):
+        return abs(a - b) < 1e-9
+
+    chart = index.get(("untried 120 0", "dx", "master"))
+    key, constant = chart.key, chart.constant
+    centre, spread = profile.first_pass(constant, "master", key)
+    want = profile.expected_for(constant, "master") - model.FIRST_PASS_DROP - model.FIRST_PASS_SCATTER * max(0.3, profile.sigma_at(constant))
+    if not same(centre, want):
+        problems.append(f"a first run is expected at {centre:.3f}, not the curve less a sight-read's cost ({want:.3f})")
+    wanted = model.score_spread(centre, first_run=True)
+    if spread != wanted:
+        problems.append(f"a first run's odds are quoted on {spread.upper:.3f} above and {spread.lower:.3f} below, not the first-run spread at {centre:.2f}")
+
+    prediction = chart_prediction(profile, key, constant, 0.0, played=False)
+    if not same(prediction["expected"], centre) or (prediction["sigma"], prediction["sigma_low"]) != (spread.upper, spread.lower):
+        problems.append("the chart page predicts an unplayed chart from something other than the first-run estimate")
+    for row in rank_ladder(profile, None, key, constant, 0.0, False, played=False):
+        if not same(row["odds"], odds_of(centre, spread, row["need"])):
+            problems.append(f"the ladder prices {row['rank']} on an unplayed chart at {row['odds']:.3f}, off the first-run estimate")
+    picks = recommend_unplayed(songs, profile, best50, index, 26, limit=40)
+    for pick in picks:
+        guess, wide = profile.first_pass(pick.constant, pick.difficulty, (pick.title.casefold(), pick.chart_type, pick.difficulty))
+        if not same(pick.expected_accuracy, guess) or not same(pick.odds_of_s, odds_of(guess, wide, 97.0)):
+            problems.append(f"/new guesses {pick.expected_accuracy:.3f} at {pick.constant}, where the first-run estimate is {guess:.3f}")
+            break
+    candidates = _unplayed_candidates(profile, best50, index, set(), 26, span=(11.0, 13.5))
+    for candidate in candidates:
+        guess, wide = profile.first_pass(candidate.constant, candidate.difficulty_type, (candidate.title.casefold(), "dx", "master"))
+        named = max((threshold for _name, threshold in RANK_TARGETS if threshold <= guess), default=guess)
+        if not same(candidate.expected, guess) or not same(candidate.feasibility, odds_of(guess, wide, named)):
+            problems.append(f"a first-run pick at {candidate.constant} is priced {candidate.feasibility:.3f}, not the odds of the rank it names")
+            break
+        if not same(candidate.target_accuracy, named) or candidate.target_rating != calculate_rating(candidate.constant, named):
+            problems.append(f"a first-run pick at {candidate.constant} shows {candidate.target_accuracy:.2f} but is priced at {named:.2f}")
+            break
+    if len({round(candidate.feasibility, 3) for candidate in candidates}) < 3:
+        problems.append("unplayed picks carry fewer than three distinct odds, so the odds barely rank them")
+    options = unplayed_plan_options(profile, index, set(), 26, 0.0, 9.0, 9.0, 11.0, 13.5)
+    for option in options:
+        guess, wide = profile.first_pass(option.constant, option.difficulty_type, option.key)
+        if not same(option.expected, guess) or not same(option.feasibility, odds_of(guess, wide, option.target_accuracy)):
+            problems.append(f"a plan step on an unplayed {option.constant} is priced off something other than the first-run estimate")
+            break
+    if not picks or not candidates or not options:
+        problems.append(f"nothing to compare: {len(picks)} /new picks, {len(candidates)} first-run picks, {len(options)} plan steps")
+
+    # odds of a target fall as the target rises, and are odds_of's from the estimate
+    odds = [profile.feasibility(constant, target, "master", key) for target in (94.0, 97.0, 99.0, 100.5)]
+    if odds != sorted(odds, reverse=True) or not same(odds[1], odds_of(centre, spread, 97.0)):
+        problems.append(f"the odds of 94, 97, 99 and 100.5 on one unplayed chart read {[round(o, 3) for o in odds]}")
+
+    # a chart the community finds harder is expected COMMUNITY_POINTS lower per unit of offset, and no other chart moves
+    other = index.get(("untried 120 1", "dx", "master")).key
+    before_other = profile.first_pass(constant, "master", other)
+    profile.community = {key: -1.0}
+    harder, _wide = profile.first_pass(constant, "master", key)
+    if not same(harder, centre - model.COMMUNITY_POINTS):
+        problems.append(f"a chart the community finds a unit harder moved the guess from {centre:.3f} to {harder:.3f}")
+    if profile.first_pass(constant, "master", other) != before_other or not same(profile.first_pass(constant, "master")[0], centre):
+        problems.append("one chart's community reading moved the guess on another")
+    if not same(chart_prediction(profile, key, constant, 0.0, played=False)["expected"], harder):
+        problems.append("the chart page does not see the community's reading")
+    profile.community = {key: 50.0}
+    if profile.first_pass(constant, "master", key)[0] > 100.5 + 1e-9:
+        problems.append("a community reading pushed a guess past the cap")
+
+    # a first run expected under the lowest rank line has no line to name: the expected score is the target, at even odds
+    index.add(ChartRef(title="steep", chart_type="dx", difficulty="master", constant=12.0, level="12", notes=700,
+                       genre="maimai", artist="a", cover="", version=26, intl=True))
+    steep = ("steep", "dx", "master")
+    profile.community = {steep: (86.0 - centre) / model.COMMUNITY_POINTS}
+    low = next((c for c in _unplayed_candidates(profile, best50, index, set(), 26, span=(12.0, 12.0)) if c.title == "steep"), None)
+    if low is None:
+        problems.append("a current-version chart expected at 86 was not offered to a player with room in that pool")
+    elif not same(low.target_accuracy, 86.0) or not same(low.feasibility, 0.5) or low.target_rank != rank_for(86.0):
+        problems.append(f"a first run expected at 86 aims {low.target_accuracy:.2f} {low.target_rank} at {low.feasibility:.0%}")
+    return problems
+
+
+@check("an analysis hands the cohort's offsets to the profile its first-run guesses read")
+def _community_reaches_profile():
+    from rasmai.bot.state import cohort
+    from rasmai.scraping.scraper import MaimaiRatingAnalyzer
+
+    index, songs, _profile = _first_run_world()
+    reading = {("untried 120 0", "dx", "master"): -1.0}
+    analyzer = MaimaiRatingAnalyzer()
+    analyzer._chart_index, analyzer.songs = index, songs
+    kept, cohort.offsets = cohort.offsets, lambda: dict(reading)
+    try:
+        analyzer.generate_recommendations()
+    finally:
+        cohort.offsets = kept
+    if analyzer.play_profile.community != reading:
+        return [f"the profile ended an analysis with {len(analyzer.play_profile.community)} community readings where the cohort held one"]
+    return []
+
+
+@check("the spread of a prediction widens the further under a perfect score it sits, for played charts and first runs alike")
+def _spread_law():
+    from rasmai.engine.analysis.profile import model
+
+    _index, songs, profile = _first_run_world()
+    problems = []
+    def both(spread):
+        return (spread.upper, spread.lower)
+
+    for first_run in (False, True):
+        for side, label in ((0, "above"), (1, "below")):
+            widths = [both(model.score_spread(score, first_run))[side] for score in (101.0, 100.5, 99.0, 97.0, 94.0, 80.0)]
+            if widths != sorted(widths) or widths[0] <= 0 or len(set(widths)) != len(widths):
+                problems.append(f"the spread {label} 101, 100.5, 99, 97, 94 and 80 reads {[round(w, 2) for w in widths]}")
+        if both(model.score_spread(103.0, first_run)) != both(model.score_spread(101.0, first_run)):
+            problems.append("a prediction past a perfect score narrows the spread below its floor")
+        if both(model.score_spread(40.0, first_run)) != both(model.score_spread(model.SPREAD_MEASURED_FROM, first_run)):
+            problems.append("the spread keeps widening under the lowest score it was measured at")
+    held = {}
+    for song in songs:
+        key = (song.name.casefold(), "dx", "master")
+        expected, spread = profile.chart_expectation(key, song.difficulty, song.accuracy)
+        if both(spread) != both(model.score_spread(expected)):
+            problems.append(f"a played chart expected at {expected:.2f} is quoted on {spread.upper:.3f}, off the measured spread")
+            break
+        held[expected] = spread.upper
+    if len(held) > 1 and held[max(held)] >= held[min(held)]:
+        problems.append("the chart the player scores best on is quoted at least as wide as the one they score worst on")
+    if any(first <= played for first, played in zip(both(model.score_spread(97.0, True)), both(model.score_spread(97.0)))):
+        problems.append("a first run is not quoted wider than a run on a chart already played")
+    return problems
+
+
+@check("every probability comes from one place: a target above the expected score is priced on the upper width and one below on the lower")
+def _odds():
+    import copy
+    import pickle
+    from rasmai.engine.analysis import PlayProfile, Spread, _normal_cdf, chart_prediction, odds_of
+
+    problems = []
+
+    def same(a, b):
+        return abs(a - b) < 1e-12
+
+    # one width for both sides is the plain normal the odds used to be
+    for target in (94.0, 96.5, 97.0, 98.2, 100.5):
+        if not same(odds_of(97.0, 0.8, target), _normal_cdf((97.0 - target) / 0.8)):
+            problems.append(f"with one width the odds of {target} from 97 are not the normal's")
+    spread = Spread(1.0, 2.0)
+    if not same(odds_of(97.0, spread, 98.0), _normal_cdf(-1.0)) or not same(odds_of(97.0, spread, 95.0), _normal_cdf(1.0)):
+        problems.append("a target a point above and one two points below a 97 are not each one spread away")
+    if not same(odds_of(97.0, spread, 97.0), 0.5):
+        problems.append("the expected score is not the middle run")
+    ladder = [odds_of(97.0, spread, 90.0 + step * 0.25) for step in range(45)]
+    if any(later > earlier for earlier, later in zip(ladder, ladder[1:])) or not 0.0 <= min(ladder) <= max(ladder) <= 1.0:
+        problems.append("the odds do not fall as the target rises")
+    near = Spread(0.4, 0.6)
+    if odds_of(100.5, near, 101.5) != 0.0 or not 0.0 < odds_of(100.5, near, 101.0) < 0.5:
+        problems.append("the odds near a perfect score: past 101 must be nothing, and 101 itself possible but unlikely")
+    for kept in (copy.deepcopy(spread), pickle.loads(pickle.dumps(spread))):
+        if kept != spread or (kept.upper, kept.lower) != (1.0, 2.0):
+            problems.append("a spread copied or stored comes back changed")
+    # a spread is not a number: whoever means one side has to name it, and a leak stops instead of losing the downside
+    for name, use in (("times a number", lambda: spread * 2), ("added to a score", lambda: 97.0 + spread), ("as a float", lambda: float(spread)),
+                      ("compared with a number", lambda: spread > 0), ("under max()", lambda: max(spread, 0.05)),
+                      ("in a format", lambda: f"{spread:.2f}")):
+        try:
+            use()
+            problems.append(f"a spread {name} went through as if it were one width")
+        except TypeError:
+            pass
+    for upper, lower in ((float("nan"), 1.0), (1.0, float("nan")), (1.0, 0.0), (0.0, 1.0), (-1.0, 1.0), (float("inf"), 1.0)):
+        try:
+            Spread(upper, lower)
+            problems.append(f"a spread of {upper} above and {lower} below was accepted")
+        except ValueError:
+            pass
+
+    # the range a chart page shows runs the lower width down and the upper width up
+    profile = PlayProfile()
+    profile.sample_size = 200
+    key = ("a song", "dx", "master")
+    best = profile.expected_for(13.0, "master")
+    expected, quoted = profile.chart_expectation(key, 13.0, best)
+    shown = chart_prediction(profile, key, 13.0, best)
+    if not same(shown["low"], expected - quoted.lower) or not same(shown["high"], min(100.5, expected + quoted.upper)):
+        problems.append(f"the range shown is {shown['low']:.2f} to {shown['high']:.2f}, not the two widths either side of {expected:.2f}")
+    if not same(shown["new_best"], odds_of(expected, quoted, best)) or not same(profile.chart_feasibility(key, 13.0, best, 99.0), odds_of(expected, quoted, 99.0)):
+        problems.append("the odds of a new best or of a target on a played chart are not the helper's")
+    if quoted.lower <= quoted.upper:
+        problems.append("runs are quoted as overshooting by as much as they fall short")
+    from rasmai.engine import plates
+    lamp = next(iter(plates.LAMP_CURVES))
+    if not plates.chance(lamp, 100.4, Spread(1.0, 2.0), centre=100.0) < plates.chance(lamp, 100.4, 1.0, centre=100.0):
+        problems.append("a lamp under the expected score is not priced on the lower width")
+    return problems
+
+
+@check("a profile whose curve is not a number quotes nothing: no spread, no prediction, and picks that leave the chart out")
+def _no_number_no_odds():
+    import logging
+    from rasmai.engine.analysis import (build_best50, build_plan, chart_prediction, generate_recommendations, rank_ladder,
+                                        recommend_unplayed)
+    from rasmai.engine.analysis.profile import model
+
+    problems = []
+    for bad in (float("nan"), float("inf"), float("-inf")):
+        try:
+            model.score_spread(bad)
+            problems.append(f"a spread was quoted around an expected score of {bad}")
+        except ValueError:
+            pass
+
+    index, songs, profile = _first_run_world()
+    best50 = build_best50(songs)
+    broken = ("untried 120 0", "dx", "master")
+    # one chart's reading is not a number: that chart goes without, and every other chart is as it was
+    before = {c.title for c in recommend_unplayed(songs, profile, best50, index, 26, limit=200)}
+    profile.community = {broken: float("nan")}
+    warned = []
+
+    class Collect(logging.Handler):
+        def emit(self, record):
+            warned.append(record.getMessage())
+
+    handler, log = Collect(), logging.getLogger(model.__name__)
+    log.addHandler(handler)
+    try:
+        if profile.first_pass(12.0, "master", broken) is not None or profile.feasibility(12.0, 97.0, "master", broken) != 0.0:
+            problems.append("a first run with no finite expectation was still given a score or odds")
+        if chart_prediction(profile, broken, 12.0, 0.0, played=False) is not None:
+            problems.append("a chart with no finite expectation still got a prediction")
+        if any(row["odds"] for row in rank_ladder(profile, None, broken, 12.0, 0.0, False, played=False)):
+            problems.append("a chart with no finite expectation still got odds on its ladder")
+        after = {c.title for c in recommend_unplayed(songs, profile, best50, index, 26, limit=200)}
+        if after != before - {"untried 120 0"}:
+            problems.append(f"/new changed by {len(before ^ after)} charts when one chart lost its expectation")
+        picks = generate_recommendations(songs, profile, best50, index, 26)
+        plan = build_plan(songs, profile, best50, index, 26, start_rating=best50.total)
+        if any(c.title == "untried 120 0" for c in picks) or any(step.option.title == "untried 120 0" for step in plan.steps):
+            problems.append("a chart with no finite expectation was still picked or planned")
+
+        # the whole curve gone: every played chart is unreadable too, and nothing raises
+        profile.curve_intercept, profile.bucket_stats, profile._smoothed = float("nan"), {}, None
+        key = (songs[0].name.casefold(), "dx", "master")
+        if profile.chart_expectation(key, songs[0].difficulty, songs[0].accuracy) is not None or chart_prediction(profile, key, songs[0].difficulty, songs[0].accuracy) is not None:
+            problems.append("a played chart on a curve that is not a number still got an expectation")
+        if profile.chart_feasibility(key, songs[0].difficulty, songs[0].accuracy, 100.0) != 0.0:
+            problems.append("a played chart on a curve that is not a number still got odds")
+        generate_recommendations(songs, profile, best50, index, 26)
+        if recommend_unplayed(songs, profile, best50, index, 26):
+            problems.append("a curve that is not a number still produced charts to try")
+        build_plan(songs, profile, best50, index, 26, start_rating=best50.total)
+    except Exception as error:
+        problems.append(f"a profile with no finite expectation raised {type(error).__name__}: {error}")
+    finally:
+        log.removeHandler(handler)
+    if len(warned) != 1:
+        problems.append(f"the profile warned {len(warned)} times about charts it could not read; once is the point")
     return problems
 
 

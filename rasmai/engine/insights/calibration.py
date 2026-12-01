@@ -2,7 +2,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 import math
 import statistics
 
-from rasmai.engine.analysis import ChartIndex, PlayProfile, _normal_cdf
+from rasmai.engine.analysis import ChartIndex, PlayProfile, odds_of
 
 
 def _quantile(values: Sequence[float], q: float) -> float:
@@ -73,9 +73,9 @@ def calibrate(profile: PlayProfile, plays: Sequence[Dict[str, Any]], chart_index
 
     Each play is predicted from the best the player held before it; a play with no earlier
     recorded score is left out, since the best it was measured against is unknown. The model's centre is
-    'a good run', so the upper third of residuals should sit on zero; the spread should
-    make one standardised residual cover about two thirds of plays. Where enough plays say
-    otherwise, the spread is rescaled and the centre shifted, shrunk toward no change.
+    'a good run', so the upper third of residuals should sit on zero. Where enough plays say
+    otherwise, the centre is shifted, shrunk toward no change. The spread is not refitted here: on
+    held-out plays a per-player scale came out about 10% too narrow and did not improve the odds.
 
     :param profile: How the player plays, as measured from their scores.
     :type profile: PlayProfile
@@ -101,11 +101,13 @@ def calibrate(profile: PlayProfile, plays: Sequence[Dict[str, Any]], chart_index
             continue
         achievement = float(play.get("achievement") or 0)
         best_before = float(play.get("best_before") or 0)
-        if achievement <= 0 or best_before <= 0:
+        if not (achievement > 0 and best_before > 0):
             continue          # only a play with a recorded score before it is a fair test of a prediction
-        mu, sigma = profile.chart_expectation(chart.key, chart.constant, best_before)
-        sigma = max(0.3, sigma)
-        z = (achievement - mu) / sigma
+        guess = profile.chart_expectation(chart.key, chart.constant, best_before)
+        if guess is None:
+            continue
+        mu, sigma = guess
+        z = (achievement - mu) / (sigma.upper if achievement > mu else sigma.lower)     # each side in its own width
         if z < -4:
             continue          # a run that was dropped, not an attempt at the chart
         zs.append(z)
@@ -113,16 +115,13 @@ def calibrate(profile: PlayProfile, plays: Sequence[Dict[str, Any]], chart_index
         per_tier.setdefault(chart.difficulty, []).append(achievement - mu)
         if abs(z) <= 1:
             inside += 1
-        predicted_new_best.append(_normal_cdf((mu - best_before) / sigma))
+        predicted_new_best.append(odds_of(mu, sigma, best_before))
         actual_new_best.append(1.0 if achievement >= best_before - 1e-4 else 0.0)
 
     n = len(zs)
     result: Dict[str, Any] = {"plays": n}
     if n < 15:
         return result
-    centre = statistics.median(zs)
-    robust = 1.4826 * statistics.median(abs(z - centre) for z in zs)
-    scale = 1.0 + (_clamp(robust, 0.6, 1.8) - 1.0) * n / (n + 30.0)
     upper_third = _quantile(residuals, 0.65)
     shift = _clamp(upper_third * n / (n + 30.0), -2.0, 2.0)
     tier_shifts: Dict[str, float] = {}
@@ -130,7 +129,6 @@ def calibrate(profile: PlayProfile, plays: Sequence[Dict[str, Any]], chart_index
         if len(values) >= 8:
             tier_shifts[tier] = round(_clamp((_quantile(values, 0.65) - upper_third) * len(values) / (len(values) + 20.0), -2.0, 2.0), 2)
     result.update({
-        "sigmaScale": round(scale, 2),
         "shift": round(shift, 2),
         "tierShifts": tier_shifts,
         "coverage": round(inside / n, 2),
@@ -144,6 +142,5 @@ def apply_calibration(profile: PlayProfile, result: Dict[str, Any]) -> None:
     profile.calibration = dict(result)
     if result.get("plays", 0) < 15:
         return
-    profile.sigma_scale = float(result.get("sigmaScale", 1.0))
     profile.calibration_shift = float(result.get("shift", 0.0))
     profile.tier_shift = {tier: float(value) for tier, value in (result.get("tierShifts") or {}).items()}

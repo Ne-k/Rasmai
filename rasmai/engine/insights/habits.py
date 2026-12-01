@@ -175,8 +175,9 @@ def warm_up(recorded_plays: Sequence[Dict[str, Any]], chart_index: ChartIndex, p
         achievement = float(play.get("achievement") or 0)
         if chart is None or chart.constant <= 0 or achievement <= 0:
             continue
-        expected, _spread = profile.chart_expectation(key, chart.constant, bests.get(key, 0.0))
-        (first if track == 1 else later).append(achievement - expected)
+        guess = profile.chart_expectation(key, chart.constant, bests.get(key, 0.0))
+        if guess is not None:
+            (first if track == 1 else later).append(achievement - guess[0])
     if len(first) + len(later) < WARM_UP_PLAYS or len(first) < 30 or len(later) < 30:
         return {}
 

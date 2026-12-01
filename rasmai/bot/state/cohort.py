@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, Optional, Tuple
 import logging
+import math
 import threading
 import time
 
@@ -9,9 +10,8 @@ from rasmai.engine.cohort import Cohort, Difficulty, Key
 
 logger = logging.getLogger(__name__)
 
-# The cohort is rebuilt inside the request that finds the held copy old, so that request stalls for the
-# build: a fraction of a second now, about 3 s at 5,000 players, once an hour. If that ever hurts, the fix
-# is to move the build to a background thread.
+# A chart lookup that finds no copy held waits for the build (about 3 s at 5,000 players); with a copy held it answers
+# from that, and the first-run guesses never wait: they start the hourly rebuild on a thread of its own.
 REBUILD_AFTER = 3600.0
 RETRY_AFTER = 300.0      # a build that failed is not tried again for this long, and the last good copy keeps answering
 
@@ -71,20 +71,35 @@ def _due() -> bool:
     return (_built is None or now - _built.at >= REBUILD_AFTER) and (_failed_at is None or now - _failed_at >= RETRY_AFTER)
 
 
+def _build_if_due() -> None:
+    # the caller holds the lock, and whoever holds it lets it go here
+    global _built, _failed_at
+    try:
+        if _due():
+            try:
+                _built, _failed_at = _build(), None
+            except Exception:
+                logger.exception("cohort build failed; keeping the last one")
+                _failed_at = time.monotonic()
+    finally:
+        _lock.release()
+
+
 def _held() -> Optional[_Built]:
     # with a copy held, a request that finds a build running serves the copy; with none, it waits for the build
-    global _built, _failed_at
     if _due() and _lock.acquire(blocking=_built is None):
-        try:
-            if _due():
-                try:
-                    _built, _failed_at = _build(), None
-                except Exception:
-                    logger.exception("cohort build failed; keeping the last one")
-                    _failed_at = time.monotonic()
-        finally:
-            _lock.release()
+        _build_if_due()
     return _built
+
+
+def _start_build() -> None:
+    """Build on a thread of its own when the held copy is due, so the caller never waits for it."""
+    if _due() and _lock.acquire(blocking=False):
+        try:
+            threading.Thread(target=_build_if_due, name="cohort-build", daemon=True).start()
+        except Exception:
+            _lock.release()      # a thread that never started can't let the lock go, and every lookup would wait on it
+            raise
 
 
 def _row(built: _Built, key: Key) -> Dict[str, Any]:
@@ -105,6 +120,20 @@ def difficulty(key: Key) -> Optional[Dict[str, Any]]:
     return _row(built, key)
 
 
+def offsets() -> Dict[Key, float]:
+    """Every chart enough players have, with how it plays against charts of its level as log-odds; empty while the cohort is too small.
+
+    The first-run guesses read these. No player is named, and a chart fewer than ``MIN_PLAYERS_DIFFICULTY`` have played is left out.
+    This never waits for a build: it answers from the copy held, which is empty until the first build has finished, and starts
+    a build on the side when that copy is due.
+    """
+    _start_build()
+    built = _built
+    if built is None or built.cohort.players < model.MIN_COHORT:
+        return {}
+    return {key: row[3] for key, row in built.found.charts.items() if math.isfinite(row[3])}
+
+
 def observed_line(key: Key) -> str:
     """The sentence a chart gets in the bot, or ``""`` when too few players have played it.
 
@@ -119,12 +148,13 @@ def observed_line(key: Key) -> str:
 
 
 def drop(user_id: str) -> None:
-    """Take one account's row out of what is held, and the difficulty fitted with it; the next call rebuilds."""
+    """Take one account's row out of what is held, and the difficulty fitted with it; a new fit is started at once."""
     global _built, _failed_at
     tag = str(user_id).encode()
     with _lock:      # a build that is reading right now finishes first, so the row is taken out of its result
         if _built is not None and tag in _built.cohort.tags:
             _built, _failed_at = _Built(_built.cohort.without(tag), Difficulty({}), float("-inf")), None
+    _start_build()      # an analysis never builds, so without this its guesses would go without offsets until a lookup did
 
 
 def reset() -> None:

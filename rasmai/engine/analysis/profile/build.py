@@ -1,3 +1,4 @@
+import math
 import statistics
 from datetime import datetime
 from typing import Any, Dict, List, Optional, Sequence, Tuple
@@ -22,8 +23,8 @@ def build_play_profile(
 
     scored = [
         song for song in songs
-        if getattr(song, "difficulty", 0) > 0
-        and getattr(song, "accuracy", 0) > 0
+        if 0 < getattr(song, "difficulty", 0) < math.inf
+        and 0 < getattr(song, "accuracy", 0) < math.inf
         and getattr(song, "difficulty_type", "") != "utage"
     ]
     profile.sample_size = len(scored)

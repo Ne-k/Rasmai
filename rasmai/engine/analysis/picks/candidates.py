@@ -1,6 +1,6 @@
 from typing import List, Optional, Tuple
 
-from rasmai.engine.analysis.rating import calculate_rating, rank_for
+from rasmai.engine.analysis.rating import RANK_TARGETS, calculate_rating, odds_of, rank_for
 from rasmai.engine.analysis.charts import ChartIndex
 from rasmai.engine.analysis.profile import PlayProfile
 from rasmai.engine.analysis.pools import Best50
@@ -54,18 +54,23 @@ def _unplayed_candidates(
             continue
 
         is_new = bool(current_version) and chart.version == current_version
-        expected = profile.expected_for(chart.constant, chart.difficulty)
-        expected = max(0.0, expected - 0.35 - 0.4 * profile.sigma_at(chart.constant))
+        guess = profile.first_pass(chart.constant, chart.difficulty, key)
+        if guess is None:
+            continue
+        expected, spread = guess
         floor = 80.0 if best50.pool_for(is_new).headroom() > 0 else 94.0
         if expected < floor:
             continue
 
-        expected_rating = calculate_rating(chart.constant, expected)
-        rating_gain = best50.gain_if(key, is_new, expected_rating)
+        # the target is the rank line the first run is expected to clear, and the odds, the rating and the gain are all
+        # read at it; under the lowest line the expected score stands in, at even odds
+        target = max((threshold for _name, threshold in RANK_TARGETS if threshold <= expected), default=expected)
+        target_rating = calculate_rating(chart.constant, target)
+        rating_gain = best50.gain_if(key, is_new, target_rating)
         if rating_gain <= 0:
             continue
 
-        feasibility = profile.feasibility(chart.constant, expected, chart.difficulty)
+        feasibility = odds_of(expected, spread, target)
         affinity = profile.affinity(chart.chart_type, chart.genre, chart.difficulty, key)
         proximity = 1.0 / (1.0 + abs(chart.constant - profile.comfort_constant) / 3.0)
         score = rating_gain * feasibility * affinity * proximity * 0.7
@@ -85,18 +90,18 @@ def _unplayed_candidates(
             is_unplayed=True,
             current_accuracy=0.0,
             current_rating=0,
-            target_accuracy=expected,
-            target_rating=expected_rating,
-            target_rank=rank_for(expected),
+            target_accuracy=target,
+            target_rating=target_rating,
+            target_rank=rank_for(target),
             current_rank="-",
-            chart_gain=expected_rating,
+            chart_gain=target_rating,
             rating_gain=rating_gain,
             feasibility=feasibility,
             affinity=affinity,
             score=score,
             fc_status="NONE",
             category="unplayed",
-            reason=f"unplayed, ~{rank_for(expected)} on first passes for +{rating_gain}",
+            reason=f"unplayed, ~{rank_for(target)} on first passes for +{rating_gain}",
             expected=expected,
         ))
 

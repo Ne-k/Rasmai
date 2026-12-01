@@ -2,7 +2,7 @@ import math
 import re
 import statistics
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple, Union
 
 
 # (minimum achievement, rank name, rating coefficient) - the official DX table
@@ -30,14 +30,12 @@ BORDERLINE_COEFFICIENTS: Dict[float, float] = {
 
 ACHIEVEMENT_CAP = 100.5
 
-# How far above their own best the model lets a good run sit, in sigmas. Zero: the centre of a
-# prediction never sits above a score the player has already proved, because assuming improvement
-# without evidence is what made targets look cheap. A run above the best is still perfectly
-# possible, it just costs the spread; and a chart whose history shows real improvement is lifted
-# afterwards by that history rather than by an assumption. Measured over 246 recorded runs, moving
-# this from 0.3 to 0 called the exact rank right 64% of the time instead of 61% on runs that beat
-# the player's best, and 42% instead of 39% on runs that did not.
-BEST_HEADROOM = 0.0
+# How far above their own best the model lets a good run sit, in run spreads. It was zero, on 246 recorded
+# runs. Replayed forward over 13,800 held-out plays of charts the players already held a score on, half a
+# spread lowered the error and the Brier scores of the next rank and of a new best in both halves of the
+# players. Its pricing of the next rank is less settled: against zero it was 4 points closer in one half
+# (44% priced, 44% landed) and 3 points over in the other (41% priced, 37% landed).
+BEST_HEADROOM = 0.5
 
 # Targets worth aiming for, best first.
 RANK_TARGETS: List[Tuple[str, float]] = [
@@ -126,6 +124,45 @@ def accuracy_for_rating(constant: float, wanted_rating: int) -> Optional[float]:
     return None
 
 _normal_cdf = statistics.NormalDist().cdf
+
+TOP_SCORE = 101.0
+
+
+@dataclass(frozen=True, slots=True)
+class Spread:
+    """How far a run lands from the score expected of it, one spread's worth: ``upper`` above it and ``lower`` below.
+
+    Scores are squeezed against a perfect one, so the two differ. It is not a number on purpose: whoever stretches a
+    target, draws a range or stores a width has to say which side they mean, and one who forgets is stopped.
+    """
+    upper: float
+    lower: float
+
+    def __post_init__(self) -> None:
+        if not (math.isfinite(self.upper) and math.isfinite(self.lower) and self.upper > 0 and self.lower > 0):
+            raise ValueError(f"a spread needs two finite widths above zero, not {self.upper!r} and {self.lower!r}")
+
+
+def odds_of(expected: float, spread: Union[Spread, float], target: float) -> float:
+    """The chance one run reaches ``target``: every probability quoted from an expected score and its spread is this.
+
+    A target above the expected score is priced on the upper width and one below it on the lower, each side holding half
+    the runs, so the expected score stays the middle one. A plain number is one width for both sides.
+
+    :param expected: The achievement the run is predicted to land.
+    :type expected: float
+    :param spread: A :class:`Spread`, or one width for both sides.
+    :type spread: Union[Spread, float]
+    :param target: The achievement to reach.
+    :type target: float
+    :returns: The probability of landing at or above the target.
+    :rtype: float
+    """
+    if target > TOP_SCORE:
+        return 0.0
+    if isinstance(spread, Spread):
+        spread = spread.upper if target > expected else spread.lower
+    return _normal_cdf((expected - target) / spread)
 
 # The rating colour bands, from SilentBlue RemyWiki's "maimai DX:Rating". The game also cuts gold,
 # platinum and rainbow into 250-point steps (JiETNG lists 14250, 14750, 15250...); those are frame

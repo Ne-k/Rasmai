@@ -260,11 +260,19 @@ def _line():
             _store({user: accounts[user] for user in ids[:MIN_COHORT - 1]})
             if any(cohort.observed_line(key) or cohort.difficulty(key) for key in keys):
                 problems.append("under the minimum cohort a chart still got a line")
+            if cohort.offsets():
+                problems.append("under the minimum cohort the first-run guesses were still given offsets")
             _store({user: accounts[user] for user in ids[MIN_COHORT - 1:]})
             cohort.reset()
             lines = {key: cohort.observed_line(key) for key in keys}
             rows = {key: cohort.difficulty(key) for key in keys}
             shown = [key for key in keys if rows[key]]
+            leans = cohort.offsets()
+            # the first-run guesses read the same fit: the charts with a line and no others, harder charts below zero and easier above
+            if set(leans) != set(shown) or not all(isinstance(value, float) for value in leans.values()):
+                problems.append(f"the offsets cover {len(leans)} charts, not the {len(shown)} with enough players, or hold a value that is not a float")
+            if any((rows[key]["lean"] == "harder" and leans[key] >= 0) or (rows[key]["lean"] == "easier" and leans[key] <= 0) for key in shown if key in leans):
+                problems.append("a chart that reads harder than its level carries an offset that says easier, or the other way round")
             if not shown:
                 problems.append("a full cohort gave no chart a line")
             for key in shown:

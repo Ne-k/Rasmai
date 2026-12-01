@@ -1,10 +1,12 @@
 from rasmai.engine.analysis.rating import (  # noqa: F401
     ACHIEVEMENT_CAP,
     CHALLENGES,
+    Spread,
     _normal_cdf,
     accuracy_for_rating,
     calculate_rating,
     challenge_for,
+    odds_of,
     rank_for,
 )
 from rasmai.engine.analysis.charts import (  # noqa: F401

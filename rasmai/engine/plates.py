@@ -4,7 +4,7 @@ from typing import Any, Dict, FrozenSet, Iterable, List, Optional, Tuple
 
 from rasmai.engine.analysis import ChartIndex, ChartRef, DIFFICULTY_ORDER
 from rasmai.engine.analysis.planning.predict import chart_prediction
-from rasmai.engine.analysis.rating import ACHIEVEMENT_CAP, _normal_cdf
+from rasmai.engine.analysis.rating import ACHIEVEMENT_CAP, Spread, _normal_cdf, odds_of
 
 
 # The rules are the maimai 攻略 wiki's list of 制覇系 plates, https://gamerch.com/maimai/533650 (read
@@ -289,24 +289,25 @@ def lamp_centre(songs: Iterable[Any], goal: str) -> float:
     return (weight * best + 8 * guess) / (weight + 8)
 
 
-def _expect(profile: Any, key: Tuple[str, str, str], constant: float, accuracy: float, played: bool) -> Optional[Tuple[float, float]]:
+def _expect(profile: Any, key: Tuple[str, str, str], constant: float, accuracy: float, played: bool) -> Optional[Tuple[float, Spread]]:
     """The score the model expects on a chart and its spread; an unplayed chart well under the player's level as a repeat play.
 
-    :rtype: Optional[Tuple[float, float]]
+    :rtype: Optional[Tuple[float, Spread]]
     """
     guess = chart_prediction(profile, key, constant, accuracy, played=played)
     if guess is None:
         return None
     comfort = float(getattr(profile, "comfort_constant", 0) or 0)
     if played or not comfort:
-        return guess["expected"], guess["sigma"]
+        return guess["expected"], Spread(guess["sigma"], guess["sigma_low"])
     # shortcut: the first-pass drop and spread were measured on charts near the player's level; a plate is mostly charts far
     # under it, read on sight. They fade out over the four levels under the constant where the player expects SS. Upgrade if a
     # backtest of first passes on easy charts ever exists.
     ease = min(1.0, max(0.0, (comfort - constant) / 4))
     curve = min(ACHIEVEMENT_CAP, profile.expected_for(constant, key[2]))
+    run = max(0.25, profile.run_sigma_at(constant))
     return (guess["expected"] * (1 - ease) + curve * ease,
-            guess["sigma"] * (1 - ease) + max(0.25, profile.run_sigma_at(constant)) * ease)
+            Spread(guess["sigma"] * (1 - ease) + run * ease, guess["sigma_low"] * (1 - ease) + run * ease))
 
 
 def chance(goal: str, expected: float, sigma: float, centre: Optional[float] = None) -> float:
@@ -316,16 +317,18 @@ def chance(goal: str, expected: float, sigma: float, centre: Optional[float] = N
     :type goal: str
     :param expected: The score a run is expected to land.
     :type expected: float
-    :param sigma: How far runs scatter around it.
+    :param sigma: How far runs scatter around it; a ``Spread`` prices each side on its own width.
     :type sigma: float
     :param centre: For a lamp, where this player's runs turn into it (``lamp_centre``).
     :type centre: Optional[float]
     :rtype: float
     """
+    upper, lower = (sigma.upper, sigma.lower) if isinstance(sigma, Spread) else (sigma, sigma)
     if goal in _SCORE_GOALS:
-        return _normal_cdf((expected - _SCORE_GOALS[goal]) / max(sigma, 0.05))
+        return odds_of(expected, Spread(max(upper, 0.05), max(lower, 0.05)), _SCORE_GOALS[goal])
     guess, spread = LAMP_CURVES[goal]
-    return _normal_cdf((expected - (guess if centre is None else centre)) / math.hypot(sigma, spread))
+    target = guess if centre is None else centre
+    return _normal_cdf((expected - target) / math.hypot(upper if target > expected else lower, spread))
 
 
 def chance_band(p: Optional[float]) -> str:

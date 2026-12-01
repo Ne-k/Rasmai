@@ -1,37 +1,10 @@
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-from rasmai.engine.analysis.rating import ACHIEVEMENT_CAP, RANK_TARGETS, _normal_cdf, calculate_rating, rank_for
+from rasmai.engine.analysis.rating import ACHIEVEMENT_CAP, RANK_TARGETS, calculate_rating, odds_of, rank_for
 from rasmai.engine.analysis.charts import ChartIndex
 from rasmai.engine.analysis.profile import PlayProfile
 from rasmai.engine.analysis.pools import Best50
 from rasmai.engine.analysis.planning.model import LADDER_ROWS
-
-
-# A first pass on an unfamiliar chart lands below the player's curve, and scatters more
-# than their repeat plays do: on the held-out plays of the June->September backtest the
-# first-pass residuals spread 1.8x the played-chart sigma, so the odds are quoted on a
-# wider spread than the repeat-play model uses.
-FIRST_PASS_DROP = 0.35
-
-
-FIRST_PASS_SPREAD = 1.5
-
-
-def first_pass_expectation(profile: PlayProfile, key: Tuple[str, str, str], constant: float) -> Tuple[float, float]:
-    """Expected score and spread for a chart the player has never tried.
-
-    :param profile: How the player plays, as measured from their scores.
-    :type profile: PlayProfile
-    :param key: The chart, as ``(title, chart type, difficulty)``.
-    :type key: Tuple[str, str, str]
-    :param constant: The chart's internal difficulty constant.
-    :type constant: float
-    :returns: ``(expected achievement, spread)``.
-    :rtype: Tuple[float, float]
-    """
-    sigma = max(0.3, profile.sigma_at(constant))
-    expected = profile.expected_for(constant, key[2]) - FIRST_PASS_DROP - 0.4 * sigma
-    return expected, sigma * FIRST_PASS_SPREAD
 
 
 def chart_prediction(profile: Optional[PlayProfile], key: Tuple[str, str, str], constant: float,
@@ -48,23 +21,24 @@ def chart_prediction(profile: Optional[PlayProfile], key: Tuple[str, str, str], 
     :type accuracy: float
     :param played: Whether the player has a score on the chart.
     :type played: bool
-    :returns: The prediction, or ``None`` without a profile.
+    :returns: The prediction, or ``None`` without a profile or without a finite score to expect. ``sigma`` is the width
+        above the expected score and ``sigma_low`` the one below, as plain numbers, since this is what the site is sent.
     :rtype: Optional[Dict[str, Any]]
     """
     if profile is None or constant <= 0 or not profile.sample_size:
         return None
-    if played:
-        expected, sigma = profile.chart_expectation(key, constant, accuracy)
-    else:
-        expected, sigma = first_pass_expectation(profile, key, constant)
-    sigma = max(0.3, sigma)
+    guess = profile.chart_expectation(key, constant, accuracy) if played else profile.first_pass(constant, key[2], key)
+    if guess is None:
+        return None
+    expected, spread = guess
     return {
         "expected": min(ACHIEVEMENT_CAP, expected),
-        "sigma": sigma,
+        "sigma": spread.upper,
+        "sigma_low": spread.lower,
         "rank": rank_for(min(ACHIEVEMENT_CAP, expected)),
-        "low": max(0.0, expected - sigma),
-        "high": min(ACHIEVEMENT_CAP, expected + sigma),
-        "new_best": _normal_cdf((expected - accuracy) / sigma) if played and accuracy > 0 else None,
+        "low": max(0.0, expected - spread.lower),
+        "high": min(ACHIEVEMENT_CAP, expected + spread.upper),
+        "new_best": odds_of(expected, spread, accuracy) if played and accuracy > 0 else None,
         "plays": profile.plays_for(key),
         "tier_offset": profile.difficulty_offset.get(key[2], 0.0),
     }
@@ -96,12 +70,9 @@ def rank_ladder(profile: Optional[PlayProfile], best50: Optional[Best50], key: T
     """
     if constant <= 0:
         return []
-    if profile is None:
-        expected, sigma = 0.0, 0.0
-    elif played:
-        expected, sigma = profile.chart_expectation(key, constant, accuracy)
-    else:
-        expected, sigma = first_pass_expectation(profile, key, constant)
+    guess = None
+    if profile is not None:
+        guess = profile.chart_expectation(key, constant, accuracy) if played else profile.first_pass(constant, key[2], key)
     rows: List[Dict[str, Any]] = []
     for name, threshold in sorted(RANK_TARGETS, key=lambda pair: pair[1]):
         if threshold <= accuracy + 1e-9:
@@ -112,7 +83,7 @@ def rank_ladder(profile: Optional[PlayProfile], best50: Optional[Best50], key: T
             "need": threshold,
             "rating": rating,
             "gain": best50.gain_if(key, is_new, rating) if best50 else 0,
-            "odds": _normal_cdf((expected - threshold) / sigma) if sigma > 0 else 0.0,
+            "odds": odds_of(guess[0], guess[1], threshold) if guess else 0.0,
         })
         if len(rows) >= LADDER_ROWS:
             break

@@ -101,7 +101,7 @@ def _charts_to_try(
             target_accuracy=pick.target_accuracy, target_rating=target_rating,
             target_rank=rank_for(pick.target_accuracy), current_rank="-",
             chart_gain=gain, rating_gain=gain,
-            feasibility=profile.feasibility(pick.constant, pick.target_accuracy, pick.difficulty),
+            feasibility=profile.feasibility(pick.constant, pick.target_accuracy, pick.difficulty, key),
             affinity=pick.affinity, score=pick.score, fc_status="NONE", category="try", reason=reason,
             plays=0, expected=pick.expected_accuracy,
         ))

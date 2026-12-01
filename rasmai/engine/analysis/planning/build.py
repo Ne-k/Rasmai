@@ -1,6 +1,6 @@
 from typing import Any, List, Optional, Sequence
 
-from rasmai.engine.analysis.rating import _normal_cdf, calculate_rating, challenge_for, rank_for
+from rasmai.engine.analysis.rating import calculate_rating, challenge_for, odds_of, rank_for
 from rasmai.engine.analysis.charts import ChartIndex, level_floor
 from rasmai.engine.analysis.profile import PlayProfile
 from rasmai.engine.analysis.pools import Best50
@@ -58,12 +58,15 @@ def _plan_options(
         key = (str(song.name).casefold(), chart_type, difficulty_type)
         chart = chart_index.get(key)
         genre = chart.genre if chart else str(getattr(song, "genre", ""))
-        expected, sigma = profile.chart_expectation(key, constant, accuracy)
+        guess = profile.chart_expectation(key, constant, accuracy)
+        if guess is None:
+            continue
+        expected, sigma = guess
         affinity = profile.affinity(chart_type, genre, difficulty_type, key)
         plays = profile.plays_for(key)
-        for rank_name, threshold in tiers_for(accuracy, expected, sigma, constant,
+        for rank_name, threshold in tiers_for(accuracy, expected, sigma.upper, constant,
                                               played=not profile.dropped_best(key, constant, accuracy)):
-            feasibility = _normal_cdf((expected - threshold) / sigma)
+            feasibility = odds_of(expected, sigma, threshold)
             if feasibility < min_feasibility:
                 continue
             options.append(PlanOption(
@@ -124,7 +127,6 @@ def unplayed_plan_options(
     :rtype: List[PlanOption]
     """
     options: List[PlanOption] = []
-    global_sigma = max(0.5, profile.consistency)
     for key, chart in chart_index.items():
         if key in played or chart.difficulty not in ("expert", "master", "remaster"):
             continue
@@ -133,14 +135,16 @@ def unplayed_plan_options(
         if chart.locked:
             continue      # played charts are already gone above, so this one is still behind an unlock
         is_new = bool(current_version) and chart.version == current_version
-        local_sigma = max(global_sigma, profile.sigma_at(chart.constant))
-        expected = profile.expected_for(chart.constant, chart.difficulty) - 0.35 - 0.4 * local_sigma
+        guess = profile.first_pass(chart.constant, chart.difficulty, chart.key)
+        if guess is None:
+            continue
+        expected, local_sigma = guess
         affinity = profile.affinity(chart.chart_type, chart.genre, chart.difficulty, chart.key)
-        for rank_name, threshold in target_tiers(profile, 0.0, expected, local_sigma, chart.constant,
+        for rank_name, threshold in target_tiers(profile, 0.0, expected, local_sigma.upper, chart.constant,
                                                  stretch_sigmas, slack, played=False):
             if threshold < 97.0:
                 continue
-            feasibility = _normal_cdf((expected - threshold) / local_sigma)
+            feasibility = odds_of(expected, local_sigma, threshold)
             if feasibility < min_feasibility:
                 continue
             options.append(PlanOption(

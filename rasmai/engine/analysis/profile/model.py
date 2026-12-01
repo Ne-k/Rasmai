@@ -3,7 +3,7 @@ import math
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
 
-from rasmai.engine.analysis.rating import ACHIEVEMENT_CAP, BEST_HEADROOM, _normal_cdf
+from rasmai.engine.analysis.rating import ACHIEVEMENT_CAP, BEST_HEADROOM, TOP_SCORE, Spread, odds_of
 
 logger = logging.getLogger(__name__)
 
@@ -17,6 +17,53 @@ DROPPED_BEST_GAP = 2.0
 
 
 DROPPED_BEST_PLAYS = 2
+
+
+# a first run on an unfamiliar chart lands under the curve: a flat cost, and more for a player whose scores scatter
+FIRST_PASS_DROP = 0.35
+
+
+FIRST_PASS_SCATTER = 0.4
+
+
+# Each pair is (width at a perfect score, added per point under 101), above the expected score and then below it. Near
+# the top runs fall short by more than they overshoot; played charts cross over under about 97.4. Fitted on runs before
+# 2026-10-26, then moved halfway toward one symmetric width (0.29 plus 0.30 per point under 101, first runs 25% wider);
+# on the runs after that date each tail held 14-16%, and first runs landed inside the range 70.7% of the time against 68%.
+RUN_SPREAD = ((0.21, 0.32), (0.46, 0.25))
+
+
+FIRST_RUN_SPREAD = ((0.44, 0.32), (0.36, 0.43))
+
+
+# the replay holds almost no predictions under 80, so the spread stops widening there
+SPREAD_MEASURED_FROM = 80.0
+
+
+# stored beside every first-play guess kept for grading; change it whenever a first run would be guessed differently
+SCORE_MODEL = "two-width-2026-11"
+
+
+# achievement points per unit of a chart's community offset (log-odds of an SS against charts of its level),
+# fitted on the first plays of half the players and confirmed on the other half
+COMMUNITY_POINTS = 0.8
+
+
+def score_spread(expected: float, first_run: bool = False) -> Spread:
+    """How far one run lands from ``expected``, above it and below it, as one standard spread each way.
+
+    :param expected: The achievement the run is predicted to land.
+    :type expected: float
+    :param first_run: Whether to quote a first run's spread, which is wider: an unplayed chart, or one whose best was dropped.
+    :type first_run: bool
+    :returns: The spread to quote odds on.
+    :rtype: Spread
+    """
+    if not math.isfinite(expected):
+        raise ValueError(f"no spread can be quoted around an expected score of {expected!r}")
+    under = TOP_SCORE - min(TOP_SCORE, max(SPREAD_MEASURED_FROM, expected))
+    (above, above_per_point), (below, below_per_point) = FIRST_RUN_SPREAD if first_run else RUN_SPREAD
+    return Spread(above + above_per_point * under, below + below_per_point * under)
 
 
 def _families(axes):
@@ -52,6 +99,9 @@ class PlayProfile:
     # a per-chart reading of the same thing the three biases above guess at, filled only when
     # something has actually measured it for this player; empty means fall back to the categories
     taste: Dict[Tuple[str, str, str], float] = field(default_factory=dict)
+    # how the players who have played a chart did on it against charts of its level, as log-odds; empty until
+    # the cohort has been read; a chart too few have played is missing from it
+    community: Dict[Tuple[str, str, str], float] = field(default_factory=dict)
     # how far this player's scores on each tier sit from the shared curve at the same
     # constant: a Master 13 and an Expert 13 are not the same chart to the same hands
     difficulty_offset: Dict[str, float] = field(default_factory=dict)
@@ -75,10 +125,10 @@ class PlayProfile:
     # per half-level bucket: (typical good score, number of charts, best score)
     bucket_stats: Dict[float, Tuple[float, int, float]] = field(default_factory=dict)
     _smoothed: Optional[List[Tuple[float, float]]] = field(default=None, repr=False, compare=False)
+    _unreadable_noted: bool = field(default=False, repr=False, compare=False)
     dense_ceiling: float = 0.0        # hardest level with enough charts to trust the curve
 
     # corrections learned from the player's recorded plays against earlier predictions
-    sigma_scale: float = 1.0          # >1: their runs scatter more than the model said
     calibration_shift: float = 0.0    # where the upper third of their runs actually sits against the curve
     tier_shift: Dict[str, float] = field(default_factory=dict)
     calibration: Dict[str, Any] = field(default_factory=dict)
@@ -142,7 +192,7 @@ class PlayProfile:
         ceiling = self._own_ceiling(constant)
         if ceiling is not None:
             line = min(line, ceiling + 0.3)
-        return min(ACHIEVEMENT_CAP, line)
+        return line if math.isnan(line) else min(ACHIEVEMENT_CAP, line)      # min() would turn a NaN into the cap
 
     def _smooth_curve(self) -> List[Tuple[float, float]]:
         """The fit with the kinks taken out: a harder chart is never expected to go better.
@@ -217,8 +267,9 @@ class PlayProfile:
         :rtype: float
         """
         tier = str(difficulty or "").lower()
-        return min(ACHIEVEMENT_CAP, self.expected_accuracy(constant) + self.difficulty_offset.get(tier, 0.0)
-                   + self.calibration_shift + self.tier_shift.get(tier, 0.0))
+        expected = (self.expected_accuracy(constant) + self.difficulty_offset.get(tier, 0.0)
+                    + self.calibration_shift + self.tier_shift.get(tier, 0.0))
+        return expected if math.isnan(expected) else min(ACHIEVEMENT_CAP, expected)      # min() would turn a NaN into the cap
 
     def sigma_at(self, constant: float) -> float:
         """Spread to use when the chart itself is unknown to the player: charts differ, and so do runs.
@@ -237,7 +288,7 @@ class PlayProfile:
             sigma *= 1.0 + 0.5 * (constant - self.dense_ceiling)
         if self.sample_size < 40:
             sigma = max(sigma, 0.8)
-        return min(3.0, sigma * self.sigma_scale)
+        return min(3.0, sigma)
 
     def run_sigma_at(self, constant: float) -> float:
         """Spread of one run on a chart the player has already scored, where only the run varies.
@@ -251,7 +302,7 @@ class PlayProfile:
         if self.dense_ceiling and constant > self.dense_ceiling:
             # past the level they have real data on, this chart's own difficulty is a guess again
             sigma = max(sigma, self.sigma_at(constant))
-        return min(3.0, sigma * self.sigma_scale)
+        return min(3.0, sigma)
 
     @property
     def search_ceiling(self) -> float:
@@ -293,8 +344,9 @@ class PlayProfile:
         """
         return self.best_near(constant) + slack
 
-    def feasibility(self, constant: float, target_accuracy: float, difficulty: str = "") -> float:
-        """Rough probability the player can reach target_accuracy on this chart.
+    def feasibility(self, constant: float, target_accuracy: float, difficulty: str = "",
+                    key: Optional[Tuple[str, str, str]] = None) -> float:
+        """The odds a first run on this chart reaches target_accuracy.
 
         :param constant: The chart's internal difficulty constant.
         :type constant: float
@@ -302,11 +354,13 @@ class PlayProfile:
         :type target_accuracy: float
         :param difficulty: The difficulty tier, such as ``"master"``.
         :type difficulty: str
+        :param key: The chart, so what the community found on it can move the estimate.
+        :type key: Optional[Tuple[str, str, str]]
         :returns: The probability of reaching the target.
         :rtype: float
         """
-        expected = self.expected_for(constant, difficulty) if difficulty else self.expected_accuracy(constant)
-        return _normal_cdf((expected - target_accuracy) / self.sigma_at(constant))
+        guess = self.first_pass(constant, difficulty, key)
+        return odds_of(guess[0], guess[1], target_accuracy) if guess else 0.0
 
     def plays_for(self, key: Tuple[str, str, str]) -> int:
         """Official play count when known, else how often it shows in recent plays.
@@ -321,17 +375,37 @@ class PlayProfile:
             return max(official, self.recent_grind.get(key, 0))
         return self.recent_grind.get(key, 0)
 
-    def first_pass(self, constant: float, difficulty: str) -> Tuple[float, float]:
-        """What a first run on a chart at this level lands, and its spread: the curve less a sight-read's cost.
+    def first_pass(self, constant: float, difficulty: str,
+                   key: Optional[Tuple[str, str, str]] = None) -> Optional[Tuple[float, Spread]]:
+        """What a first run on a chart at this level lands, and the spread to quote odds on.
+
+        The curve less a sight-read's cost, shifted by ``COMMUNITY_POINTS`` per unit of the chart's community offset
+        when the cohort has one. Every guess at an unplayed chart goes through here.
 
         :param constant: The chart's internal difficulty constant.
         :type constant: float
         :param difficulty: The difficulty tier, such as ``"master"``.
         :type difficulty: str
-        :rtype: Tuple[float, float]
+        :param key: The chart, so what the community found on it can move the estimate.
+        :type key: Optional[Tuple[str, str, str]]
+        :returns: ``(expected achievement, spread)``, or ``None`` when the model has no finite score to expect.
+        :rtype: Optional[Tuple[float, Spread]]
         """
-        sigma = max(0.3, self.sigma_at(constant))
-        return min(ACHIEVEMENT_CAP, self.expected_for(constant, difficulty) - 0.35 - 0.4 * sigma), sigma
+        scatter = max(0.3, self.sigma_at(constant))
+        expected = self.expected_for(constant, difficulty) - FIRST_PASS_DROP - FIRST_PASS_SCATTER * scatter
+        if key is not None:
+            expected += COMMUNITY_POINTS * self.community.get(key, 0.0)
+        if not math.isfinite(expected):
+            return self._unreadable()      # checked before the cap, which would turn a NaN into a confident 100.5
+        expected = min(ACHIEVEMENT_CAP, expected)
+        return expected, score_spread(expected, first_run=True)
+
+    def _unreadable(self) -> None:
+        """Say once that this profile could not put a score on a chart; callers leave such a chart out."""
+        if not self._unreadable_noted:
+            self._unreadable_noted = True
+            logger.warning("the score model has no finite expectation for at least one chart; such charts are left out")
+        return None
 
     def dropped_best(self, key: Tuple[str, str, str], constant: float, best_accuracy: float) -> bool:
         """Whether the best held on this chart is one dropped run rather than the chart's difficulty for the player.
@@ -358,7 +432,7 @@ class PlayProfile:
 
     def chart_expectation(
         self, key: Tuple[str, str, str], constant: float, best_accuracy: float
-    ) -> Tuple[float, float]:
+    ) -> Optional[Tuple[float, Spread]]:
         """What this player scores on *this* chart when they try, and how sure we are.
 
         :param key: The chart, as ``(title, chart type, difficulty)``.
@@ -367,12 +441,14 @@ class PlayProfile:
         :type constant: float
         :param best_accuracy: The best achievement the player already holds on the chart.
         :type best_accuracy: float
-        :returns: ``(expected achievement, spread)`` for this chart.
-        :rtype: Tuple[float, float]
+        :returns: ``(expected achievement, spread)`` for this chart, or ``None`` when the model has no finite score to expect.
+        :rtype: Optional[Tuple[float, Spread]]
         """
         if self.dropped_best(key, constant, best_accuracy):
-            return self.first_pass(constant, key[2])
+            return self.first_pass(constant, key[2], key)
         curve = self.expected_for(constant, key[2])      # the key's third part is the difficulty tier
+        if not math.isfinite(curve):
+            return self._unreadable()      # the max and min below would swallow a NaN and hand back the best or the cap
         sigma = self.run_sigma_at(constant)
         # a score on the chart is proof of at least one play, whether or not the count was ever read;
         # without this the model treats a chart they have scored as one they have never touched
@@ -381,27 +457,27 @@ class PlayProfile:
         if best_accuracy > 0 and plays > 0:
             weight = plays / (plays + 3.0)
             expected = curve - weight * max(0.0, curve - best_accuracy)
-            # the next run varies by the run spread; where the player stands on this chart is itself
-            # estimated from the plays behind their best, so a chart played once carries the extra
-            # uncertainty of a single sample and one played often carries almost none
+            # where the player stands on this chart is estimated from the plays behind their best, so a chart
+            # played once gets a wider bound on how far the centre may move, and one played often almost none
             sigma = sigma * math.sqrt(1.0 + 1.0 / plays)
         if best_accuracy > 0:
             # Someone whose best is well above the curve is good at this chart.
             expected = max(expected, best_accuracy - 0.5 * sigma)
-            # ...and nobody beats their own best by much in one run: the curve may promise a
-            # little more than the best, never a rank step. On held-out plays the uncapped
-            # centre priced targets above the best at 33% that landed 12% of the time.
+            # ...and nobody beats their own best by much in one run: the centre may sit BEST_HEADROOM
+            # run spreads over the best and no further.
             expected = min(expected, best_accuracy + BEST_HEADROOM * sigma)
         history = self.history.get(key)
         if history and len(history) >= 2 and history[-1] > history[0]:
             expected += min(0.4, (history[-1] - history[0]) * 0.25)
-        return min(ACHIEVEMENT_CAP, expected), sigma
+        expected = min(ACHIEVEMENT_CAP, expected)
+        # the run spread above only bounds the centre against the best; the odds are quoted on score_spread
+        return expected, score_spread(expected)
 
     def chart_feasibility(
         self, key: Tuple[str, str, str], constant: float, best_accuracy: float, target_accuracy: float
     ) -> float:
-        expected, sigma = self.chart_expectation(key, constant, best_accuracy)
-        return _normal_cdf((expected - target_accuracy) / sigma)
+        guess = self.chart_expectation(key, constant, best_accuracy)
+        return odds_of(guess[0], guess[1], target_accuracy) if guess else 0.0
 
     def affinity(self, chart_type: str, genre: str, difficulty: str,
                  key: Optional[Tuple[str, str, str]] = None) -> float:
