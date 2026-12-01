@@ -108,6 +108,52 @@ def record_chart_scores(user_id: str, rows: List[Tuple[Any, ...]]) -> int:
         connection.close()
 
 
+def save_first_play_guesses(user_id: str, rows: List[Dict[str, Any]]) -> int:
+    """Keep what the model expected of charts the player has just scored for the first time; a chart already held is left as it is.
+
+    :param user_id: The Discord user id.
+    :type user_id: str
+    :param rows: One dict per chart: ``chart_key``, ``played_at``, ``achievement``, ``source``, ``expected``, ``upper``,
+        ``lower``, ``community``, ``guessed_from`` and ``model``.
+    :type rows: List[Dict[str, Any]]
+    :returns: How many rows were new.
+    :rtype: int
+    """
+    if not rows:
+        return 0
+    now = datetime.now().astimezone().isoformat(timespec="seconds")
+    connection = get_database_connection()
+    try:
+        with connection:
+            before = connection.total_changes
+            connection.executemany(
+                "INSERT OR IGNORE INTO first_play_guesses (user_id, chart_key, played_at, achievement, source, expected, upper, lower, "
+                "community, guessed_from, recorded_at, model) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                [(user_id, row["chart_key"], row["played_at"], float(row["achievement"]), row["source"], float(row["expected"]),
+                  float(row["upper"]), float(row["lower"]), row.get("community"), row["guessed_from"], now, row["model"]) for row in rows],
+            )
+            return connection.total_changes - before
+    finally:
+        connection.close()
+
+
+def load_first_play_guesses(user_id: str) -> List[Dict[str, Any]]:
+    """Every first-play guess stored for this user, oldest first: theirs alone, for their own export and for grading the model.
+
+    :param user_id: The Discord user id.
+    :type user_id: str
+    :rtype: List[Dict[str, Any]]
+    """
+    connection = get_database_connection()
+    try:
+        rows = connection.execute(
+            "SELECT chart_key, played_at, achievement, source, expected, upper, lower, community, guessed_from, recorded_at, model "
+            "FROM first_play_guesses WHERE user_id = ? ORDER BY recorded_at, chart_key", (user_id,)).fetchall()
+    finally:
+        connection.close()
+    return [dict(row) for row in rows]
+
+
 def best_recorded_scores(user_id: str) -> Dict[str, float]:
     """The highest achievement stored for each of this user's charts.
 
@@ -123,6 +169,21 @@ def best_recorded_scores(user_id: str) -> Dict[str, float]:
     finally:
         connection.close()
     return {str(row["chart_key"]): float(row["best"]) for row in rows}
+
+
+def recorded_play_times(user_id: str) -> List[str]:
+    """When each stored play happened, as stored: the offsets differ, so compare them with ``instant``.
+
+    :param user_id: The Discord user id.
+    :type user_id: str
+    :rtype: List[str]
+    """
+    connection = get_database_connection()
+    try:
+        rows = connection.execute("SELECT played_at FROM chart_scores WHERE user_id = ? AND source = 'play'", (user_id,)).fetchall()
+    finally:
+        connection.close()
+    return [str(row["played_at"]) for row in rows]
 
 
 def load_chart_scores(user_id: str, chart_keys: List[str]) -> List[Dict[str, Any]]:

@@ -6,7 +6,7 @@ from rasmai.engine.losses import note_losses
 from rasmai.bot.state.snapshots import compact_snapshot, moved_by_recent
 from rasmai.engine import analysis
 from rasmai.engine.analysis import rank_for
-from rasmai.storage.db import judged_marks, judgement_for, load_play_history, load_rating_history
+from rasmai.storage.db import favorites_export, judged_marks, judgement_for, load_first_play_guesses, load_play_history, load_rating_history
 from rasmai.util import _json_safe
 from rasmai.web.dashboard.analysis import _chart_key
 
@@ -128,4 +128,10 @@ def export_payload(cached: CachedAnalysis) -> Dict[str, Any]:
     payload["recentPlays"] = list(a.recent_songs or [])
     payload["playHistory"] = load_play_history(cached.user_id)
     payload["ratingHistory"] = load_rating_history(cached.user_id)
+    favorites = favorites_export(cached.user_id)
+    if favorites:
+        payload["favorites"] = favorites
+    guesses = load_first_play_guesses(cached.user_id)
+    if guesses:
+        payload["firstPlayGuesses"] = guesses
     return _json_safe(payload)

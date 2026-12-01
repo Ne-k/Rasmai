@@ -100,6 +100,29 @@ def favorites_button(region: str, genre: str = "", row: int = 4) -> discord.ui.B
     return discord.ui.Button(label="Favorites on DX NET", style=discord.ButtonStyle.link, row=row, url=favorites_url(region, genre))
 
 
+def favorite_button(owner_id: int, region: str, title: str, genre: str, row: int = 4) -> discord.ui.Button:
+    """What a song's page offers for favorites: the link to DX NET's page, or for a player who turned the favorites feature
+    on, a button that ticks the song there. A song the page does not list (宴会場) keeps the link either way.
+
+    :param owner_id: Whose results these are.
+    :type owner_id: int
+    :param region: ``"intl"`` or ``"jp"``.
+    :type region: str
+    :param title: The song title.
+    :type title: str
+    :param genre: The song's genre, as the chart database names it.
+    :type genre: str
+    :param row: The row of the view it sits on.
+    :type row: int
+    :rtype: discord.ui.Button
+    """
+    from rasmai.bot.builders import favorites
+    number = FAVORITE_GENRES.get(genre)
+    if number is None or not favorites.favorites_agreed(str(owner_id)):
+        return favorites_button(region, genre, row)
+    return favorites.toggle_button(owner_id, title, number, row)
+
+
 def youtube_search_url(ref: ChartRef, both_types: bool = False) -> str:
     """A YouTube search for a play of this chart; uploads title them with the song and tier.
 

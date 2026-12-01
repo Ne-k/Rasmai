@@ -478,6 +478,45 @@ def get_database_connection() -> sqlite3.Connection:
                     )
                     """
                 )
+                setup.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS favorites_agreements (   -- who turned the DX NET favorites feature on, and under which wording
+                        user_id       TEXT PRIMARY KEY,
+                        terms_version TEXT NOT NULL,
+                        agreed_at     TEXT NOT NULL
+                    )
+                    """
+                )
+                setup.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS favorites_added (   -- the songs Rasmai itself ticked on DX NET, never the player's own list
+                        user_id  TEXT NOT NULL,
+                        title    TEXT NOT NULL,
+                        genre    INTEGER NOT NULL,   -- the page's genre block, 1 to 6: one title can sit in two
+                        added_at TEXT NOT NULL,
+                        PRIMARY KEY (user_id, title, genre)
+                    )
+                    """
+                )
+                setup.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS first_play_guesses (   -- what the score model expected of a chart before the player's first score on it
+                        user_id      TEXT NOT NULL,
+                        chart_key    TEXT NOT NULL,
+                        played_at    TEXT NOT NULL,
+                        achievement  REAL NOT NULL,
+                        source       TEXT NOT NULL,   -- 'play': the first run itself; 'best': only the best was seen, after runs the bot never saw
+                        expected     REAL NOT NULL,
+                        upper        REAL NOT NULL,
+                        lower        REAL NOT NULL,
+                        community    REAL,            -- the chart's community offset the guess used, NULL when it had none
+                        guessed_from TEXT NOT NULL,   -- when the scores the guess was built on were read
+                        recorded_at  TEXT NOT NULL,
+                        model        TEXT NOT NULL,
+                        PRIMARY KEY (user_id, chart_key)
+                    )
+                    """
+                )
                 _upgrade_stored_tokens(setup)
             _database_ready = True
 

@@ -19,7 +19,7 @@ from rasmai.bot.core import try_render
 from rasmai.images.cards import compare_image_html, leaderboard_image_html
 from rasmai.images.render import cover_html_factory
 from rasmai.images.themes import themed
-from rasmai.storage.db import accounts_with_setting, get_connected_account, is_discord_id, load_play_history, load_rating_history, quiet_read_status
+from rasmai.storage.db import accounts_with_setting, favorites_export, get_connected_account, is_discord_id, load_first_play_guesses, load_play_history, load_rating_history, quiet_read_status
 from rasmai.bot.tasks.history_watch import describe_quiet_read
 from rasmai.util import _json_safe
 
@@ -267,6 +267,12 @@ def build_export(cached: CachedAnalysis, fmt: str) -> discord.File:
     payload["recentPlays"] = list(a.recent_songs or [])
     payload["playHistory"] = load_play_history(cached.user_id)
     payload["ratingHistory"] = load_rating_history(cached.user_id)
+    favorites = favorites_export(cached.user_id)
+    if favorites:
+        payload["favorites"] = favorites
+    guesses = load_first_play_guesses(cached.user_id)
+    if guesses:
+        payload["firstPlayGuesses"] = guesses
     data = json.dumps(_json_safe(payload), ensure_ascii=False, indent=2).encode("utf-8")
     return discord.File(io.BytesIO(data), filename=f"rasmai-scores-{stamp}.json")
 

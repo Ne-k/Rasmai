@@ -5,7 +5,7 @@ import discord
 from rasmai.bot.ui import palette
 from discord import app_commands
 
-from rasmai.bot.core import bot, server_invite_url
+from rasmai.bot.core import bot, light_cooldown, server_invite_url
 from rasmai.bot.ui.login import send_kamaitachi_card, send_login_card
 from rasmai.bot.tasks.presence import describe
 from rasmai.bot.ui.views import DeleteAccountView
@@ -65,7 +65,8 @@ async def help_command(interaction: discord.Interaction):
             "**`/compare`** - your scores against a player who opted in\n"
             "**`/leaderboard`** - opted-in players in this server\n"
             "**`/settings`** - defaults, a daily read that keeps your history complete, and who can see you\n"
-            "**`/export`** - your scores as JSON, CSV or a Kamaitachi file · **`/delete-account`** - delete everything stored about you"
+            "**`/export`** - your scores as JSON, CSV or a Kamaitachi file · **`/delete-account`** - delete everything stored about you\n"
+            "**`/favorites`** - your favorite songs on DX NET, and adding to them from here; off until you turn it on"
         ),
         inline=False,
     )
@@ -168,6 +169,16 @@ async def support(interaction: discord.Interaction):
     view = discord.ui.View()
     view.add_item(discord.ui.Button(label="Support server", url=SUPPORT_INVITE))
     await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
+
+
+@bot.tree.command(name="favorites", description="Your favorite songs on DX NET, and adding to them from Rasmai; off until you turn it on")
+@light_cooldown
+async def favorites(interaction: discord.Interaction):
+    from rasmai.bot.builders.favorites import open_favorites
+    from rasmai.bot.builders.results.view import ensure_linked
+    await interaction.response.defer(ephemeral=True)
+    if await ensure_linked(interaction):
+        await open_favorites(interaction)
 
 
 @bot.tree.command(name="delete-account", description="Delete your maimai account and everything stored about it")

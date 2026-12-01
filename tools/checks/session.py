@@ -1770,3 +1770,469 @@ def _external_apps():
             problems.append(f"in a {'server' if guild else 'DM'}, {'added' if installed else 'not added'} to it, external apps "
                             f"{'allowed' if allowed else 'off'}: the reply was {'private' if not private else 'public'}")
     return problems
+
+
+def _favorites_site(ticked, songs=None, drop=()):
+    """A stand-in for DX NET's favorite songs page: it serves the list, takes a save as the whole list, and can lose songs on the first one."""
+    import html, types
+    songs = songs or [(1, "Link"), (1, "Rock & Roll <Live>"), (2, "Link"), (5, "Oshama Scramble!")] + [(6, f"Filler {n}") for n in range(40)]
+
+    class Site:
+        def __init__(self):
+            self.ticked, self.posts, self.gets, self.page, self.drop = set(ticked), [], 0, None, list(drop)
+            self.cookies = {"_t": "form-token"}
+
+        def value(self, genre, title):
+            return f"v{songs.index((genre, title))}"
+
+        def get(self, url, **kwargs):
+            self.gets += 1
+            blocks = "".join(
+                f'<div class="m_t_10" name=genre{genre}><div id="scroll_point_{genre}"></div>' + "".join(
+                    f'<label><input type="checkbox" name="music[]" value="{self.value(g, title)}"{" checked" if self.value(g, title) in self.ticked else ""}>'
+                    f'<div class="favorite_music_name f_14 break">{html.escape(title)}</div></label>' for g, title in songs if g == genre) + "</div>"
+                for genre in sorted({g for g, _title in songs}))
+            return types.SimpleNamespace(status_code=200, headers={}, text=self.page if self.page is not None else f"<html><form>{blocks}</form></html>")
+
+        def post(self, url, data=None, **kwargs):
+            self.posts.append((url, list(data)))
+            self.ticked = {value for name, value in data if name == "music[]"} - set(self.drop)
+            self.drop = []
+            return types.SimpleNamespace(status_code=302, headers={"Location": url.removesuffix("set")})
+    return Site()
+
+
+@check("the favorites page is read with titles as written, ticks kept, and one title in two genres kept apart; adding sends every favorite "
+       "already there plus the new one, removing sends all but the ones asked for, and a page that changed, a song not on it or a full list sends nothing")
+def _favorites_save():
+    from rasmai.scraping.scraper.favorites import FavoritePages, FavoritesPageChanged
+    problems = []
+
+    def pages(site):
+        reader = FavoritePages()
+        reader._official_session = site
+        return reader
+    site = _favorites_site({"v0", "v3"})
+    listed = pages(site).read_favorites("intl")
+    if [(s.title, s.genre, s.checked) for s in listed[:4]] != [("Link", 1, True), ("Rock & Roll <Live>", 1, False), ("Link", 2, False), ("Oshama Scramble!", 5, True)]:
+        problems.append(f"the page was read as {[(s.title, s.genre, s.checked) for s in listed[:4]]}")
+    done = pages(site).change_favorites("intl", lambda page: ([("Link", 2)], ()))
+    url, sent = site.posts[0] if site.posts else ("", [])
+    if (not url.endswith("/maimai-mobile/home/userOption/favorite/updateMusic/set")
+            or sent != [("idx", "99"), ("music[]", "v0"), ("music[]", "v3"), ("music[]", "v2"), ("token", "form-token")]):
+        problems.append(f"adding a song sent {url} {sent}, not the two favorites already there and then the new one")
+    if done.added != [("Link", 2)] or done.lost:
+        problems.append(f"an add that DX NET took was reported as {done}")
+    done = pages(site).change_favorites("intl", lambda page: ((), [("Link", 2)]))
+    if [value for name, value in site.posts[-1][1] if name == "music[]"] != ["v0", "v3"] or done.removed != [("Link", 2)]:
+        problems.append(f"removing one song sent {site.posts[-1][1]} and reported {done.removed}")
+    full = _favorites_site({f"v{n}" for n in range(4, 34)})
+    done = pages(full).change_favorites("intl", lambda page: ([("Link", 1)], ()))
+    if full.posts or done.free != 0:
+        problems.append(f"adding to a full list sent {len(full.posts)} saves and said {done.free} slots were free")
+    refused = {
+        "no genre blocks": '<input type="checkbox" name="music[]" value="1"><div class="favorite_music_name">A</div>',
+        "a checkbox with no title": '<div name="genre1"><input type="checkbox" name="music[]" value="1"><input type="checkbox" name="music[]" value="2">'
+                                    '<div class="favorite_music_name">A</div></div>',
+        "a genre it does not know": '<div name="genre7"><input type="checkbox" name="music[]" value="1"><div class="favorite_music_name">A</div></div>',
+        "more than 30 ticked": None,
+        "a song that is not on the page": None,
+    }
+    for what, page in refused.items():
+        site = _favorites_site({f"v{n}" for n in range(4, 35)} if what.startswith("more") else {"v0"})
+        site.page = page
+        try:
+            pages(site).change_favorites("intl", lambda page: ([("Not there" if what.startswith("a song") else "Link", 2)], ()))
+            problems.append(f"a page with {what} was not refused")
+        except FavoritesPageChanged:
+            pass
+        if site.posts:
+            problems.append(f"a page with {what} still had a list sent to it")
+    return problems
+
+
+@check("a save that loses one of the player's own favorites sends the list from before back once, and says so; one that can't be read back "
+       "gives the player the list from before to check against")
+def _favorites_restore():
+    from rasmai.scraping.scraper.favorites import FavoritePages, FavoritesUnconfirmed
+    site = _favorites_site({"v0", "v3"}, drop=["v3"])
+    reader = FavoritePages()
+    reader._official_session = site
+    done = reader.change_favorites("intl", lambda page: ([("Link", 2)], ()))
+    sent = [[value for name, value in data if name == "music[]"] for _url, data in site.posts]
+    problems = []
+    if sent != [["v0", "v3", "v2"], ["v0", "v3"]]:
+        problems.append(f"the saves sent were {sent}, not the change and then the list from before, once")
+    if done.lost != [("Oshama Scramble!", 5)] or not done.restored or done.added or site.ticked != {"v0", "v3"}:
+        problems.append(f"the lost favorite was reported as {done.lost}, restored={done.restored}, added={done.added}, and the list ended as {sorted(site.ticked)}")
+    site = _favorites_site({"v0", "v3"})
+    sent_once = site.post
+
+    def signed_out(url, data=None, **kwargs):
+        site.get = lambda *args, **kwargs: (_ for _ in ()).throw(ConnectionError("signed out"))
+        return sent_once(url, data, **kwargs)
+    site.post = signed_out
+    reader._official_session = site
+    try:
+        reader.change_favorites("intl", lambda page: ([("Link", 2)], ()))
+        problems.append("a save that could not be read back was reported as done")
+    except FavoritesUnconfirmed as error:
+        if error.before != ["Link", "Oshama Scramble!"]:
+            problems.append(f"a save that could not be read back gave {error.before} as the list from before")
+    return problems
+
+
+@check("favorites are not read before the player agrees, and an agreement to older wording is asked again; only what Rasmai added is recorded, "
+       "a favorite the player ticked is never unticked, one they unticked leaves the record, turning off and deleting the account leave no rows, "
+       "and no log line names a song")
+def _favorites_agreement():
+    import asyncio, logging, pathlib, tempfile, threading, types
+    from rasmai.bot.builders import favorites
+    from rasmai.scraping.scraper.favorites import FavoritePages
+    from rasmai.storage.db import connection as store
+    site = _favorites_site({"v0"})
+    signed_in = []
+
+    class Pages(FavoritePages):
+        def fetch_official_player_profile(self, token, region="intl"):
+            signed_in.append(token)
+            self._official_session = site
+
+    class Press:
+        def __init__(self):
+            self.sent, self.edits, self.user = [], [], types.SimpleNamespace(id=1)
+            self.response = self.followup = self
+
+        async def defer(self, **kwargs):
+            pass
+
+        async def send(self, text=None, **kwargs):
+            self.sent.append(text)
+
+        async def edit_original_response(self, **kwargs):
+            self.edits.append(kwargs)
+
+    class Logged(logging.Handler):
+        records = []
+
+        def emit(self, record):
+            self.records.append(record.getMessage())
+    logged = Logged()
+    root, level = logging.getLogger("rasmai"), logging.getLogger("rasmai").level
+    root.addHandler(logged)
+    root.setLevel(logging.INFO)
+    root.propagate = False      # read here, and kept out of the sweep's own output
+    kept = favorites.FavoritePages, favorites.get_connected_account
+    was, store.DATABASE_PATH = store.DATABASE_PATH, pathlib.Path(tempfile.mkdtemp()) / "t.sqlite3"
+    store._database_ready = False
+    problems = []
+
+    def rows():
+        connection = store.get_database_connection()
+        try:
+            return [tuple(row) for table in ("favorites_agreements", "favorites_added") for row in connection.execute(f"SELECT user_id FROM {table}")]
+        finally:
+            connection.close()
+
+    def press(title, genre):
+        pressed = Press()
+        asyncio.run(favorites.toggle_button(1, title, genre, 4).callback(pressed))
+        return pressed.sent
+    try:
+        from rasmai.storage.db import (delete_connected_account, favorites_added, favorites_agree, favorites_agreed, favorites_keep, favorites_turn_off,
+                                       upsert_connected_account)
+        favorites.FavoritePages = Pages
+        favorites.get_connected_account = lambda user_id, with_snapshot=True: {"token": "cookie://x", "region": "intl", "latestSnapshot": None}
+        for wording in (None, "2026-01-01"):
+            if wording:
+                connection = store.get_database_connection()
+                with connection:
+                    connection.execute("INSERT INTO favorites_agreements VALUES ('1', ?, '2026-01-01T00:00:00')", (wording,))
+                connection.close()
+            command = Press()
+            asyncio.run(favorites.open_favorites(command))
+            sent = press("Link", 2)
+            if signed_in or site.gets or site.posts or favorites_agreed("1"):
+                problems.append(f"with {'an agreement to older wording' if wording else 'no agreement'}, DX NET was signed in to or read")
+            if not command.edits or favorites.AGREEMENT not in command.edits[0].get("content", "") or not isinstance(command.edits[0].get("view"), favorites.FavoritesAgreeView):
+                problems.append(f"with {'an agreement to older wording' if wording else 'no agreement'}, /favorites did not ask for one")
+            if sent != [favorites.OFF]:
+                problems.append(f"a favorites button pressed without an agreement answered {sent}")
+        if len(favorites.AGREEMENT) > 1900:
+            problems.append(f"the agreement is {len(favorites.AGREEMENT)} characters, too long for one Discord message with its note")
+        favorites_agree("1")
+        sent = press("Link", 1)
+        if site.posts or favorites_added("1") or "ticked yourself" not in (sent or [""])[0]:
+            problems.append(f"a favorite the player ticked was sent a change, recorded, or not explained: {sent}")
+        press("Link", 2)
+        press("Rock & Roll <Live>", 1)
+        if favorites_added("1") != [("Link", 2), ("Rock & Roll <Live>", 1)] or site.ticked != {"v0", "v1", "v2"}:
+            problems.append(f"after adding two songs the record was {favorites_added('1')} and the list {sorted(site.ticked)}")
+        site.ticked.discard("v1")       # the player unticks one of them on DX NET
+        command = Press()
+        asyncio.run(favorites.open_favorites(command))
+        if favorites_added("1") != [("Link", 2)]:
+            problems.append(f"a song the player unticked themselves stayed in the record: {favorites_added('1')}")
+        shown = command.edits[-1] if command.edits else {}
+        if "added by Rasmai" not in str(getattr(shown.get("embed"), "description", "")) or "2 of 30" not in str(getattr(getattr(shown.get("embed"), "footer", None), "text", "")):
+            problems.append("the tracker did not show two favorites of 30 with the one Rasmai added marked")
+        sent = press("Link", 2)
+        if site.ticked != {"v0"} or favorites_added("1") or "Removed" not in (sent or [""])[0]:
+            problems.append(f"pressing the button on a song Rasmai added did not take it back alone: {sorted(site.ticked)}, {favorites_added('1')}, {sent}")
+        saves = len(site.posts)
+        site.page = "<html>maintenance</html>"
+        sent = press("Link", 2)
+        if len(site.posts) != saves or "nothing was changed" not in (sent or [""])[0]:
+            problems.append(f"a page that could not be read was sent a list, or answered with {sent}")
+        site.page = None
+        press("Link", 2)
+        named = [line for line in logged.records if "Link" in line or "Rock" in line or "Oshama" in line]
+        if named or not any("favorites" in line for line in logged.records):
+            problems.append(f"the log named a song, or said nothing of the saves: {named}")
+        favorites_turn_off("1")
+        if rows():
+            problems.append(f"turning favorites off left rows behind: {rows()}")
+        favorites_keep("1", [("Link", 2)], [("Link", 2)])     # a save that finished after the player turned it off
+        if rows():
+            problems.append(f"a save that finished after favorites were turned off recorded {rows()}")
+        favorites_agree("1")
+        favorites_keep("1", [("Link", 2)], [("Link", 2)])
+        declined = Press()
+
+        linked = []
+
+        async def decline():
+            view = favorites.FavoritesAgreeView(1)
+            linked.extend(str(item.url) for item in view.children if getattr(item, "label", None) == "Favorites privacy")
+            await view.decline.callback(declined)
+        asyncio.run(decline())
+        if len(linked) != 1 or not linked[0].endswith("/privacy/favorites/"):
+            problems.append(f"the agreement does not link the favorites privacy page: {linked}")
+        if rows() or "Rasmai had added 1" not in str((declined.edits or [{}])[-1].get("content")):
+            problems.append(f"saying no thanks left rows or didn't say a song Rasmai added stays: {rows()} {declined.edits}")
+        upsert_connected_account("1", "intl", "cookie://x")
+        favorites_agree("1")
+        site.ticked.discard("v2")
+        press("Link", 2)
+        if len(rows()) != 2:
+            problems.append(f"an agreement and one added song should be two rows, not {rows()}")
+        delete_connected_account("1")
+        if rows():
+            problems.append(f"deleting the account left favorites rows behind: {rows()}")
+        # the dashboard's turn-off waits for a save in flight, so the song that save added is forgotten with the rest
+        favorites_agree("1")
+        site.ticked.discard("v2")
+        reading, go, forgotten = threading.Event(), threading.Event(), []
+
+        def slow(page):
+            reading.set()
+            go.wait(10)
+            return [("Link", 2)], ()
+        saving = threading.Thread(target=favorites.save, args=("1", slow))
+        leaving = threading.Thread(target=lambda: forgotten.append(favorites.forget("1")))
+        saving.start()
+        reading.wait(10)
+        posts, refused = len(site.posts), False
+        try:
+            favorites.save("1", lambda page: ([("Link", 1)], ()))
+        except ValueError as error:
+            refused = "still saving" in str(error)
+        if not refused or len(site.posts) != posts:
+            problems.append("a second save while one was in flight was not refused, or sent a list")
+        leaving.start()
+        leaving.join(0.3)
+        waited = leaving.is_alive()
+        go.set()
+        saving.join(10)
+        leaving.join(10)
+        if not waited or forgotten != [[("Link", 2)]] or rows():
+            problems.append(f"turning off during a save did not wait for it and then forget its song: waited={waited} {forgotten} {rows()}")
+    except Exception as error:
+        problems.append(f"{type(error).__name__}: {error}")
+    finally:
+        favorites.FavoritePages, favorites.get_connected_account = kept
+        root.removeHandler(logged)
+        root.setLevel(level)
+        root.propagate = True
+        store.DATABASE_PATH = was
+        store._database_ready = False
+    return problems
+
+
+@check("the dashboard's favorites route refuses someone who has not agreed, a bad action, missing, too many or over-long titles and a song it "
+       "can't place, each without touching DX NET; a Japan account's own chart database places a song the shared one leaves out; toggle adds a song, takes back only one Rasmai added and leaves the player's own; add is "
+       "all or none past 30; remove_added keeps every other tick; read sends no save; no answer carries a checkbox value; a second save in "
+       "flight, a changed page, a lost sign-in and an unread save each get their own code, and no log line names a song")
+def _favorites_route():
+    import json, logging, pathlib, re, tempfile, threading, types
+    from rasmai.bot.builders import favorites
+    from rasmai.bot.builders.charts.details import FAVORITE_GENRES
+    from rasmai.scraping.scraper import SessionRejected
+    from rasmai.scraping.scraper.favorites import FavoritePages
+    from rasmai.storage.db import connection as store
+    from rasmai.web.dashboard import favorites as board, routes
+    site = _favorites_site({"v1"})
+    user = {"id": "123456789012345678", "name": "t"}
+    signed_in, refuse = [], []
+
+    class Pages(FavoritePages):
+        def fetch_official_player_profile(self, token, region="intl"):
+            if refuse:
+                raise SessionRejected("refused")
+            signed_in.append(token)
+            self._official_session = site
+
+    class Fake:
+        def __init__(self):
+            self.sent = []
+
+        def _send_json(self, status, body):
+            self.sent.append((status, body))
+
+    class Logged(logging.Handler):
+        records = []
+
+        def emit(self, record):
+            self.records.append(record.getMessage())
+    genres = {number: name for name, number in FAVORITE_GENRES.items()}
+    index = {n: types.SimpleNamespace(title=title, chart_type="std", difficulty="master", genre=genre) for n, (title, genre) in enumerate(
+        [("Rock & Roll <Live>", genres[1]), ("Link", genres[2]), ("Oshama Scramble!", genres[5]), ("Party", "宴会場")]
+        + [(f"Filler {n}", genres[6]) for n in range(39)])}
+    # what a Japan account's analysis holds: every song above, and one the shared database leaves out
+    own_index = {**index, "jp": types.SimpleNamespace(title="Filler 39", chart_type="dx", difficulty="master", genre=genres[6])}
+    account, analysis = {"token": "cookie://x", "region": "intl", "latestSnapshot": None}, []
+    logged = Logged()
+    root, level = logging.getLogger("rasmai"), logging.getLogger("rasmai").level
+    root.addHandler(logged)
+    root.setLevel(logging.INFO)
+    root.propagate = False      # read here, and kept out of the sweep's own output
+    kept = favorites.FavoritePages, favorites.get_connected_account, board.shared_index, board.analysis_for_user
+    was, store.DATABASE_PATH = store.DATABASE_PATH, pathlib.Path(tempfile.mkdtemp()) / "t.sqlite3"
+    store._database_ready = False
+    problems, answers = [], []
+
+    def post(body):
+        handler = Fake()
+        routes.handle_post(handler, "/internal/me/favorites/change", user, body)
+        answers.extend(handler.sent)
+        return handler.sent[0] if handler.sent else (0, {})
+
+    def sent():
+        return [value for name, value in site.posts[-1][1] if name == "music[]"] if site.posts else []
+    try:
+        from rasmai.storage.db import favorites_added, favorites_agree, get_connected_account, upsert_connected_account
+        favorites.FavoritePages, board.shared_index = Pages, lambda: index
+        favorites.get_connected_account = lambda user_id, with_snapshot=True: account
+        board.analysis_for_user = lambda user_id: analysis[0] if analysis else None
+        if "/internal/me/favorites/change" not in routes.WRITES:
+            problems.append("the route is not among the writes the dashboard answers")
+        upsert_connected_account(user["id"], "intl", "cookie://x")
+        status, answer = post({"action": "toggle", "titles": ["Link"]})
+        if (status, answer.get("error")) != (409, "not_agreed"):
+            problems.append(f"someone who has not agreed was answered {status} {answer}")
+        favorites_agree(user["id"])
+        for body in (None, [], {}, {"action": "wipe"}, {"action": ["read"]}, {"action": "toggle"}, {"action": "add", "titles": []},
+                     {"action": "add", "titles": "Link"}, {"action": "add", "titles": [5]}, {"action": "add", "titles": [""]},
+                     {"action": "toggle", "titles": ["Link", "Oshama Scramble!"]}, {"action": "add", "titles": [f"Filler {n}" for n in range(26)]},
+                     {"action": "add", "titles": ["x" * 201]}, {"action": "add", "titles": ["Link", "Not In The Database"]},
+                     {"action": "toggle", "titles": ["Party"]}, {"action": "toggle", "titles": ["Filler 39"]}):
+            status, answer = post(body)
+            if (status, answer.get("error")) != (400, "bad_request"):
+                problems.append(f"{str(body)[:60]} was answered {status} {answer.get('error')}")
+        if signed_in or site.gets or site.posts:
+            problems.append(f"a refused request reached DX NET: {len(signed_in)} sign-ins, {site.gets} reads, {len(site.posts)} saves")
+        status, answer = post({"action": "read"})
+        if status != 200 or site.posts or answer.get("page") != [{"title": "Rock & Roll <Live>", "rasmai": False}] or (answer.get("count"), answer.get("limit")) != (1, 30):
+            problems.append(f"a read sent a save, or answered {status} {answer}")
+        analysis.append(types.SimpleNamespace(analyzer=types.SimpleNamespace(chart_index=own_index)))
+        account["region"] = "jp"
+        status, answer = post({"action": "toggle", "titles": ["Filler 39"]})
+        if answer.get("added") != ["Filler 39"] or site.ticked != {"v1", "v43"} or not site.posts or not site.posts[-1][0].startswith("https://maimaidx.jp/"):
+            problems.append(f"a song only a Japan account's own chart database knows was not placed and saved on the Japan site: {status} {answer}")
+        status, answer = post({"action": "toggle", "titles": ["Filler 39"]})
+        if answer.get("removed") != ["Filler 39"] or site.ticked != {"v1"}:
+            problems.append(f"the Japan-only song was not taken back: {status} {answer}")
+        analysis.clear()
+        account["region"] = "intl"
+        status, answer = post({"action": "toggle", "titles": ["Link"]})
+        if answer.get("added") != ["Link"] or site.ticked != {"v1", "v2"} or favorites_added(user["id"]) != [("Link", 2)] or {"title": "Link", "rasmai": True} not in answer.get("page", []):
+            problems.append(f"toggle did not add the song and mark it Rasmai's: {answer} {sorted(site.ticked)}")
+        saves = len(site.posts)
+        status, answer = post({"action": "toggle", "titles": ["Rock & Roll <Live>"]})
+        if answer.get("own") != "Rock & Roll <Live>" or len(site.posts) != saves or site.ticked != {"v1", "v2"} or "ticked yourself" not in answer.get("message", ""):
+            problems.append(f"toggle on a song the player ticked did not leave it alone and say so: {answer} {sorted(site.ticked)}")
+        status, answer = post({"action": "toggle", "titles": ["Link"]})
+        if answer.get("removed") != ["Link"] or site.ticked != {"v1"} or favorites_added(user["id"]) or "own" in answer:
+            problems.append(f"toggle did not take back the song Rasmai added, alone: {answer} {sorted(site.ticked)}")
+        status, answer = post({"action": "add", "titles": [f"Filler {n}" for n in range(25)]})
+        if len(answer.get("added") or []) != 25 or answer.get("count") != 26:
+            problems.append(f"adding 25 songs to one favorite answered {status} {answer.get('added')} {answer.get('count')}")
+        saves = len(site.posts)
+        status, answer = post({"action": "add", "titles": [f"Filler {n}" for n in range(25, 30)]})
+        if status != 200 or answer.get("free") != 4 or answer.get("added") or len(site.posts) != saves or len(site.ticked) != 26:
+            problems.append(f"adding five songs with four slots free was not refused whole: {status} {answer.get('free')} {answer.get('added')} {len(site.ticked)}")
+        site.ticked.add("v3")       # the player ticks one more on DX NET
+        status, answer = post({"action": "remove_added"})
+        if sorted(sent()) != ["v1", "v3"] or len(answer.get("removed") or []) != 25 or favorites_added(user["id"]) or any(song["rasmai"] for song in answer.get("page", [])):
+            problems.append(f"remove_added sent {sorted(sent())}, not every tick the player made, or answered {answer}")
+        seen = json.dumps(answers, ensure_ascii=False)
+        if re.search(r'"v\d+"', seen) or "form-token" in seen or "genre" in seen:
+            problems.append("an answer carries a checkbox value, the form token or a genre")
+        if any(set(song) != {"title", "rasmai"} for _status, body in answers for song in body.get("page", [])):
+            problems.append("a song in an answer carries more than its title and whether Rasmai added it")
+        reading, go = threading.Event(), threading.Event()
+
+        def slow(page):
+            reading.set()
+            go.wait(10)
+            return (), ()
+        saving = threading.Thread(target=favorites.save, args=(user["id"], slow))
+        saving.start()
+        reading.wait(10)
+        saves, reads = len(site.posts), site.gets
+        status, answer = post({"action": "toggle", "titles": ["Link"]})
+        go.set()
+        saving.join(10)
+        if (status, answer.get("error")) != (409, "try_again") or len(site.posts) != saves or site.gets != reads:
+            problems.append(f"a second save while one was in flight was answered {status} {answer}, or reached DX NET")
+        site.page = "<html>maintenance</html>"
+        status, answer = post({"action": "toggle", "titles": ["Link"]})
+        if (status, answer.get("error")) != (409, "page_changed") or len(site.posts) != saves:
+            problems.append(f"a page that could not be read was answered {status} {answer}, or sent a save")
+        site.page = None
+        sent_once, read = site.post, site.get
+
+        def signed_out(url, data=None, **kwargs):
+            site.get = lambda *args, **kwargs: (_ for _ in ()).throw(ConnectionError("signed out"))
+            return sent_once(url, data, **kwargs)
+        site.post = signed_out
+        status, answer = post({"action": "toggle", "titles": ["Link"]})
+        site.post, site.get = sent_once, read
+        if (status, answer.get("error")) != (409, "unconfirmed") or answer.get("before") != ["Rock & Roll <Live>", "Oshama Scramble!"]:
+            problems.append(f"a save that could not be read back was answered {status} {answer}")
+        refuse.append(True)
+        status, answer = post({"action": "read"})
+        if (status, answer.get("error")) != (409, "relink") or not (get_connected_account(user["id"], False) or {}).get("sessionExpired"):
+            problems.append(f"a refused sign-in was answered {status} {answer}, or the account was not marked for relinking")
+        refuse.clear()
+        other = {"id": "323456789012345678", "name": "k"}
+        upsert_connected_account(other["id"], "intl", "")
+        favorites_agree(other["id"])
+        reads, handler = site.gets, Fake()
+        routes.handle_post(handler, "/internal/me/favorites/change", other, {"action": "read"})
+        status, answer = handler.sent[0] if handler.sent else (0, {})
+        if (status, answer.get("error")) != (409, "relink") or "`" in answer.get("message", "") or site.gets != reads:
+            problems.append(f"an account with no maimai sign-in was answered {status} {answer}, or DX NET was read")
+        named = [line for line in logged.records if any(word in line for word in ("Link", "Rock", "Oshama", "Filler"))]
+        if named or not any("favorites failed" in line for line in logged.records) or not any("favorites for" in line for line in logged.records):
+            problems.append(f"the log named a song, or said nothing of the saves and failures: {named}")
+    except Exception as error:
+        problems.append(f"{type(error).__name__}: {error}")
+    finally:
+        favorites.FavoritePages, favorites.get_connected_account, board.shared_index, board.analysis_for_user = kept
+        root.removeHandler(logged)
+        root.setLevel(level)
+        root.propagate = True
+        store.DATABASE_PATH = was
+        store._database_ready = False
+    return problems

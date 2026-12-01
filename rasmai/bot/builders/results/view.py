@@ -1,4 +1,4 @@
-from typing import Optional, Sequence
+from typing import List, Optional, Sequence, Tuple
 import asyncio
 import discord
 import logging
@@ -14,11 +14,12 @@ from rasmai.security import public_reason
 from rasmai.bot.ui.login import send_login_card
 from rasmai.storage.db import get_connected_account
 from rasmai.bot.builders.results.embeds import (
-    FOCUS_LABELS, SESSION_DEFAULT, build_analyze, build_new, build_plan, build_profile, build_session,
+    FOCUS_LABELS, PAGE_TITLES, SESSION_DEFAULT, build_analyze, build_new, build_plan, build_profile, build_session,
 )
 from rasmai.bot.builders.results.loading import ensure_target_play_counts, load_analysis
 from rasmai.bot.builders.results.stored import note_read_age
 from rasmai.bot.builders.traits import build_traits
+from rasmai.bot.builders import favorites
 from rasmai.bot.builders.charts.details import favorites_button
 
 logger = logging.getLogger(__name__)
@@ -130,8 +131,9 @@ class ResultsView(OwnerOnlyView):
     def __init__(self, owner_id: int, mode: str, *, target: Optional[int] = None, stretch: bool = False,
                  page: int = 0, difficulty: Optional[str] = None, output: str = "both", challenge: str = "balanced",
                  min_level: Optional[str] = None, credits: int = SESSION_DEFAULT, focus: Optional[str] = None,
-                 level: Optional[str] = None, region: str = "intl"):
+                 level: Optional[str] = None, region: str = "intl", picks: Sequence[Tuple[str, int]] = ()):
         super().__init__(owner_id, timeout=VIEW_TIMEOUT)
+        self.picks = list(picks)[:25]
         self.min_level = min_level
         self.level = level
         self.credits = max(1, min(20, credits))
@@ -157,8 +159,8 @@ class ResultsView(OwnerOnlyView):
         refresh.callback = self._refresh
         self.add_item(refresh)
         if mode in ("analyze", "plan", "session", "new"):
-            # the picks are played at the cabinet, where a favorite is one press away: the DX NET page that sets them
-            self.add_item(favorites_button(region))
+            # the picks are played at the cabinet, where a favorite is one press away, so offer the DX NET page or, with favorites on, a menu that ticks them
+            self.add_item(self._favorites_item(region, mode))
         if mode == "session":
             fewer = discord.ui.Button(label="- 1 credit", row=1, style=discord.ButtonStyle.secondary, disabled=self.credits <= 1)
             fewer.callback = self._credits(-1)
@@ -239,6 +241,29 @@ class ResultsView(OwnerOnlyView):
             )
             focus.callback = self._pick_focus(focus)
             self.add_item(focus)
+
+    def _favorites_item(self, region: str, mode: str) -> discord.ui.Item:
+        """The DX NET link, or with the favorites feature on and picks on the page, a menu of them to tick; on /new,
+        whose rows are all taken, one button that ticks the whole page."""
+        user_id = str(self.owner_id)
+        if not self.picks or not favorites.favorites_agreed(user_id):
+            return favorites_button(region)
+        if mode == "new":
+            button = discord.ui.Button(label="Add picks to favorites", row=4, style=discord.ButtonStyle.secondary)
+            button.callback = self._add_favorites(lambda: self.picks)
+            return button
+        # no option says which picks are favorites already: the menu may sit on a public message
+        menu = discord.ui.Select(
+            placeholder="Add picks to favorites", row=3, min_values=1, max_values=len(self.picks),
+            options=[discord.SelectOption(label=title[:100], value=str(index)) for index, (title, _genre) in enumerate(self.picks)])
+        menu.callback = self._add_favorites(lambda: [self.picks[int(value)] for value in menu.values])
+        return menu
+
+    def _add_favorites(self, chosen):
+        async def callback(interaction: discord.Interaction) -> None:
+            await interaction.response.defer()
+            await favorites.add_songs(interaction, self.owner_id, chosen())
+        return callback
 
     def _credits(self, delta: int):
         async def callback(interaction: discord.Interaction) -> None:
@@ -341,6 +366,22 @@ class ResultsView(OwnerOnlyView):
                                page=self.page, difficulty=self.difficulty, min_level=self.min_level, level=self.level, credits=self.credits, focus=self.focus, output=self.output, challenge=self.challenge)
 
 
+def page_picks(cached: CachedAnalysis, mode: str) -> List[Tuple[str, int]]:
+    """The songs on the results page just built, each once, as (title, genre block on DX NET's favorites page).
+    A song the favorites page has no block for (宴会場) is left out.
+
+    :param cached: The player's analysis, held in memory.
+    :type cached: CachedAnalysis
+    :param mode: Which results page was built.
+    :type mode: str
+    :rtype: List[Tuple[str, int]]
+    """
+    if mode not in ("analyze", "plan", "session", "new"):
+        return []
+    placed = (favorites.place(title, cached.analyzer.chart_index) for title in dict.fromkeys(cached.extras.get(PAGE_TITLES) or []))
+    return [song for song in placed if song]
+
+
 async def show_results(interaction: discord.Interaction, cached: CachedAnalysis, mode: str, *,
                        target: Optional[int] = None, stretch: bool = False, page: int = 0,
                        difficulty: Optional[str] = None, output: str = "both", challenge: str = "balanced",
@@ -367,7 +408,7 @@ async def show_results(interaction: discord.Interaction, cached: CachedAnalysis,
         output = "both"          # nothing rendered, so text is all there is
     view = ResultsView(interaction.user.id, mode, target=target, stretch=stretch, page=page,
                        difficulty=difficulty, output=output, challenge=challenge, min_level=min_level,
-                       credits=credits, focus=focus, level=level, region=cached.region)
+                       credits=credits, focus=focus, level=level, region=cached.region, picks=page_picks(cached, mode))
     ephemeral = private_only(interaction)
     if output == "image":
         # the picture stands alone: buttons only travel with the text

@@ -84,7 +84,8 @@ def play_detail(cached: CachedAnalysis, idx: str) -> Dict[str, Any]:
     return detail
 
 
-async def play_failed(interaction: discord.Interaction, owner_id: int, error: Exception, what: str) -> None:
+async def play_failed(interaction: discord.Interaction, owner_id: int, error: Exception, what: str,
+                      sorry: str = "Couldn't read that play") -> None:
     """Tell the player why a play would not open: the relink message when maimai refused the sign-in, otherwise the reason.
     A sign-out mid-read is not logged, maimai DX NET or the network saying no is logged quietly, and anything else is logged as an error.
 
@@ -96,6 +97,8 @@ async def play_failed(interaction: discord.Interaction, owner_id: int, error: Ex
     :type error: Exception
     :param what: The text the log line starts with.
     :type what: str
+    :param sorry: What the reply says could not be done, before the reason.
+    :type sorry: str
     """
     if isinstance(error, SessionRejected):
         user_id = str(owner_id)
@@ -109,7 +112,7 @@ async def play_failed(interaction: discord.Interaction, owner_id: int, error: Ex
         return
     quiet = expected(error)
     (logger.info if quiet else logger.error)("%s: %s", what, public_reason(error), exc_info=None if quiet else error)
-    await interaction.followup.send(f"Couldn't read that play: {public_reason(error)}", ephemeral=True)
+    await interaction.followup.send(f"{sorry}: {public_reason(error)}", ephemeral=True)
 
 
 def _sign_in(cached: CachedAnalysis) -> None:

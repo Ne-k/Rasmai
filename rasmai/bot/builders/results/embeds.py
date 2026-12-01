@@ -62,6 +62,7 @@ async def build_analyze(cached: CachedAnalysis, challenge: str = "balanced", lev
     scope = analysis.describe_span(level) if level else ""
     recs, summary = cached.analysis_for(challenge, level if scope else None)
     summary = summary or {}
+    cached.extras[PAGE_TITLES] = [r.song for r in recs if r.category not in ("near", "try")][:15]
     plan = cached.plan_for(None, False, challenge)
     counts = f"{len(a.songs)} charts · {len(a.recent_songs)} recent plays"
     shot = None
@@ -122,6 +123,8 @@ async def build_analyze(cached: CachedAnalysis, challenge: str = "balanced", lev
 
 
 PLAN_PAGE = 12
+# where each results page leaves the titles it shows, in order, for the favorites menu under it
+PAGE_TITLES = "page_titles"
 
 
 async def build_plan(cached: CachedAnalysis, target: Optional[int], stretch: bool, page: int,
@@ -142,6 +145,7 @@ async def build_plan(cached: CachedAnalysis, target: Optional[int], stretch: boo
     steps = plan.steps
     pages = max(1, (len(steps) + PLAN_PAGE - 1) // PLAN_PAGE)
     page = max(0, min(page, pages - 1))
+    cached.extras[PAGE_TITLES] = [step.option.title for step in steps[page * PLAN_PAGE:(page + 1) * PLAN_PAGE]]
     credits = insights.plan_credits(plan) if steps else 0
     shot = None if text_only else await _image(
         cached, f"plan:{target}:{stretch}:{challenge}:{difficulty or ''}:{min_level or ''}",
@@ -220,6 +224,7 @@ async def build_new(cached: CachedAnalysis, difficulty: Optional[str], challenge
                                         difficulty=difficulty, limit=NEW_PAGE * NEW_PAGES, challenge=mode.key, focus=focus, level=level)
     pages = max(1, (len(picks) + NEW_PAGE - 1) // NEW_PAGE)
     page = max(0, min(page, pages - 1))
+    cached.extras[PAGE_TITLES] = [pick.title for pick in picks[page * NEW_PAGE:(page + 1) * NEW_PAGE]]
     labels = [TIER_NAMES.get(difficulty, "EXPERT AND UP") if difficulty else "EXPERT AND UP"]
     if level:
         labels.append(f"LV {level}")
@@ -335,7 +340,7 @@ async def build_profile(cached: CachedAnalysis, text_only: bool = False) -> Tupl
                      if predicted is not None and actual is not None else "")
         embed.add_field(name="Model check",
                         value=f"**{calibration['coverage'] * 100:.0f}%** of your last {calibration['plays']} recorded plays landed inside the predicted range{odds_line}"
-                              f"\n-# spread scaled ×{calibration['sigmaScale']:.2f}, centre shifted {calibration['shift']:+.2f}: the odds you see already include this",
+                              f"\n-# centre shifted {calibration['shift']:+.2f}: the odds you see already include this",
                         inline=False)
     quick_wins = summary.get("quickWins") or []
     stretch = summary.get("stretchGoals") or []
@@ -388,6 +393,7 @@ async def build_session(cached: CachedAnalysis, credits: int, challenge: str = "
     player = a.player
     credits = max(1, min(20, int(credits or SESSION_DEFAULT)))
     session = await asyncio.to_thread(session_for, cached, credits, challenge, difficulty)
+    cached.extras[PAGE_TITLES] = [play.option.title for play in session.plays]
     mode = analysis.challenge_for(challenge)
     limit_label = TIER_NAMES.get(difficulty, str(difficulty).title()) if difficulty else ""
     target_kind = f"{mode.label.lower()} targets"

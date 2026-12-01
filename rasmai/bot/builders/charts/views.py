@@ -9,7 +9,7 @@ from rasmai.bot.ui.views import OwnerOnlyView
 from rasmai.scraping import wiki
 from rasmai.bot.builders.charts.page import DIFFICULTY_STYLE
 from rasmai.bot.builders.charts.song import build_song, build_song_details
-from rasmai.bot.builders.charts.details import favorites_button, video_button
+from rasmai.bot.builders.charts.details import favorite_button, video_button
 # from rasmai.bot.builders.charts.preview import preview_button        # Preview is off until it is tested
 # from rasmai.bot.builders.charts.preview import full_video_button     # Video is off until the AstroDX folders are back on the server
 from rasmai.bot.builders.charts.song_history import build_song_history
@@ -30,8 +30,8 @@ class SongDetailsView(OwnerOnlyView):
                                             url=wiki.video_url(official)))
         if wiki_url:
             self.add_item(discord.ui.Button(label="Wiki page", style=discord.ButtonStyle.link, row=4, url=wiki_url))
-        # where the song is ticked as a favorite, so it is one press away at the cabinet
-        self.add_item(favorites_button(region, refs[0].genre if refs else ""))
+        # where the song is ticked as a favorite, so it is one press away at the cabinet; a player who turned favorites on ticks it from here
+        self.add_item(favorite_button(owner_id, region, title, refs[0].genre if refs else ""))
         both_types = len({r.chart_type for r in refs}) > 1
         for index, (ref, row) in enumerate(zip(refs, rows)):
             label = f"{TIER_SHORT.get(ref.difficulty, ref.difficulty[:3].upper())} {level_text(ref.level, ref.constant)}"
@@ -116,9 +116,8 @@ class SongView(OwnerOnlyView):
         # full_video = full_video_button(refs[page])
         # if full_video is not None:
         #     self.add_item(full_video)
-        # link buttons need no callback: the chart's video, or a search for one, and where the song is ticked as a favorite
         self.add_item(video_button(refs[page], self.videos, both_types))
-        self.add_item(favorites_button(region, refs[page].genre))
+        self.add_item(favorite_button(owner_id, region, title, refs[page].genre))
 
     async def _overview(self, interaction: discord.Interaction) -> None:
         """The song page: artist, BPM, version, every chart with a button to open it."""

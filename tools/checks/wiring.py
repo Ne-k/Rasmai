@@ -210,13 +210,16 @@ def _discord_drift():
     return problems
 
 
-@check("every results and chart page offers the DX NET favorites page, on the song's genre and the player's site, and no row holds more than five buttons")
+@check("every results and chart page offers the DX NET favorites page, on the song's genre and the player's site; a player who turned "
+       "favorites on gets a button or menu in its place and no link, and no row holds more than five buttons")
 def _favorites():
+    import pathlib, tempfile
     import discord
     from rasmai.bot.builders.charts.details import favorites_url
     from rasmai.bot.builders.charts.views import SongDetailsView, SongView
     from rasmai.bot.builders.results import ResultsView
     from rasmai.engine.analysis import ChartRef
+    from rasmai.storage.db import connection as store, favorites_agree
     problems = []
     if favorites_url("intl", "maimai") != "https://maimaidx-eng.com/maimai-mobile/home/userOption/favorite/updateMusic/#scroll_point_5":
         problems.append(f"the link for a maimai song on the international site was {favorites_url('intl', 'maimai')}")
@@ -232,16 +235,40 @@ def _favorites():
         return counts
     refs = [ChartRef("Song", "dx", difficulty, 12.0, "12", 500, "maimai", "x", "c.png", 26) for difficulty in ("basic", "advanced", "expert", "master", "remaster")]
     played = [{"played": False}] * 5
-    for name, view in (("the chart page with a last play", SongView(1, "Song", refs, played, 0, last_play=3, region="jp")),
-                       ("the song page with a video and a wiki page", SongDetailsView(1, "Song", refs, played, official="abc", wiki_url="https://w/x", region="intl")),
-                       *((f"the {mode} results", ResultsView(1, mode, region="intl")) for mode in ("analyze", "plan", "session", "new", "profile", "traits"))):
-        counts = rows(view)
-        if any(n > 5 for n in counts.values()):
-            problems.append(f"{name} has a row with more than five buttons: {counts}")
-        links = [item.url for item in view.children if isinstance(item, discord.ui.Button) and item.label == "Favorites on DX NET"]
-        wanted = "profile" not in name and "traits" not in name
-        if bool(links) != wanted:
-            problems.append(f"{name} {'has no' if wanted else 'has a'} favorites link")
-        if links and "chart page" in name and (not links[0].startswith("https://maimaidx.jp/") or not links[0].endswith("#scroll_point_5")):
-            problems.append(f"the chart page's link was {links[0]}, not the Japan site on the maimai genre")
+
+    def views():
+        return (("the chart page with a last play", SongView(1, "Song", refs, played, 0, last_play=3, region="jp")),
+                ("the song page with a video and a wiki page", SongDetailsView(1, "Song", refs, played, official="abc", wiki_url="https://w/x", region="intl")),
+                *((f"the {mode} results", ResultsView(1, mode, region="intl", picks=[("Song", 5), ("Other", 2)]))
+                  for mode in ("analyze", "plan", "session", "new", "profile", "traits")))
+    was, store.DATABASE_PATH = store.DATABASE_PATH, pathlib.Path(tempfile.mkdtemp()) / "t.sqlite3"
+    store._database_ready = False
+    try:
+        for agreed in (False, True):
+            if agreed:
+                favorites_agree("1")
+            for name, view in views():
+                who = name + (" for a player who turned favorites on" if agreed else "")
+                counts = rows(view)
+                if any(n > 5 for n in counts.values()):
+                    problems.append(f"{who} has a row with more than five buttons: {counts}")
+                links = [item.url for item in view.children if isinstance(item, discord.ui.Button) and item.label == "Favorites on DX NET"]
+                adds = [item for item in view.children
+                        if getattr(item, "label", None) == "Add or remove favorite" or "Add picks to favorites" in (getattr(item, "label", None), getattr(item, "placeholder", None))]
+                wanted = "profile" not in name and "traits" not in name
+                if bool(links) != (wanted and not agreed) or bool(adds) != (wanted and agreed):
+                    problems.append(f"{who} has {len(links)} favorites links and {len(adds)} controls that add a favorite")
+                if links and "chart page" in name and (not links[0].startswith("https://maimaidx.jp/") or not links[0].endswith("#scroll_point_5")):
+                    problems.append(f"the chart page's link was {links[0]}, not the Japan site on the maimai genre")
+                if agreed and wanted and "results" in name and isinstance(adds[0], discord.ui.Select) == ("new" in name):
+                    problems.append(f"{who} should offer a menu of the page's picks, or on /new, where every row is taken, one button")
+                if agreed and adds and isinstance(adds[0], discord.ui.Select) and (adds[0].max_values != 2 or [o.label for o in adds[0].options] != ["Song", "Other"]):
+                    problems.append(f"{who} does not list the page's picks, any number of them at once")
+        for mode in ("analyze", "new"):
+            if any("Add picks to favorites" in (getattr(item, "label", None), getattr(item, "placeholder", None))
+                   for item in ResultsView(1, mode, region="intl").children):
+                problems.append(f"a {mode} results page with no picks offers a control that adds nothing")
+    finally:
+        store.DATABASE_PATH = was
+        store._database_ready = False
     return problems
