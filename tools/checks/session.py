@@ -1922,7 +1922,8 @@ def _favorites_agreement():
     root.addHandler(logged)
     root.setLevel(logging.INFO)
     root.propagate = False      # read here, and kept out of the sweep's own output
-    kept = favorites.FavoritePages, favorites.get_connected_account
+    from rasmai.bot.builders.charts import index as charts
+    kept = favorites.FavoritePages, favorites.get_connected_account, favorites.try_render, charts.shared_index
     was, store.DATABASE_PATH = store.DATABASE_PATH, pathlib.Path(tempfile.mkdtemp()) / "t.sqlite3"
     store._database_ready = False
     problems = []
@@ -1943,6 +1944,11 @@ def _favorites_agreement():
                                        upsert_connected_account)
         favorites.FavoritePages = Pages
         favorites.get_connected_account = lambda user_id, with_snapshot=True: {"token": "cookie://x", "region": "intl", "latestSnapshot": None}
+        charts.shared_index = lambda: {}
+
+        async def undrawn(html):
+            return None
+        favorites.try_render = undrawn
         for wording in (None, "2026-01-01"):
             if wording:
                 connection = store.get_database_connection()
@@ -1974,7 +1980,7 @@ def _favorites_agreement():
         if favorites_added("1") != [("Link", 2)]:
             problems.append(f"a song the player unticked themselves stayed in the record: {favorites_added('1')}")
         shown = command.edits[-1] if command.edits else {}
-        if "added by Rasmai" not in str(getattr(shown.get("embed"), "description", "")) or "2 of 30" not in str(getattr(getattr(shown.get("embed"), "footer", None), "text", "")):
+        if "added by Rasmai" not in str(shown.get("content")) or "2 of 30" not in str(shown.get("content")):
             problems.append("the tracker did not show two favorites of 30 with the one Rasmai added marked")
         sent = press("Link", 2)
         if site.ticked != {"v0"} or favorites_added("1") or "Removed" not in (sent or [""])[0]:
@@ -2050,12 +2056,79 @@ def _favorites_agreement():
     except Exception as error:
         problems.append(f"{type(error).__name__}: {error}")
     finally:
-        favorites.FavoritePages, favorites.get_connected_account = kept
+        favorites.FavoritePages, favorites.get_connected_account, favorites.try_render, charts.shared_index = kept
         root.removeHandler(logged)
         root.setLevel(level)
         root.propagate = True
         store.DATABASE_PATH = was
         store._database_ready = False
+    return problems
+
+
+@check("the favorites tracker is an image: titles are escaped, 30 favorites fit and none draws the empty board, the songs Rasmai added carry its "
+       "tag, the reply carries the picture with alt text and no embed, and a failed render answers in text under 2000 characters with titles escaped")
+def _favorites_tracker():
+    import asyncio, re, types
+    from rasmai.bot.builders import favorites
+    from rasmai.bot.builders.charts import index as charts
+    from rasmai.images.pages import favorites_image_html
+    from rasmai.scraping.scraper.favorites import Favorite, FavoriteChange
+    problems = []
+    cover = lambda url, css: f'<div class="{css} no-cover"></div>'
+    song = lambda title, added=False, best=None: {"title": title, "added": added, "cover": "", "best": best}
+    html = favorites_image_html([song("<script>alert(1)</script> Rock & Roll", True)], "<b>me</b>", "", cover)
+    if "<script>alert" in html or "&lt;script&gt;alert(1)&lt;/script&gt; Rock &amp; Roll" not in html or "<b>me</b>" in html:
+        problems.append("a title or name with markup reached the favorites page unescaped")
+    best = {"difficulty": "master", "type": "dx", "level": "13+", "accuracy": 100.5, "rank": "SSS+"}
+    full = favorites_image_html([song(f"Sample song {n}", n % 5 == 0, best if n % 2 else None) for n in range(1, 31)], "me", "", cover)
+    across = re.search(r'class="tracks" style="--across:(\d+)"', full)
+    across = int(across.group(1)) if across else 0
+    tiles = full.count('<div class="track"')
+    # the rows of tiles, 4/5 as tall as wide across 2320px, keep to the 960px a board leaves them (posters.fit_across)
+    if tiles != 30 or not across or -(-30 // across) * (0.8 * (2320 - 14 * (across - 1)) / across + 14) > 960:
+        problems.append(f"30 favorites drew {tiles} tiles {across} across, more than the board holds")
+    if full.count("added by Rasmai</span>") != 6:
+        problems.append(f"the 6 songs Rasmai added carried its tag {full.count('added by Rasmai</span>')} times")
+    if "No favorite songs on DX NET yet." not in favorites_image_html([], "me", "", cover):
+        problems.append("no favorites did not draw the empty board")
+
+    class Press:
+        def __init__(self):
+            self.edits, self.user = [], types.SimpleNamespace(id=1)
+            self.response = self.followup = self
+
+        async def edit_original_response(self, **kwargs):
+            self.edits.append(kwargs)
+
+    page = [Favorite(f"*Sample* song {n} " + "x" * 80, 1 + n % 6, f"v{n}", True) for n in range(30)]
+
+    async def changed(user_id, choose):
+        return FavoriteChange(page=page)
+    kept = favorites.change, favorites.favorites_added, favorites.get_connected_account, favorites.try_render, charts.shared_index
+    try:
+        favorites.change = changed
+        favorites.favorites_added = lambda user_id: [page[0].song]
+        favorites.get_connected_account = lambda user_id, with_snapshot=True: {"latestSnapshot": None}
+        charts.shared_index = lambda: {}
+        for shot in (b"png", None):
+            async def drawn(html, shot=shot):
+                return shot
+            favorites.try_render = drawn
+            pressed = Press()
+            asyncio.run(favorites._show(pressed, 1))
+            sent = pressed.edits[-1] if pressed.edits else {}
+            files, text = sent.get("attachments"), sent.get("content") or ""
+            if "embed" in sent or sent.get("embeds") != []:
+                problems.append(f"the tracker {'image' if shot else 'text'} still carried an embed: {sent}")
+            if shot and (len(files or []) != 1 or "30 of 30, 1 added by Rasmai" not in (files[0].description or "")):
+                problems.append(f"the tracker image was not one attachment with a plain description: {files}")
+            if not shot and (files != [] or len(text) > 2000 or not re.search(r"\n\+\d+ more\n", text) or "\\*Sample\\* song" not in text
+                             or "*Sample* song" in text or "added by Rasmai" not in text):
+                problems.append(f"a failed render did not answer in escaped text under 2000 characters: {len(text)} characters, {text[:200]!r}")
+    except Exception as error:
+        problems.append(f"{type(error).__name__}: {error}")
+    finally:
+        favorites.change, favorites.favorites_added, favorites.get_connected_account, favorites.try_render, charts.shared_index = kept
     return problems
 
 

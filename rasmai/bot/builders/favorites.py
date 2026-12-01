@@ -1,16 +1,22 @@
+from dataclasses import dataclass
 from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 import asyncio
+import io
 import logging
+import re
 import threading
 
 import discord
 
+from rasmai.bot.core import try_render
+from rasmai.bot.state.cache import cache_get
 from rasmai.bot.state.snapshots import snapshot_charts
-from rasmai.bot.ui import palette
-from rasmai.bot.ui.formatting import TIER_SHORT, _fit
+from rasmai.bot.ui.formatting import TIER_SHORT, today
 from rasmai.bot.ui.views import OwnerOnlyView
 from rasmai.config import get_public_base_url
 from rasmai.engine.analysis import loose_title, rank_for
+from rasmai.images.pages import favorites_image_html
+from rasmai.images.render import cover_html_factory
 from rasmai.scraping.scraper import SessionRejected, SignedOutMidRead
 from rasmai.scraping.scraper.favorites import (FAVORITES_LIMIT, Favorite, FavoriteChange, FavoritePages, FavoritesPageChanged,
                                                FavoritesUnconfirmed, Song, find_favorite)
@@ -229,47 +235,93 @@ def lost_text(done: FavoriteChange, name: Callable[[str], str] = discord.utils.e
             f"your old list again. Tick them again on DX NET: {names}"[:1900])
 
 
-def _scores(user_id: str) -> Dict[str, str]:
+def _scores(snapshot: Optional[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
     """The player's best on each song's hardest played chart, by loose title, from the stored copy of their scores."""
     best: Dict[str, Dict] = {}
-    for row in snapshot_charts((get_connected_account(user_id) or {}).get("latestSnapshot")):
+    for row in snapshot_charts(snapshot):
         key = loose_title(str(row.get("name") or ""))
         if float(row.get("accuracy") or 0) > 0 and float(row.get("constant") or 0) >= float(best.get(key, {}).get("constant") or 0):
             best[key] = row
-    return {key: f"{TIER_SHORT.get(row['difficulty_type'], str(row['difficulty_type'])[:3].upper())} {row['level']} · "
-                 f"{float(row['accuracy']):.4f}% {rank_for(float(row['accuracy']))}" for key, row in best.items()}
+    return {key: {"difficulty": row["difficulty_type"], "type": row.get("chart_type") or "std", "level": row["level"],
+                  "accuracy": float(row["accuracy"]), "rank": rank_for(float(row["accuracy"]))} for key, row in best.items()}
 
 
-def tracker(user_id: str, page: List[Favorite]) -> Tuple[discord.Embed, int]:
+@dataclass
+class Tracker:
+    """The favorites as one read of DX NET showed them, for the image or the text in its place. Shown and never kept."""
+    songs: List[Dict[str, Any]]     # in the page's order: title, added, cover, best (None, or the player's best as `_scores` gives it)
+    added: int
+    name: str
+    avatar: str
+    jacket_path: str
+
+
+def tracker(user_id: str, page: List[Favorite]) -> Tracker:
     """The player's favorites as DX NET shows them now, with the ones Rasmai added marked. The list is shown and not kept.
 
     :param user_id: The Discord user id.
     :type user_id: str
     :param page: The favorites page, just read.
     :type page: List[Favorite]
-    :returns: The embed, and how many of the songs on it Rasmai added.
-    :rtype: Tuple[discord.Embed, int]
+    :returns: The songs with their jackets and the player's best, how many Rasmai added, and the player to put at the head.
+    :rtype: Tracker
     """
+    from rasmai.bot.builders.charts.details import FAVORITE_GENRES
+    from rasmai.bot.builders.charts.index import shared_index
     ticked = [song for song in page if song.checked]
     added = set(favorites_added(user_id))
-    scores = _scores(user_id)
-    lines = []
+    cached = cache_get(user_id)
+    snapshot = (get_connected_account(user_id) or {}).get("latestSnapshot")
+    scores = _scores(snapshot)
+    index = cached.analyzer.chart_index if cached else shared_index()
+    covers = {(loose_title(ref.title), FAVORITE_GENRES.get(ref.genre)): ref.cover for ref in index.values() if ref.cover}
+    songs = []
     for song in ticked:
-        line = f"- {discord.utils.escape_markdown(song.title[:60])}" + (" · added by Rasmai" if song.song in added else "")
         # a title in two genres is two songs, and the stored scores cannot say which one a score belongs to
-        score = scores.get(loose_title(song.title)) if sum(other.title == song.title for other in page) == 1 else None
-        lines.append(line + (f"\n-# {score}" if score else ""))
-    embed = discord.Embed(title="Favorites on DX NET", color=palette.PLAYER,
-                          description=_fit(lines, 4000) if lines else "No favorite songs on DX NET yet.")
-    embed.set_footer(text=read_note(len(ticked)))
-    return embed, len(added & {song.song for song in ticked})
+        best = scores.get(loose_title(song.title)) if sum(other.title == song.title for other in page) == 1 else None
+        songs.append({"title": song.title, "added": song.song in added, "cover": covers.get((loose_title(song.title), song.genre), ""), "best": best})
+    player = cached.analyzer.player if cached else None
+    return Tracker(songs, sum(song["added"] for song in songs), player.name if player else str((snapshot or {}).get("name") or ""),
+                   getattr(player, "avatar_base64", "") or "", cached.analyzer.jacket_path if cached else "otoge_cache/jackets/")
+
+
+def tracker_text(board: Tracker, limit: int = 2000) -> str:
+    """The tracker as message text, for when the image could not be drawn: at most ``limit`` characters, the songs that do not fit counted.
+
+    :param board: The favorites, from `tracker`.
+    :type board: Tracker
+    :param limit: The most characters the text may take.
+    :type limit: int
+    :rtype: str
+    """
+    head, foot = "**Favorites on DX NET**\n", f"\n-# {read_note(len(board.songs))}"
+    if not board.songs:
+        return head + "No favorite songs on DX NET yet." + foot
+    lines = []
+    for song in board.songs:
+        best = song["best"]
+        score = (f"\n-# {TIER_SHORT.get(best['difficulty'], str(best['difficulty'])[:3].upper())} {best['level']} · "
+                 f"{best['accuracy']:.4f}% {best['rank']}") if best else ""
+        lines.append(f"- {discord.utils.escape_markdown(song['title'][:60])}" + (" · added by Rasmai" if song["added"] else "") + score)
+    shown = len(lines)
+    text = head + "\n".join(lines) + foot
+    while len(text) > limit and shown:
+        shown -= 1
+        text = head + "\n".join(lines[:shown]) + f"\n+{len(lines) - shown} more" + foot
+    return text
+
+
+def alt_text(board: Tracker) -> str:
+    return f"Your favorites on DX NET: {len(board.songs)} of {FAVORITES_LIMIT}, {board.added} added by Rasmai."
 
 
 async def _failed(interaction: discord.Interaction, owner_id: int, error: Exception, sorry: str) -> None:
     from rasmai.bot.builders.history.lastplay import play_failed
     if isinstance(error, FavoritesUnconfirmed):
         # the page couldn't be read back after the save, so the player gets the list from before to compare
-        logger.info("favorites failed: unconfirmed after %s", type(error.__cause__).__name__)
+        # the cause is Rasmai's own text (an HTTP status and where DX NET sent the request), never a title; queries are cut
+        logger.info("favorites failed: unconfirmed after %s: %s", type(error.__cause__).__name__,
+                    re.sub(r"\?\S*", "", str(error.__cause__))[:300])
         names = ", ".join(discord.utils.escape_markdown(title) for title in error.before)
         before = f" Your favorites before the change: {names}" if names else " You had no favorites before the change."
         await interaction.followup.send(f"{error}{before}"[:1900], ephemeral=True)
@@ -285,9 +337,17 @@ async def _show(interaction: discord.Interaction, owner_id: int, choose=lambda p
         await _failed(interaction, owner_id, error, "Couldn't open your favorites")
         return
     # the stored scores are large, so they are read off the event loop
-    embed, added = await asyncio.to_thread(tracker, str(owner_id), done.page)
-    view = FavoritesView(owner_id, added)
-    view.message = await interaction.edit_original_response(content=lost_text(done) if done.lost else None, embed=embed, view=view)
+    board = await asyncio.to_thread(tracker, str(owner_id), done.page)
+    shot = await try_render(await asyncio.to_thread(favorites_image_html, board.songs, board.name, board.avatar,
+                                                    cover_html_factory(board.jacket_path), today()))
+    lost = lost_text(done) if done.lost else None
+    view = FavoritesView(owner_id, board.added)
+    if shot is None:
+        head = f"{lost}\n\n" if lost else ""
+        content, files = head + tracker_text(board, 2000 - len(head)), []
+    else:
+        content, files = lost, [discord.File(io.BytesIO(shot), filename="rasmai-favorites.png", description=alt_text(board))]
+    view.message = await interaction.edit_original_response(content=content, embeds=[], attachments=files, view=view)
 
 
 class FavoritesAgreeView(OwnerOnlyView):
@@ -343,13 +403,13 @@ class FavoritesView(OwnerOnlyView):
             await interaction.response.edit_message(
                 content=(f"Rasmai added {self.added} of your favorites on DX NET. Turning this off leaves them there and forgets "
                          "which ones they were. Remove them first?"),
-                embed=None, view=FavoritesView(self.owner_id, self.added, leaving=True))
+                embed=None, attachments=[], view=FavoritesView(self.owner_id, self.added, leaving=True))
             return
         await interaction.response.defer()
         await turn_off(str(self.owner_id))
         await interaction.edit_original_response(
             content="Favorites are off. Rasmai forgot the songs it added and your agreement. Your favorites on DX NET stay as they are.",
-            embed=None, view=None)
+            embed=None, attachments=[], view=None)
 
 
 async def open_favorites(interaction: discord.Interaction) -> None:

@@ -145,7 +145,7 @@ class FavoritePages(ScorePages, ProfilePages):
             headers={"Referer": url}, allow_redirects=False, timeout=30,
         )
         if answer.status_code >= 400 or "/error" in answer.headers.get("Location", ""):
-            raise ValueError(f"DX NET refused the favorites list: HTTP {answer.status_code}")
+            raise ValueError(f"DX NET refused the favorites list: HTTP {answer.status_code} -> {answer.headers.get('Location', '')}")
 
     def change_favorites(self, region: str, choose: Callable[[List[Favorite]], Tuple[Iterable[Song], Iterable[Song]]]) -> FavoriteChange:
         """Tick and untick songs in one save, then read the page back to see that it did that and nothing else.

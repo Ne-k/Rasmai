@@ -24,3 +24,6 @@ from rasmai.images.pages.plates import (  # noqa: F401
     plates_image_html,
     plate_detail_image_html,
 )
+from rasmai.images.pages.favorites import (  # noqa: F401
+    favorites_image_html,
+)
