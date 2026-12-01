@@ -180,11 +180,12 @@ def choose_add(songs: List[Song], already: List[Favorite]) -> Choose:
     return choose
 
 
-def choose_added(user_id: str) -> Choose:
-    """Untick the songs Rasmai added that are still ticked, and nothing else."""
+def choose_added(user_id: str, only: Optional[Iterable[Song]] = None) -> Choose:
+    """Untick the songs Rasmai added that are still ticked, or just those of them in ``only``, and nothing else."""
     def choose(page: List[Favorite]) -> Tuple[Iterable[Song], Iterable[Song]]:
         ticked = {song.song for song in page if song.checked}
-        return (), [song for song in favorites_added(user_id) if song in ticked]
+        picked = None if only is None else set(only)
+        return (), [song for song in favorites_added(user_id) if song in ticked and (picked is None or song in picked)]
     return choose
 
 
@@ -250,7 +251,7 @@ def _scores(snapshot: Optional[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
 class Tracker:
     """The favorites as one read of DX NET showed them, for the image or the text in its place. Shown and never kept."""
     songs: List[Dict[str, Any]]     # in the page's order: title, added, cover, best (None, or the player's best as `_scores` gives it)
-    added: int
+    added: List[Song]               # the favorites Rasmai added, in the page's order
     name: str
     avatar: str
     jacket_path: str
@@ -281,7 +282,7 @@ def tracker(user_id: str, page: List[Favorite]) -> Tracker:
         best = scores.get(loose_title(song.title)) if sum(other.title == song.title for other in page) == 1 else None
         songs.append({"title": song.title, "added": song.song in added, "cover": covers.get((loose_title(song.title), song.genre), ""), "best": best})
     player = cached.analyzer.player if cached else None
-    return Tracker(songs, sum(song["added"] for song in songs), player.name if player else str((snapshot or {}).get("name") or ""),
+    return Tracker(songs, [song.song for song in ticked if song.song in added], player.name if player else str((snapshot or {}).get("name") or ""),
                    getattr(player, "avatar_base64", "") or "", cached.analyzer.jacket_path if cached else "otoge_cache/jackets/")
 
 
@@ -312,7 +313,7 @@ def tracker_text(board: Tracker, limit: int = 2000) -> str:
 
 
 def alt_text(board: Tracker) -> str:
-    return f"Your favorites on DX NET: {len(board.songs)} of {FAVORITES_LIMIT}, {board.added} added by Rasmai."
+    return f"Your favorites on DX NET: {len(board.songs)} of {FAVORITES_LIMIT}, {len(board.added)} added by Rasmai."
 
 
 async def _failed(interaction: discord.Interaction, owner_id: int, error: Exception, sorry: str) -> None:
@@ -376,32 +377,42 @@ class FavoritesAgreeView(OwnerOnlyView):
 
 
 class FavoritesView(OwnerOnlyView):
-    """Under the tracker: take back the songs Rasmai added, or turn the feature off."""
+    """Under the tracker: take back some or all of the songs Rasmai added, or turn the feature off."""
 
-    def __init__(self, owner_id: int, added: int, leaving: bool = False):
+    def __init__(self, owner_id: int, added: List[Song], leaving: bool = False):
         super().__init__(owner_id, timeout=600)
+        if added and not leaving:
+            # shortcut: a menu holds 25 options, so past 25 added songs only the first 25 can be picked; the button still removes all
+            self.pick = discord.ui.Select(placeholder="Pick songs Rasmai added to remove", row=0, min_values=1, max_values=min(len(added), 25),
+                                          options=[discord.SelectOption(label=title[:100], value=str(n)) for n, (title, _genre) in enumerate(added[:25])])
+            self.pick.callback = self._remove_picked
+            self.add_item(self.pick)
         if added:
-            remove = discord.ui.Button(label="Remove the ones Rasmai added", style=discord.ButtonStyle.primary if leaving else discord.ButtonStyle.secondary)
+            remove = discord.ui.Button(label="Remove the ones Rasmai added", row=1,
+                                       style=discord.ButtonStyle.primary if leaving else discord.ButtonStyle.secondary)
             remove.callback = self._remove
             self.add_item(remove)
-        off = discord.ui.Button(label="Turn off and leave them" if leaving else "Turn off", style=discord.ButtonStyle.danger)
+        off = discord.ui.Button(label="Turn off and leave them" if leaving else "Turn off", style=discord.ButtonStyle.danger, row=1)
         off.callback = self._off
         self.add_item(off)
         self.added, self.leaving = added, leaving
 
-    async def _remove(self, interaction: discord.Interaction) -> None:
+    async def _remove(self, interaction: discord.Interaction, only: Optional[List[Song]] = None) -> None:
         await interaction.response.defer()
         user_id = str(self.owner_id)
         if not await asyncio.to_thread(favorites_agreed, user_id):
             await interaction.followup.send(OFF, ephemeral=True)
             return
-        await _show(interaction, self.owner_id, choose_added(user_id))
+        await _show(interaction, self.owner_id, choose_added(user_id, only))
+
+    async def _remove_picked(self, interaction: discord.Interaction) -> None:
+        await self._remove(interaction, [self.added[int(value)] for value in self.pick.values])
 
     async def _off(self, interaction: discord.Interaction) -> None:
         if self.added and not self.leaving:
             # turning off forgets which songs Rasmai added, so this is the last chance to take them back
             await interaction.response.edit_message(
-                content=(f"Rasmai added {self.added} of your favorites on DX NET. Turning this off leaves them there and forgets "
+                content=(f"Rasmai added {len(self.added)} of your favorites on DX NET. Turning this off leaves them there and forgets "
                          "which ones they were. Remove them first?"),
                 embed=None, attachments=[], view=FavoritesView(self.owner_id, self.added, leaving=True))
             return

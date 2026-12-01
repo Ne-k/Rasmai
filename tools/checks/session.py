@@ -2066,7 +2066,7 @@ def _favorites_agreement():
 
 
 @check("the favorites tracker is an image: titles are escaped, 30 favorites fit and none draws the empty board, the songs Rasmai added carry its "
-       "tag, the reply carries the picture with alt text and no embed, and a failed render answers in text under 2000 characters with titles escaped")
+       "tag, a menu removes just the added songs picked in it, the reply carries the picture with alt text and no embed, and a failed render answers in text under 2000 characters with titles escaped")
 def _favorites_tracker():
     import asyncio, re, types
     from rasmai.bot.builders import favorites
@@ -2097,17 +2097,24 @@ def _favorites_tracker():
             self.edits, self.user = [], types.SimpleNamespace(id=1)
             self.response = self.followup = self
 
+        async def defer(self, **kwargs):
+            pass
+
         async def edit_original_response(self, **kwargs):
             self.edits.append(kwargs)
 
     page = [Favorite(f"*Sample* song {n} " + "x" * 80, 1 + n % 6, f"v{n}", True) for n in range(30)]
+    chosen = []
 
     async def changed(user_id, choose):
+        chosen.append(choose(page))
         return FavoriteChange(page=page)
-    kept = favorites.change, favorites.favorites_added, favorites.get_connected_account, favorites.try_render, charts.shared_index
+    kept = (favorites.change, favorites.favorites_added, favorites.get_connected_account, favorites.try_render, charts.shared_index,
+            favorites.favorites_agreed)
     try:
         favorites.change = changed
-        favorites.favorites_added = lambda user_id: [page[0].song]
+        favorites.favorites_added = lambda user_id: [page[0].song, page[3].song]
+        favorites.favorites_agreed = lambda user_id: True
         favorites.get_connected_account = lambda user_id, with_snapshot=True: {"latestSnapshot": None}
         charts.shared_index = lambda: {}
         for shot in (b"png", None):
@@ -2120,15 +2127,26 @@ def _favorites_tracker():
             files, text = sent.get("attachments"), sent.get("content") or ""
             if "embed" in sent or sent.get("embeds") != []:
                 problems.append(f"the tracker {'image' if shot else 'text'} still carried an embed: {sent}")
-            if shot and (len(files or []) != 1 or "30 of 30, 1 added by Rasmai" not in (files[0].description or "")):
+            if shot and (len(files or []) != 1 or "30 of 30, 2 added by Rasmai" not in (files[0].description or "")):
                 problems.append(f"the tracker image was not one attachment with a plain description: {files}")
             if not shot and (files != [] or len(text) > 2000 or not re.search(r"\n\+\d+ more\n", text) or "\\*Sample\\* song" not in text
                              or "*Sample* song" in text or "added by Rasmai" not in text):
                 problems.append(f"a failed render did not answer in escaped text under 2000 characters: {len(text)} characters, {text[:200]!r}")
+        view = sent.get("view")
+        labels = [option.label for option in getattr(getattr(view, "pick", None), "options", [])]
+        if labels != [page[0].title[:100], page[3].title[:100]]:
+            problems.append(f"the remove menu did not offer exactly the songs Rasmai added: {labels}")
+        else:
+            chosen.clear()
+            view.pick._values = ["1"]
+            asyncio.run(view.pick.callback(Press()))
+            if chosen != [((), [page[3].song])]:
+                problems.append(f"picking one song Rasmai added in the menu did not untick that song alone: {chosen}")
     except Exception as error:
         problems.append(f"{type(error).__name__}: {error}")
     finally:
-        favorites.change, favorites.favorites_added, favorites.get_connected_account, favorites.try_render, charts.shared_index = kept
+        (favorites.change, favorites.favorites_added, favorites.get_connected_account, favorites.try_render, charts.shared_index,
+         favorites.favorites_agreed) = kept
     return problems
 
 
