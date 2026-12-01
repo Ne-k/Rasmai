@@ -1073,6 +1073,10 @@
           "c03_delete_account": {
             "name": "/delete-account",
             "what": "Deletes everything stored about you, including your account, scores and history. There's no confirmation email or waiting period."
+          },
+          "c04_favorites": {
+            "name": "/favorites",
+            "what": "Your favorite songs on maimai DX NET, with the ones Rasmai added marked. It's off until you agree, either by running it or on the dashboard's Account tab. Once it's on, song pages get an add-or-remove button, the picks on <code>/analyze</code>, <code>/plan</code> and <code>/session</code> get a menu for adding them, and <code>/new</code> gets a button that adds the page. The dashboard's song pages and picks get the same buttons. Rasmai reads or changes DX NET only when you run <code>/favorites</code> or press one of them, and only ever removes the songs it added."
           }
         },
         "title": "Your data"
@@ -1117,7 +1121,7 @@
           "i04": "<b>Japan accounts: your SEGA ID, password and Aime card number.</b> Japan's maimai DX NET has no session key Rasmai can borrow, so you enter these on Rasmai's connect page and Rasmai signs in to maimaidx.jp with them each time it reads your scores. Rasmai encrypts them with AES-256-GCM before writing them to disk, only ever sends them to maimaidx.jp, and never shows them, logs them or includes them in an export.",
           "i05": "<b>Your player profile</b> as shown on maimai DX NET: player name, rating, title, dan and avatar, refreshed each time your scores are read.",
           "i06": "<b>A compact copy of your scores</b> (chart, achievement, rank, rating, lamps and DX score) from your most recent read. The dashboard, <code>/compare</code> and <code>/export</code> use it so they don't have to re-read the official site. Each read replaces it.",
-          "i07": "<b>Your play history.</b> Every play Rasmai finds on the recent-plays page (chart, achievement, DX score, lamps, track and the time it was played), and each new best it finds on a read. maimai DX NET only shows your last 50 plays, so this copy lets the score graphs, <code>/progress</code>, the dashboard's Recent tab and the prediction accuracy check look further back. It grows for as long as your account is linked and is not trimmed.",
+          "i07": "<b>Your play history.</b> Every play Rasmai finds on the recent-plays page (chart, achievement, DX score, lamps, track and the time it was played), and each new best it finds on a read. maimai DX NET only shows your last 50 plays, so this copy lets the score graphs, <code>/progress</code>, the dashboard's Recent tab and the prediction accuracy check look further back. When a chart gets its first score, Rasmai also keeps the score it had expected there and the range around it, so it can measure, across all players together, how well it guesses charts a player hasn't tried. None are kept for the first read after linking or for scores imported from Kamaitachi or a file. They are in your export and shown nowhere else. It grows for as long as your account is linked and is not trimmed.",
           "i08": "<b>Rating readings over time</b> (rating, best-50 totals, chart and play counts, timestamp), one per read where something moved, so <code>/progress</code> can draw your rating over time.",
           "i09": "<b>Per-chart play counts</b>, cached for 12 hours, or until you play the chart again, so Rasmai doesn't have to re-load hundreds of pages every time.",
           "i10": "<b>Judgement details and area progress.</b> For plays whose judgement page Rasmai reads, the note counts and the fast/late split. For your map areas, how far you have got and when it was recorded.",
@@ -1125,9 +1129,10 @@
           "i12": "<b>Your settings</b> from <code>/settings</code>: default layout, default targets and difficulty, the note and touch speeds for chart videos, and opt-ins that are <b>off unless you turn them on</b>: letting other people run <code>/compare</code> against your stored scores, appearing on <code>/leaderboard</code> in servers you share with the bot, a public profile link (below), a daily read of your recent-plays page (below) and a Discord message about what that read found. With the compare, leaderboard and profile options off, nobody else can see anything about your account through Rasmai.",
           "i13": "<b>One-time login codes</b>, stored only as hashes, with the name of the account they were made for (such as your Discord name), which the extension's approval window shows. They work once, expire after 10 minutes and are deleted within a day.",
           "i07b": "<b>Scores from Kamaitachi.</b> If you connect Kamaitachi (from the link step, <code>/login region:Kamaitachi</code> or the dashboard's <b>connect Kamaitachi</b> button), you approve Rasmai on Kamaitachi (kamai.tachi.ac) and Kamaitachi gives Rasmai a key for your profile. Rasmai keeps the key encrypted with your account, beside your Kamaitachi username, and uses it only to read your maimai DX scores, when you connect and each time your scores are refreshed. Nothing else about you is sent. A profile followed by username before connecting existed is still read from its public scores until you connect it. The bests and plays go into your history. Stopping following removes the key, you can revoke it on Kamaitachi at any time, and all of it is deleted with your account.",
-          "i06b": "<b>Anonymous statistics.</b> Rasmai counts your best score on each chart and your rating together with every other linked account's, to work out how often the people who play a chart get an SS compared with players of their rating on charts of the same level. This is on for every linked account unless you switch off <b>Count my scores in anonymous statistics</b> in the public profile box on the dashboard's Account tab. Your choice is kept with your settings. There is no separate copy on disk: the bot reads your stored scores into memory and rebuilds the count once an hour. A chart's page on the site and the bot show only totals: how many players have played the chart, how many of them got an SS and how many would be expected to. They never show a name, an account ID or any one person's score, and show nothing at all for a chart too few players have played to hide who they are. The statistics change no recommendation, plan or rating. Switching it off only stops your scores counting toward other people's results.",
+          "i06b": "<b>Anonymous statistics.</b> Rasmai counts your best score on each chart and your rating together with every other linked account's, to work out how often the people who play a chart get an SS compared with players of their rating on charts of the same level. This is on for every linked account unless you switch off <b>Count my scores in anonymous statistics</b> in the public profile box on the dashboard's Account tab. Your choice is kept with your settings. There is no separate copy on disk: the bot reads your stored scores into memory and rebuilds the count once an hour. A chart's page on the site and the bot show only totals: how many players have played the chart, how many of them got an SS and how many would be expected to. They never show a name, an account ID or any one person's score, and show nothing at all for a chart too few players have played to hide who they are. The per-chart totals also nudge the score Rasmai expects on a chart you haven't played yet: a chart most players find harder than its level is expected a little lower, for everyone. That moves predictions, recommendations and plans, never your rating, and it uses only the totals, never one person's scores. Switching it off only stops your scores counting toward other people's results.",
           "i14": "<b>Server news subscriptions.</b> When a server manager sets up <code>/news subscribe</code>, Rasmai keeps the server and channel IDs, which accounts that channel gets (including any public Bluesky or X account a manager added), and the webhook URL it made there. Rasmai encrypts the webhook URL in the database and only decrypts it to post. Rasmai deletes all of it when the channel is stopped with <code>/news unsubscribe</code> or has every account unticked, when the webhook or channel gets deleted, or when the bot leaves the server. Nothing about the people in the server is kept.",
-          "i15": "<b>Apps you register.</b> If you make an app on developers.{site}, Rasmai keeps its name, description, website and privacy policy addresses, redirect addresses and picture, a one-way hash of its client secret, and your Discord handle, which players see as the app's maker. They stay until you delete the app or your account. Unlinking only maimai on the dashboard's Account tab keeps them."
+          "i15": "<b>Apps you register.</b> If you make an app on developers.{site}, Rasmai keeps its name, description, website and privacy policy addresses, redirect addresses and picture, a one-way hash of its client secret, and your Discord handle, which players see as the app's maker. They stay until you delete the app or your account. Unlinking only maimai on the dashboard's Account tab keeps them.",
+          "i16": "<b>Favorites on DX NET.</b> This is off until you agree to it, in Discord with <code>/favorites</code> or on the dashboard's Account tab. Once it is on, Rasmai keeps the date you agreed, the version of the wording, and the title, genre and date of each song it added. Turning it off or deleting your account deletes them. Rasmai reads and changes your favorites only when you run <code>/favorites</code> or press a favorites button or menu, in Discord or on the dashboard, and never when a page loads or on a schedule. The <favorites>favorites privacy page</favorites> says what it reads, what it changes and when."
         },
         "p02": "Scores are read when you run a command, press the read-now button on the dashboard, or, if you turned on <code>/settings history</code>, once a day in the background. That daily read signs in with your stored session key (for a Japan account, your stored SEGA ID) and loads only the recent-plays page, so plays aren't lost between commands. <code>/settings</code> shows when it last ran and how many plays it found."
       },
@@ -1192,7 +1197,7 @@
         "p02": "Replies Rasmai posted in Discord stay in Discord. Delete them there if you want them gone.",
         "title": "How long it is kept, and how to delete it",
         "u01": {
-          "i01": "<b>Yourself, at once.</b> Run <code>/delete-account</code> in Discord, or press <b>unlink</b> on the dashboard's Account tab. Either deletes your session key or SEGA ID sign-in, profile, profile link, stored scores, play history, judgement details, area progress, rating readings, settings, beta feedback, play-count cache and any login codes immediately. Your dashboard sign-in cookie stays until you sign out or it expires, and it only holds your Discord ID and name.",
+          "i01": "<b>Yourself, at once.</b> Run <code>/delete-account</code> in Discord, or press <b>unlink</b> on the dashboard's Account tab. Either immediately deletes your session key or SEGA ID sign-in, profile, profile link, stored scores, play history, judgement details, area progress, rating readings, settings, beta feedback, play-count cache, any login codes, the favorites agreement and the list of songs Rasmai added. Your dashboard sign-in cookie stays until you sign out or it expires, and it only holds your Discord ID and name.",
           "i02": "<b>How it is deleted.</b> The same way however it happens: by you, by the operator, or automatically after 30 days. Rasmai removes every row stored under your Discord account and overwrites its space in the database file, so it can't be read back out of the file, then writes back and empties the database's change log straight after. Any copy the bot is holding in memory is dropped at the same moment, and so is your data in the one backup copy the server keeps from a past database upgrade, and in any debugging copies the operator has switched on. Once it is gone it can't be restored.",
           "i03": "<b>By contact.</b> If you cannot use either, for example because you no longer have access to the Discord account, or you want everything about you removed including any record that you were ever linked, write to {contact}. Say which Discord account or maimai player name the data belongs to. The operator deletes it by hand, normally within a few days, and replies when it is done. The same address handles a request for a copy of what is stored, though <code>/export</code> and the dashboard's <b>download JSON</b> button give you that at any time."
         }
@@ -1217,6 +1222,58 @@
         "title": "Changes and contact"
       }
     },
+    "favorites": {
+      "about": {
+        "title": "What this is",
+        "p01": "Favorites on DX NET is optional. It is the only thing Rasmai does that changes anything on your maimai account. Everything else only reads. The rest of what Rasmai stores is on the <privacy>privacy page</privacy>.",
+        "p02": "You can turn it on in Discord with <code>/favorites</code>, or on the <me>dashboard</me>'s Account tab under <b>favorites on DX NET</b>. Both show what you are agreeing to first. It needs a maimai DX NET sign-in linked to your account."
+      },
+      "reads": {
+        "title": "What it reads and changes, and when",
+        "u01": {
+          "i01": "<b>Reads.</b> Your favorite songs page on maimai DX NET, when you open <code>/favorites</code> or press a favorites button or menu, in Discord or on the dashboard, and at no other time: not on a schedule, not because of your picks, and never when a page loads. It uses the DX NET sign-in already stored for your account.",
+          "i02": "<b>Adds.</b> When you press a button to add a song or your picks, or choose songs from the menu under your picks in Discord, Rasmai saves your list on DX NET with those songs added and everything you already had left in place, then reads the page again to check.",
+          "i03": "<b>Removes.</b> Only songs it added itself, and only when you press the button for that. It never removes a favorite you ticked yourself.",
+          "i05": "<b>The limit.</b> DX NET allows 30 favorites. If there isn't room for what you asked for, Rasmai adds nothing.",
+          "i06": "<b>If a save goes wrong.</b> If DX NET drops one of your own favorites during a save, Rasmai sends your old list back once and tells you what happened."
+        }
+      },
+      "keeps": {
+        "title": "What Rasmai keeps, and who sees it",
+        "u01": {
+          "i01": "<b>Your agreement.</b> The date you agreed and the version (a date) of the wording you agreed to.",
+          "i02": "<b>The songs it added.</b> The title, genre and date of each song Rasmai added, so it can tell them apart from the ones you ticked yourself. When Rasmai reads the page and finds you have unticked one of them on DX NET, it drops that song from the record.",
+          "i03": "<b>Not your list.</b> Rasmai shows your favorites list to you alone, in Discord or on the dashboard when you ask for it, and doesn't keep it. The dashboard holds it only in the open page, so it is gone when you reload or leave.",
+          "i04": "<b>Who sees it.</b> Rasmai doesn't show these records on the operator's developer page, your public profile, <code>/compare</code> or <code>/leaderboard</code>. The dashboard shows you how many songs Rasmai added, and their titles only when you press the button to show your favorites. The server's log counts changes and never names a song.",
+          "i05": "<b>Your export.</b> Your own <code>/export</code> and the dashboard's <b>download JSON</b> button include the agreement and the songs Rasmai added."
+        }
+      },
+      "agree": {
+        "title": "What you agree to",
+        "p01": "Before it turns on, in Discord or on the dashboard, you agree to these points:",
+        "u01": {
+          "i01": "Rasmai may use your stored DX NET sign-in to change the favorite songs on your account.",
+          "i02": "It reads your favorites only when you open <code>/favorites</code> or press a favorites button or menu, in Discord or on the dashboard.",
+          "i03": "It adds a song only when you press the button to add it. It removes only songs it added, and only when you press the button to remove them. It never removes a favorite you ticked yourself.",
+          "i04": "It keeps the titles of the songs it added and the date you agreed.",
+          "i05": "It doesn't read or change your favorites on its own, when a page loads, on a schedule, or because of your picks.",
+          "i06": "It doesn't show your favorites to anyone else, on your public profile, in <code>/compare</code> or on leaderboards.",
+          "i07": "If the wording of the agreement changes, the feature counts as off until you agree again."
+        }
+      },
+      "off": {
+        "title": "Turning it off, and deleting",
+        "u01": {
+          "i01": "<b>Turn it off</b> at any time, from <code>/favorites</code> in Discord or the dashboard's Account tab. Rasmai deletes your agreement and its list of the songs it added straight away.",
+          "i02": "<b>Your favorites on DX NET stay as they are.</b> Afterwards Rasmai no longer knows which songs it added. If you want them gone, remove them first with the button in <code>/favorites</code> or on the dashboard's Account tab.",
+          "i03": "<b>Deleting your account</b> with <code>/delete-account</code>, or <b>unlink</b> on the dashboard, deletes the agreement and the list too, <privacy>the same way as everything else</privacy>."
+        }
+      },
+      "page": {
+        "title": "How Rasmai talks to DX NET",
+        "p01": "SEGA publishes no official way for an app to change favorites. Rasmai sends the same form DX NET's favorites page sends, and if it can't read the page cleanly it stops and changes nothing."
+      }
+    },
     "terms": {
       "about": {
         "p01": "",
@@ -1227,6 +1284,7 @@
         "u01": {
           "i01": "You may only link a maimai account that is yours. Attempting to link, access or interfere with anyone else's account is prohibited.",
           "i02": "By linking, you authorise Rasmai to read maimai DX NET using your session, or for a Japan account to sign in to maimaidx.jp with the SEGA ID you give it, in the same way you would in a browser. You are responsible for deciding whether that is acceptable to you under SEGA's own terms for maimai DX NET.",
+          "i02b": "Rasmai only reads maimai DX NET, with one exception that you switch on yourself. If you agree to the favorites feature with <code>/favorites</code> or on the dashboard, you also authorise Rasmai to read your favorites on DX NET when you run <code>/favorites</code> or press a favorites button or menu, in Discord or on the dashboard, to add songs when you press a button or menu for that, and to remove the ones it added when you ask. It does none of this when a page loads or on a schedule. You can turn it off at any time.",
           "i03": "Keep your login link to yourself. Anyone who has it before it expires can link their maimai account to your Discord account.",
           "i04": "You can delete your account at any time with <code>/delete-account</code>, which removes what the bot holds about you. See the <privacy>privacy page</privacy> for exactly what that is.",
           "i05": "You can sign in with Discord or Google. Signing in with both joins them into one account with one set of data. A person keeps one linked maimai account: if both accounts being joined have one, you choose which to keep and the other's maimai link and scores are deleted.",
@@ -1697,6 +1755,48 @@
     "metaDescription": "What Rasmai stores about you and how to delete it.",
     "title": "What Rasmai <em>stores</em> about you.",
     "intro": "What Rasmai stores, how long it keeps it and how to delete it. There are no ads or tracking, and the only analytics is Cloudflare's cookie-less page count, described below."
+  },
+  "favoritesPrivacy": {
+    "metaTitle": "Favorites privacy",
+    "metaDescription": "What Rasmai's favorites feature reads, changes and keeps on maimai DX NET, and how to turn it off.",
+    "title": "What <em>favorites</em> reads and changes.",
+    "intro": "This feature only runs if you turn it on."
+  },
+  "favorites": {
+    "title": "favorites on DX NET",
+    "info": "Nothing here reads or changes DX NET until you press a favorites button.",
+    "on": "on",
+    "off": "off",
+    "intro": "Off until you turn it on. It lets Rasmai add songs to your favorites on maimai DX NET when you press a button in Discord or on this dashboard, and remove the ones it added when you ask.",
+    "intro2": "Rasmai never changes your favorites on its own, and only you see them.",
+    "read": "Read the <link>favorites privacy page</link> before you turn it on.",
+    "agree": "I've read the favorites privacy page and agree",
+    "turnOn": "turn on",
+    "since": "On since {date}",
+    "added": "{count, plural, =0 {Rasmai hasn't added any songs.} one {Rasmai has added # song to your favorites.} other {Rasmai has added # songs to your favorites.}}",
+    "use": "Add songs from a song's page or your picks here, or with <code>/favorites</code> in Discord.",
+    "stale": "The wording changed since you agreed, so this is off until you agree again.",
+    "leaves": "Any songs Rasmai added stay on DX NET, and Rasmai forgets which ones they were. To remove them first, keep it on and use the remove button, if Rasmai added any, or run <code>/favorites</code> in Discord.",
+    "offHint": "Turning it off deletes your agreement and Rasmai's list of the songs it added.",
+    "offAsk": "turn off…",
+    "offYes": "yes, turn off and forget",
+    "keep": "keep it on",
+    "changed": "The wording changed while this page was open. Reload the page and read it again.",
+    "show": "show my favorites",
+    "working": "working…",
+    "count": "{count} of {limit}",
+    "notKept": "read from DX NET just now and not kept",
+    "none": "No favorite songs on DX NET yet.",
+    "byRasmai": "added by Rasmai",
+    "removeAsk": "remove the ones Rasmai added…",
+    "removeWarn": "{count, plural, one {This removes the # song Rasmai added from your favorites on DX NET.} other {This removes the # songs Rasmai added from your favorites on DX NET.}} The ones you ticked yourself stay.",
+    "removeYes": "yes, remove them",
+    "removeKeep": "keep them",
+    "toggle": "add or remove favorite",
+    "addPicks": "{count, plural, one {add this pick to favorites} other {add the top # picks to favorites}}",
+    "lost": "Dropped during the save: {titles}",
+    "before": "Your favorites before the change: {titles}",
+    "beforeNone": "You had no favorites before the change."
   },
   "terms": {
     "intro": "Rasmai is a free, fan-made tool. By using the bot or this site you agree to the terms below.",

@@ -2766,3 +2766,154 @@ def _outages():
         refresh.MaimaiRatingAnalyzer = kept_analyzer
         log.removeHandler(grab)
     return problems
+
+
+@check("the dashboard turns favorites on only with the wording in force and records nothing otherwise; turning off empties both tables; "
+       "the owner's payload counts the added songs without naming one, and the developer page and a public profile carry nothing of it")
+def _favorites_dashboard():
+    import json, pathlib, tempfile
+    from rasmai.storage.db import connection as store
+    was, store.DATABASE_PATH = store.DATABASE_PATH, pathlib.Path(tempfile.mkdtemp()) / "t.sqlite3"
+    store._database_ready = False
+    try:
+        from rasmai.config import ADMIN_USER_ID
+        from rasmai.storage.db import FAVORITES_TERMS, favorites_agreement, favorites_keep, get_connected_account, upsert_connected_account
+        from rasmai.web.dashboard import routes
+        from rasmai.web.dashboard.overview import overview_payload
+        from rasmai.web.dashboard.public_profile import public_payload, set_sharing
+        user = {"id": "123456789012345678", "name": "t"}
+        title = "Only Its Owner Reads This"
+        problems = []
+        upsert_connected_account(user["id"], "intl", "cookie://x", official_profile={"name": "Nek", "rating": 13551, "totalPlayCount": 574})
+
+        class Fake:
+            def __init__(self):
+                self.sent = []
+
+            def _send_json(self, status, body):
+                self.sent.append((status, body))
+
+        def post(body, who=user):
+            handler = Fake()
+            routes.handle_post(handler, "/internal/me/favorites", who, body)
+            return handler.sent[0] if handler.sent else (0, {})
+
+        def rows():
+            connection = store.get_database_connection()
+            try:
+                return [tuple(row) for table in ("favorites_agreements", "favorites_added") for row in connection.execute(f"SELECT user_id FROM {table}")]
+            finally:
+                connection.close()
+
+        for body in ({"on": True}, {"on": True, "termsVersion": "2020-01-01"}, {"on": True, "termsVersion": None},
+                     {"on": True, "termsVersion": [FAVORITES_TERMS]}, {"on": "true", "termsVersion": FAVORITES_TERMS}, {"termsVersion": FAVORITES_TERMS}, None):
+            status, answer = post(body)
+            if status == 200 or answer.get("on") or rows():
+                problems.append(f"{body} turned favorites on or was recorded: {status} {answer} {rows()}")
+        if post({"on": True, "termsVersion": FAVORITES_TERMS}, {"id": "223456789012345678", "name": "n"})[0] != 404 or rows():
+            problems.append("someone with no linked account turned favorites on")
+        upsert_connected_account("323456789012345678", "intl", "")
+        status, answer = post({"on": True, "termsVersion": FAVORITES_TERMS}, {"id": "323456789012345678", "name": "k"})
+        if (status, answer.get("error")) != (409, "no_maimai") or rows():
+            problems.append(f"an account with no maimai sign-in turned favorites on: {status} {answer} {rows()}")
+        status, answer = post({"on": True, "termsVersion": FAVORITES_TERMS})
+        if status != 200 or answer.get("on") is not True or (favorites_agreement(user["id"]) or {}).get("termsVersion") != FAVORITES_TERMS:
+            problems.append(f"agreeing to the wording in force was not recorded under it: {status} {answer} {favorites_agreement(user['id'])}")
+
+        favorites_keep(user["id"], [(title, 2)], [(title, 2)])
+        mine = overview_payload(user, get_connected_account(user["id"])).get("favorites") or {}
+        if (mine.get("on"), mine.get("added"), mine.get("stale"), mine.get("termsVersion")) != (True, 1, False, FAVORITES_TERMS) or not mine.get("agreedAt"):
+            problems.append(f"the owner's dashboard was not told favorites are on with one song added: {mine}")
+        if title in json.dumps(mine, ensure_ascii=False):
+            problems.append("the dashboard payload names a song Rasmai added")
+        if "favorites" in overview_payload({"id": "223456789012345678", "name": "n"}, None):
+            problems.append("an account with no maimai link was sent favorites state")
+
+        for query in ({}, {"user": [user["id"]]}):
+            handler = Fake()
+            routes.handle_get(handler, "/internal/me/admin", query, {"id": ADMIN_USER_ID})
+            # the list counts the rows in every table, these two included; a count of everyone's rows is nobody's data
+            seen = json.dumps(handler.sent, ensure_ascii=False, default=str).replace("favorites_added", "").replace("favorites_agreements", "")
+            if not handler.sent or handler.sent[0][0] != 200 or "favorites" in seen.lower() or title in seen:
+                problems.append(f"the developer page {'for one account' if query else 'list'} did not answer, or carries favorites data")
+        account = get_connected_account(user["id"])
+        shared = set_sharing(user["id"], True, {"best50": True, "traits": True, "recent": True, "areas": True}, account=account)
+        seen = json.dumps(public_payload(shared["url"].rsplit("/", 1)[-1]), ensure_ascii=False, default=str)
+        if "favorites" in seen.lower() or title in seen:
+            problems.append("a public profile carries favorites data")
+
+        connection = store.get_database_connection()
+        try:
+            with connection:
+                connection.execute("UPDATE favorites_agreements SET terms_version = '2020-01-01'")
+        finally:
+            connection.close()
+        old = overview_payload(user, account).get("favorites") or {}
+        if old.get("on") or old.get("stale") is not True or old.get("agreedAt"):
+            problems.append(f"an agreement to older wording did not show as off with the wording changed: {old}")
+        post({"on": True, "termsVersion": FAVORITES_TERMS})
+        status, answer = post({"on": False})
+        if status != 200 or answer.get("on") or answer.get("added") or rows():
+            problems.append(f"turning favorites off from the dashboard left rows behind: {status} {answer} {rows()}")
+        return problems
+    finally:
+        store.DATABASE_PATH = was
+        store._database_ready = False
+
+
+@check("the favorites privacy page is in the sitemap and linked from the privacy page and the dashboard, and both languages have every "
+       "key the page and the dashboard's favorites section use; the site forwards a favorites button's press with its body, and the "
+       "dashboard sends one only from a press, keeps the list out of browser storage and no longer says it never touches DX NET")
+def _favorites_page():
+    import json, re
+    web = ROOT / "web"
+    problems = []
+    if '"/privacy/favorites/"' not in (web / "app" / "sitemap.ts").read_text(encoding="utf-8"):
+        problems.append("the sitemap does not list /privacy/favorites/")
+    page = web / "app" / "privacy" / "favorites" / "page.tsx"
+    if not page.is_file() or 'canonical: "/privacy/favorites/"' not in page.read_text(encoding="utf-8") or 'docBody("favorites")' not in page.read_text(encoding="utf-8"):
+        problems.append("there is no page at /privacy/favorites/ with its own address and body")
+    body = (web / "components" / "DocBody.tsx").read_text(encoding="utf-8")
+    if 'href="/privacy/favorites/"' not in body:
+        problems.append("the documents have no link tag for the favorites privacy page")
+    layout = re.search(r"\n  favorites: \{(.*?)\n  \},", body, re.S)
+    sections = re.findall(r"(\w+): \[([^\]]*)\]", layout.group(1)) if layout else []
+    if not sections:
+        problems.append("the favorites privacy page has no sections")
+    section = (web / "components" / "dash" / "Favorites.tsx").read_text(encoding="utf-8")
+    if 'href="/privacy/favorites/"' not in section or "termsVersion: state.termsVersion" not in section:
+        problems.append("the dashboard's favorites section does not link the privacy page, or does not send back the wording's version it was given")
+    used = set(re.findall(r'\bt(?:\.rich)?\("(\w+)"', section))
+    route = (web / "app" / "api" / "me" / "[...rest]" / "route.ts").read_text(encoding="utf-8")
+    if '"favorites", "favorites/change",' not in route or 'path === "favorites/change" ||' not in route:
+        problems.append("the site does not forward /api/me/favorites/change, or drops its body")
+    callers = [path.name for path in (web / "components").rglob("*.ts*") if "/api/me/favorites/change" in path.read_text(encoding="utf-8")]
+    # every read and save goes through `press`, which only a button's onClick calls
+    if callers != ["Favorites.tsx"] or section.count("/api/me/favorites/change") != 1 or "useEffect" in section or "Storage" in section:
+        problems.append(f"DX NET can be reached from the dashboard without a press, or the list is put in browser storage: {callers}")
+    if len(re.findall(r"disabled=\{busy", section)) < 5:
+        problems.append("a favorites button stays live while a request is in flight")
+
+    def shape(value, at=""):
+        return {at} if not isinstance(value, dict) else {found for key, inner in value.items() for found in shape(inner, f"{at}.{key}")}
+    shapes = []
+    for language in ("en", "ja"):
+        words = json.loads((web / "messages" / f"{language}.json").read_text(encoding="utf-8"))
+        doc = words["docs"].get("favorites") or {}
+        missing = [f"favoritesPrivacy.{key}" for key in ("metaTitle", "metaDescription", "title", "intro") if not (words.get("favoritesPrivacy") or {}).get(key)]
+        for name, blocks in sections:
+            missing += [f"docs.favorites.{name}.{key}" for key in ["title"] + re.findall(r'"(\w+)"', blocks) if not (doc.get(name) or {}).get(key)]
+        missing += [f"favorites.{key}" for key in sorted(used) if not (words.get("favorites") or {}).get(key)]
+        if missing:
+            problems.append(f"{language} is missing {', '.join(missing)}")
+        if "<favorites>" not in words["docs"]["privacy"]["stored"]["u01"]["i16"]:
+            problems.append(f"the {language} privacy page does not link the favorites privacy page")
+        told = json.dumps([doc, words.get("favorites")], ensure_ascii=False)
+        stale = [phrase for phrase in ("never reads or changes DX NET", "Nothing on this page reads", "can't remove them", "でらっくすNET の読み取りも変更もしません", "ダッシュボードからは削除できません")
+                 if phrase in told]
+        if stale:
+            problems.append(f"the {language} favorites text still says the dashboard never touches DX NET: {stale}")
+        shapes.append(shape({key: words.get(key) for key in ("favoritesPrivacy", "favorites")}) | shape(doc, "docs.favorites"))
+    if shapes[0] != shapes[1]:
+        problems.append(f"the two languages differ on {sorted(shapes[0] ^ shapes[1])}")
+    return problems

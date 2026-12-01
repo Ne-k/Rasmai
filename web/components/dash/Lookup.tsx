@@ -33,7 +33,7 @@ import { PatternBrowser } from "./PatternBrowser";
 // }
 
 /** The Look up tab: find any song, then one chart the way /chart shows it. */
-export function Lookup({ target, settings }: { target: LookupTarget | null; settings?: Overview["settings"] }) {
+export function Lookup({ target, settings, favorites }: { target: LookupTarget | null; settings?: Overview["settings"]; favorites?: boolean }) {
   const t = useTranslations("lookupTab");
   const list = useTranslations("list");
   const [query, setQuery] = useState(target?.title ?? "");
@@ -207,7 +207,7 @@ export function Lookup({ target, settings }: { target: LookupTarget | null; sett
           setTag={setBrowseTag}
         />
       )}
-      {song && chart && !busy && <Detail song={song} chart={chart} selected={selected} onSelect={setSelected} onTrait={browseTrait} />}
+      {song && chart && !busy && <Detail song={song} chart={chart} selected={selected} onSelect={setSelected} onTrait={browseTrait} favorites={favorites} />}
       {/* {song && chart && !busy && chart.viewer && <Watch key={`${song.title}|${chart.chart_type}|${chart.difficulty}`} song={song} chart={chart} settings={settings} />} */}
     </div>
   );

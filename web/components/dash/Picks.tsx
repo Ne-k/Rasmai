@@ -3,6 +3,7 @@ import { useTranslations } from "next-intl";
 import { getJSON, type Picks as PicksData } from "./api";
 import { Chip, Empty, Jacket, Label, LoadError, Rank, num, pct } from "./bits";
 import { TitleLink, type OpenChart } from "./bits";
+import { FavoriteButton } from "./Favorites";
 
 const LEVELS = ["easy", "balanced", "hard", "extreme"];
 
@@ -10,7 +11,7 @@ const CHART_LEVELS = ["15", "14+", "14", "13+", "13", "12+", "12", "11+", "11", 
 /** A level (13+), one constant (13.2) or a range (13.0-13.4); the server reads the same forms. */
 const SCOPE_OK = /^(\d{1,2}\+?|\d{1,2}\.\d|\d{1,2}(\.\d)?\s*-\s*\d{1,2}(\.\d)?)$/;
 
-export function Picks({ initial, onOpen }: { initial: string; onOpen?: OpenChart }) {
+export function Picks({ initial, onOpen, favorites }: { initial: string; onOpen?: OpenChart; favorites?: boolean }) {
   const t = useTranslations("picksTab");
   const ch = useTranslations("challenge");
   const [challenge, setChallenge] = useState(LEVELS.includes(initial) ? initial : "balanced");
@@ -74,12 +75,12 @@ export function Picks({ initial, onOpen }: { initial: string; onOpen?: OpenChart
       {picks && picks.recommendations.length === 0 && (
         <Empty>{t("nothing", { scope: picks.scope || "none", level: level.label })}</Empty>
       )}
-      {picks && picks.recommendations.length > 0 && <PickTables picks={picks} onOpen={onOpen} />}
+      {picks && picks.recommendations.length > 0 && <PickTables key={key} picks={picks} onOpen={onOpen} favorites={favorites} />}
     </>
   );
 }
 
-function PickTables({ picks, onOpen }: { picks: PicksData; onOpen?: OpenChart }) {
+function PickTables({ picks, onOpen, favorites }: { picks: PicksData; onOpen?: OpenChart; favorites?: boolean }) {
   const t = useTranslations("picksTab");
   const c = useTranslations("cols");
   const ch = useTranslations("challenge");
@@ -145,6 +146,7 @@ function PickTables({ picks, onOpen }: { picks: PicksData; onOpen?: OpenChart })
           </table>
           </div>
         )}
+        {favorites && movers.length > 0 && <FavoriteButton action="add" titles={movers.map((r) => r.song)} />}
       </section>
 
       {tries.length > 0 && (

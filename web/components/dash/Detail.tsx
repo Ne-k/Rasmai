@@ -6,6 +6,7 @@ import { noteKind, traitName } from "@/lib/i18n/traits";
 import { getJSON, type ChartDetail, type SongLookup, type UnlockArea } from "./api";
 import { Chip, Empty, GameMark, Jacket, Label, Lamp, Rank, num, pct } from "./bits";
 import { Observed } from "./Cohort";
+import { FavoriteButton } from "./Favorites";
 import { ScoreHistory } from "./ScoreHistory";
 
 /** A constant revised since the first recorded play: the history was scored against the old number until then. */
@@ -80,7 +81,7 @@ function Where({ regions, intl }: { regions?: string[]; intl?: boolean }) {
 
 export const RANK_LINES: [string, number][] = [["S", 97], ["S+", 98], ["SS", 99], ["SS+", 99.5], ["SSS", 100], ["SSS+", 100.5]];
 
-export function Detail({ song, chart, selected, onSelect, onTrait }: { song: SongLookup; chart: ChartDetail; selected: number; onSelect: (i: number) => void; onTrait?: (key: string) => void }) {
+export function Detail({ song, chart, selected, onSelect, onTrait, favorites }: { song: SongLookup; chart: ChartDetail; selected: number; onSelect: (i: number) => void; onTrait?: (key: string) => void; favorites?: boolean }) {
   const t = useTranslations("detail");
   const c = useTranslations("cols");
   const locale = useLocale();
@@ -109,6 +110,7 @@ export function Detail({ song, chart, selected, onSelect, onTrait }: { song: Son
         <p className="artist">{song.artist || t("artistUnknown")}</p>
         <span className="facts label">{facts.join(" · ")}</span>
       </div>
+      {favorites && <FavoriteButton key={song.title} action="toggle" titles={[song.title]} />}
 
       <div className="chart-pick" role="group" aria-label={t("charts")}>
         {song.charts.map((c, i) => (

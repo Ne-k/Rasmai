@@ -22,6 +22,19 @@ export type RefreshStatus = {
   finishedAt?: string;
 };
 
+/** Where the favorites feature stands: `added` counts the songs Rasmai added, `stale` is an agreement to older wording (so off),
+ *  and `termsVersion` is the wording in force, sent back with a yes. */
+export type Favorites = { on: boolean; agreedAt: string; added: number; stale: boolean; termsVersion: string };
+
+/** What one press of a favorites button came back with: the ticked songs as DX NET showed them just then, which the page shows and never stores. */
+export type FavoritesAnswer = {
+  message: string;
+  page: { title: string; rasmai: boolean }[];
+  count: number;
+  limit: number;
+  lost?: string[];
+};
+
 export type Sharing = {
   on: boolean;
   url: string;
@@ -95,6 +108,7 @@ export type Overview = {
   sessionDeletesAt?: string;
   admin?: boolean;
   sharing?: Sharing;
+  favorites?: Favorites;
   beta?: Beta;
   playHistory?: number;
   judgements?: JudgementProfileData | null;

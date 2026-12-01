@@ -23,12 +23,12 @@ from rasmai.web.dashboard.analysis import analysis_for_user
 from rasmai.web.dashboard.areas import areas_payload
 from rasmai.web.dashboard.auth import start_link
 from rasmai.web.dashboard.lookup import chart_payload, patterns_payload, search_payload, video_payload
-from rasmai.web.dashboard.overview import overview_payload
+from rasmai.web.dashboard.overview import favorites_payload, overview_payload
 from rasmai.web.dashboard.picks import new_charts_payload, picks_payload, practice_payload
 from rasmai.web.dashboard.refresh import refresh_jobs
 from rasmai.web.dashboard.scores import charts_payload, export_payload, play_payload, recent_payload
 from rasmai.web.dashboard.imports import import_payload, kamaitachi_account
-from rasmai.storage.db import VERDICTS, set_beta_feedback
+from rasmai.storage.db import FAVORITES_TERMS, VERDICTS, favorites_agree, set_beta_feedback
 from rasmai.web.dashboard.beta import FEATURES, beta_state, set_beta
 from rasmai.web.dashboard.public_profile import set_sharing
 from rasmai.web.dashboard.control import control_act, control_payload
@@ -49,7 +49,7 @@ WRITES = ("/internal/me/refresh", "/internal/me/unlink", "/internal/me/import", 
           "/internal/me/beta", "/internal/me/beta/feedback", "/internal/me/admin/update", "/internal/me/admin/delete-feedback",
           "/internal/me/kamaitachi/connect", "/internal/me/kamaitachi/unfollow", "/internal/me/settings",
           "/internal/me/apps", "/internal/me/apps/update", "/internal/me/apps/secret", "/internal/me/apps/review", "/internal/me/apps/delete", "/internal/me/apps/icon",
-          "/internal/me/admin/control")
+          "/internal/me/admin/control", "/internal/me/favorites", "/internal/me/favorites/change")
 
 
 def handle_get(handler: Any, path: str, query: Dict[str, List[str]], user: Dict[str, Any]) -> bool:
@@ -363,6 +363,30 @@ def handle_post(handler: Any, path: str, user: Dict[str, Any], payload: Optional
             handler._send_json(400, {"ok": False, "error": "no_such_speed"})
             return True
         handler._send_json(200, prefs)
+        return True
+    if path == "/internal/me/favorites":
+        # only the agreement is recorded or forgotten here; DX NET is read and changed under /favorites/change, one button press at a time
+        body = payload or {}
+        if body.get("on") is True:
+            # a page loaded before the wording changed must not agree to wording its reader never saw
+            if body.get("termsVersion") != FAVORITES_TERMS:
+                handler._send_json(409, {"ok": False, "error": "terms_changed"})
+                return True
+            if not account.get("token"):
+                handler._send_json(409, {"ok": False, "error": "no_maimai"})
+                return True
+            favorites_agree(user["id"])
+        elif body.get("on") is False:
+            from rasmai.bot.builders.favorites import forget
+            forget(user["id"])
+        else:
+            handler._send_json(400, {"ok": False, "error": "bad_request"})
+            return True
+        handler._send_json(200, favorites_payload(user["id"]))
+        return True
+    if path == "/internal/me/favorites/change":
+        from rasmai.web.dashboard.favorites import favorites_change
+        handler._send_json(*favorites_change(user["id"], payload))
         return True
     if path == "/internal/me/sharing":
         body = payload or {}

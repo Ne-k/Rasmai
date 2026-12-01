@@ -29,6 +29,14 @@ const PAGES = {
     age: ["p01"],
     changes: ["p01"],
   },
+  favorites: {
+    about: ["p01", "p02"],
+    reads: ["u01"],
+    keeps: ["u01"],
+    agree: ["p01", "u01"],
+    off: ["u01"],
+    page: ["p01"],
+  },
   terms: {
     about: ["p01"],
     what: ["p01", "p02"],
@@ -64,6 +72,7 @@ export async function docBody(page: keyof typeof PAGES) {
     b: (c: React.ReactNode) => <b>{c}</b>,
     me: (c: React.ReactNode) => <a href="/me/">{c}</a>,
     privacy: (c: React.ReactNode) => <a href="/privacy/">{c}</a>,
+    favorites: (c: React.ReactNode) => <a href="/privacy/favorites/">{c}</a>,
     cloudflare: (c: React.ReactNode) => <a href="https://www.cloudflare.com/privacypolicy/" rel="noopener noreferrer">{c}</a>,
     discord: (c: React.ReactNode) => <a href="https://discord.com/privacy" rel="noopener noreferrer">{c}</a>,
     google: (c: React.ReactNode) => <a href="https://policies.google.com/privacy" rel="noopener noreferrer">{c}</a>,

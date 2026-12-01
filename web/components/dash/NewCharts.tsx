@@ -5,6 +5,7 @@ import { traitName } from "@/lib/i18n/traits";
 import { getJSON, type NewPick } from "./api";
 import { Chip, Empty, Jacket, Label, LoadError, pct } from "./bits";
 import { TitleLink, type OpenChart } from "./bits";
+import { FavoriteButton } from "./Favorites";
 
 type NewData = {
   challenge: string;
@@ -29,7 +30,7 @@ const DIFFS = [
   { key: "basic", label: "BASIC" },
 ];
 
-export function NewCharts({ initialChallenge, initialDifficulty, onOpen }: { initialChallenge: string; initialDifficulty: string; onOpen?: OpenChart }) {
+export function NewCharts({ initialChallenge, initialDifficulty, onOpen, favorites }: { initialChallenge: string; initialDifficulty: string; onOpen?: OpenChart; favorites?: boolean }) {
   const t = useTranslations("newTab");
   const c = useTranslations("cols");
   const ch = useTranslations("challenge");
@@ -149,6 +150,7 @@ export function NewCharts({ initialChallenge, initialDifficulty, onOpen }: { ini
             </table>
             </div>
           )}
+          {favorites && current.picks.length > 0 && <FavoriteButton key={key} action="add" titles={current.picks.map((n) => n.title)} />}
         </section>
       )}
     </>

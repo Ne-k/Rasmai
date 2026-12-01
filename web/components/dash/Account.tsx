@@ -6,9 +6,10 @@ import { Support } from "@/components/Support";
 import { NOTE_SPEED, TOUCH_SPEED } from "@/lib/chart/rules.mjs";
 import { isWebId } from "@/lib/ids";
 import { useTranslations } from "next-intl";
-import { postJSON, type Overview, type RefreshStatus } from "./api";
+import { postJSON, type Favorites as FavoritesState, type Overview, type RefreshStatus } from "./api";
 import { Ago, Label, when } from "./bits";
 import { Beta } from "./Beta";
+import { Favorites } from "./Favorites";
 import { LinkMaimai, SignIns } from "./Identity";
 import { Kamaitachi } from "./Kamaitachi";
 import { Sharing } from "./Sharing";
@@ -26,11 +27,12 @@ function Fold({ title, open, children }: { title: string; open?: boolean; childr
   );
 }
 
-export function Account({ me, refresh, onRefresh }: { me: Overview; refresh: RefreshStatus | null; onRefresh: (s: RefreshStatus) => void }) {
+export function Account({ me, refresh, onRefresh, onFavorites }: { me: Overview; refresh: RefreshStatus | null; onRefresh: (s: RefreshStatus) => void; onFavorites: (f: FavoritesState) => void }) {
   const t = useTranslations("accountTab");
   const acct = useTranslations("account");
   const kamai = useTranslations("kamaitachi");
   const share = useTranslations("sharing");
+  const fav = useTranslations("favorites");
   const tests = useTranslations("beta");
   const common = useTranslations("common");
   const [busy, setBusy] = useState(false);
@@ -198,6 +200,13 @@ export function Account({ me, refresh, onRefresh }: { me: Overview; refresh: Ref
       {me.sharing && (
         <Fold title={share("title")}>
           <Sharing state={sharing} onChange={setSharing} />
+        </Fold>
+      )}
+
+      {/* turning it on needs a maimai sign-in; turning it off never does */}
+      {me.favorites && (me.maimai || me.favorites.on) && (
+        <Fold title={fav("title")}>
+          <Favorites state={me.favorites} onChange={onFavorites} />
         </Fold>
       )}
 

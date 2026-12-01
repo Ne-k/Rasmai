@@ -11,6 +11,7 @@ const PAGES: { path: string; changeFrequency: MetadataRoute.Sitemap[number]["cha
   { path: "/extension/", changeFrequency: "monthly", priority: 0.6 },
   { path: "/feedback/", changeFrequency: "yearly", priority: 0.3 },
   { path: "/privacy/", changeFrequency: "yearly", priority: 0.3 },
+  { path: "/privacy/favorites/", changeFrequency: "yearly", priority: 0.3 },
   { path: "/terms/", changeFrequency: "yearly", priority: 0.3 },
 ];
 // the developer portal's front page and documentation, on its own host. Its robots.txt names this sitemap, which is what

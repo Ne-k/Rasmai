@@ -168,6 +168,21 @@ def servers_down_note(region: str = "intl") -> str:
     return ""
 
 
+def favorites_payload(user_id: str) -> Dict[str, Any]:
+    """Where the favorites feature stands, for the account's own Account tab: a count of the songs Rasmai added, never their titles.
+
+    :param user_id: The signed-in person's id.
+    :type user_id: str
+    :returns: ``{"on", "agreedAt", "added", "stale", "termsVersion"}``; ``stale`` is an agreement to older wording, which counts as off.
+    :rtype: Dict[str, Any]
+    """
+    from rasmai.storage.db import FAVORITES_TERMS, favorites_added, favorites_agreed, favorites_agreement
+    agreement = favorites_agreement(user_id)
+    on = favorites_agreed(user_id)
+    return {"on": on, "agreedAt": agreement["agreedAt"] if on and agreement else "", "added": len(favorites_added(user_id)),
+            "stale": agreement is not None and not on, "termsVersion": FAVORITES_TERMS}
+
+
 def overview_payload(user: Dict[str, Any], account: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     from rasmai.storage.db import touch_account
     from rasmai.web.dashboard.admin import is_admin
@@ -214,6 +229,7 @@ def overview_payload(user: Dict[str, Any], account: Optional[Dict[str, Any]]) ->
         "sessionDeletesAt": session_deletes_at(account.get("sessionExpired") or ""),
         "sharing": sharing_payload(user["id"], account),
         "beta": beta_state(user["id"]),
+        "favorites": favorites_payload(user["id"]),
     })
     payload["forecast"] = rating_forecast(history)
     cached = analysis_for_user(user["id"])

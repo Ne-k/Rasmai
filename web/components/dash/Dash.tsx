@@ -341,7 +341,7 @@ export function Dash() {
         </div>
         {visited.has("picks") && (
           <div hidden={open !== "picks"}>
-            <Picks initial={String(me.settings?.challenge ?? "balanced")} onOpen={openChart} />
+            <Picks initial={String(me.settings?.challenge ?? "balanced")} onOpen={openChart} favorites={me.favorites?.on} />
           </div>
         )}
         {visited.has("new") && (
@@ -350,6 +350,7 @@ export function Dash() {
               initialChallenge={String(me.settings?.challenge ?? "balanced")}
               initialDifficulty={String(me.settings?.new_difficulty ?? "any")}
               onOpen={openChart}
+              favorites={me.favorites?.on}
             />
           </div>
         )}
@@ -365,7 +366,7 @@ export function Dash() {
         )}
         {visited.has("chart") && (
           <div hidden={open !== "chart"}>
-            <Lookup target={lookup} settings={me.settings} />
+            <Lookup target={lookup} settings={me.settings} favorites={me.favorites?.on} />
           </div>
         )}
         {visited.has("recent") && (
@@ -398,7 +399,7 @@ export function Dash() {
         )}
         {visited.has("account") && (
           <div hidden={open !== "account"}>
-            <Account me={me} refresh={refresh} onRefresh={(st) => setRefresh(st)} />
+            <Account me={me} refresh={refresh} onRefresh={(st) => setRefresh(st)} onFavorites={(favorites) => setMe({ ...me, favorites })} />
           </div>
         )}
         {me.admin && visited.has("admin") && (
