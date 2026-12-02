@@ -457,6 +457,23 @@ def mark_session_expired(user_id: str, when: str = "") -> None:
         connection.close()
 
 
+def mark_session_working(user_id: str) -> None:
+    """Clear a refusal once maimai DX NET accepts the saved sign-in again, which also stops the deletion clock.
+
+    maimai serves the refusal page for passing faults too, so any read that signs in proves the session works.
+
+    :param user_id: The Discord user id.
+    :type user_id: str
+    """
+    connection = get_database_connection()
+    try:
+        with connection:
+            connection.execute("UPDATE connected_accounts SET session_expired = '', deletion_warned = '' "
+                               "WHERE user_id = ? AND session_expired <> ''", (user_id,))
+    finally:
+        connection.close()
+
+
 def _account_tables(connection: Any) -> List[str]:
     """Every table with a ``user_id`` column: all of it is one person's, and all of it goes with them.
 

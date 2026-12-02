@@ -407,11 +407,44 @@ def _idle_check_changes_nothing():
             problems.append(f"an account with nothing new was sent to a full read: {why}")
 
     try:
+        from rasmai.storage.db import get_connected_account, mark_session_expired, upsert_connected_account
+        upsert_connected_account("idle", "intl", "cookie://abc")
+        mark_session_expired("idle", "2026-09-13T10:00:00")
         asyncio.run(twice())
         if asked != [True, False]:
             problems.append(f"the map pages were not left out when asked: {asked}")
+        # maimai shows its refusal page for passing faults too: a check that signs in has to stop the deletion clock
+        if get_connected_account("idle", False)["sessionExpired"]:
+            problems.append("a light check that signed in left the account flagged as expired, so a working account stays on course for deletion")
     finally:
         stored.MaimaiRatingAnalyzer, stored.collect_judgements, store.DATABASE_PATH = kept
+        store._database_ready = False
+    return problems
+
+
+@check("a refused sign-in met while an analysis is held in memory keeps the memory copy and flags the account, so the reminder after the command fires")
+def _memory_copy_refused():
+    import asyncio, pathlib, tempfile, types
+    import rasmai.bot.builders.results.stored as stored
+    from rasmai.storage.db import connection as store
+
+    async def refused(*args, **kwargs):
+        raise stored.SessionRejected("refused")
+
+    kept = stored._light_check, stored.downtime_note, store.DATABASE_PATH
+    stored._light_check, stored.downtime_note = refused, lambda region="intl": ""
+    store.DATABASE_PATH, store._database_ready = pathlib.Path(tempfile.mkdtemp()) / "memory.sqlite3", False
+    problems = []
+    try:
+        from rasmai.storage.db import get_connected_account, upsert_connected_account
+        upsert_connected_account("777", "intl", "cookie://abc")
+        cached = types.SimpleNamespace(region="intl", analyzer=types.SimpleNamespace(events_read_at=None), checked=None)
+        if asyncio.run(stored._still_current("777", cached)) is not True:
+            problems.append("a refused sign-in threw away the memory copy instead of showing it")
+        if not get_connected_account("777", False)["sessionExpired"]:
+            problems.append("a refused sign-in was not recorded, so no reminder to relink follows the command")
+    finally:
+        stored._light_check, stored.downtime_note, store.DATABASE_PATH = kept
         store._database_ready = False
     return problems
 
