@@ -37,7 +37,7 @@ function say(text, bad = false, href = "") {
   }
 }
 
-function showCard(state) {
+function showCard(state, cookie) {
   card.dataset.state = state;
   document.getElementById("badge").textContent = { found: "signed in", none: "not signed in", sent: "sent", unknown: "not checked" }[state];
   const until = document.getElementById("until");
@@ -49,6 +49,8 @@ function showCard(state) {
     a.rel = "noopener";
     a.textContent = "Sign in on the maimai site";
     until.append(a);
+  } else if (cookie?.expirationDate) {
+    until.textContent = `Expires ${new Date(cookie.expirationDate * 1000).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}`;
   }
 }
 
@@ -57,7 +59,7 @@ async function peek() {
     if (!(await api.permissions.contains({ origins: [`https://${GATEWAY_HOST}/*`] }))) return;
     const [active] = await api.tabs.query({ active: true, currentWindow: true });
     const cookie = await signIn(active?.id);
-    showCard(cookie ? "found" : "none");
+    showCard(cookie ? "found" : "none", cookie);
   } catch {
 
   }
@@ -164,7 +166,7 @@ async function signedIn() {
     return null;
   }
   const cookie = await signIn(tab?.id);
-  showCard(cookie ? "found" : "none");
+  showCard(cookie ? "found" : "none", cookie);
   if (!cookie) say("Not signed in.", true, GATEWAY_LOGIN);
   return cookie ?? null;
 }
@@ -227,7 +229,7 @@ async function go() {
       sending(true);
       if (await sendToLink(target, cookie.value)) {
         link = null;
-        showCard("sent");
+        showCard("sent", cookie);
         finished("Linked ✓");
       }
       return;
@@ -242,10 +244,10 @@ async function go() {
       say(`Didn't work: ${result?.error ?? "the page didn't respond"}`, true);
     } else if (result.filled) {
       say("Filled in.");
-      showCard("sent");
+      showCard("sent", cookie);
     } else if (result.redirected) {
       say("Sent.");
-      showCard("sent");
+      showCard("sent", cookie);
       finished("Sent ✓");
     } else {
       say(result.status < 400 ? "Sent." : `Error ${result.status}.`, result.status >= 400);

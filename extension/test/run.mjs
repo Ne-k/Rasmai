@@ -280,7 +280,12 @@ try {
 
   const value = "k".repeat(64);
   const expires = Math.floor(Date.now() / 1000) + 86400;
+  // formatted in the popup so the locale matches
+  const shown = (at) => evaluate(popup.sessionId, `new Date(${at} * 1000).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })`);
   await send("Network.enable", {}, connect.sessionId);
+  const ending = await send("Network.setCookie", { name: "clal", value, url: `${GATEWAY_PAGE}login/`, domain: "lng-tgk-aime-gw.am-all.net", path: "/common_auth/login", httpOnly: true, secure: true }, connect.sessionId);
+  popup = await popupOn(connect.targetId);
+  expect("a sign-in that ends with the browser shows no date", [ending.success, await until(popup.card, (text) => !text.startsWith("unknown"))], [true, "found / "]);
   const set = await send("Network.setCookie", { name: "clal", value, url: `${GATEWAY_PAGE}login/`, domain: "lng-tgk-aime-gw.am-all.net", path: "/common_auth/login", httpOnly: true, secure: true, expires }, connect.sessionId);
   expect("the HttpOnly cookie is set", set.success, true);
 
@@ -293,7 +298,7 @@ try {
   await loaded(field.sessionId);
   popup = await popupOn(field.targetId);
   expect("a page with only a marked field gets the fill button", await popup.label(), "Fill it in | localhost:3000");
-  expect("the card says a sign-in is there, without showing it", [await popup.card(), await evaluate(popup.sessionId, `document.body.innerText.includes(${JSON.stringify(value.slice(0, 8))})`)], ["found / ", false]);
+  expect("the card says a sign-in is there, without showing it", [await popup.card(), await evaluate(popup.sessionId, `document.body.innerText.includes(${JSON.stringify(value.slice(0, 8))})`)], [`found / Expires ${await shown(expires)}`, false]);
   expect("the press fills it", await popup.press(), "Filled in.");
   expect("the page's own check accepts the value", await evaluate(field.sessionId, "document.getElementById('state').textContent"), "valid:64");
   expect("nothing more was posted", posted.length, 1);
@@ -343,7 +348,7 @@ try {
   seen = await paste(`${LINKS}/link/abc`);
   expect("the press sends the sign-in to the link", await popup.press(), "Linked as TEST.");
   expect("the bot got the cookie, and only that", linked, [{ clal: value }]);
-  expect("and the card shows it went", await popup.card(), "sent / ");
+  expect("and the card shows it went", await popup.card(), `sent / Expires ${await shown(expires)}`);
   expect("the button turns into a done state", [await evaluate(popup.sessionId, "document.getElementById('go').textContent"), await evaluate(popup.sessionId, "'done' in document.getElementById('go').dataset")], ["Linked ✓", true]);
 
   seen = await paste(`${LINKS}/link/slow`);

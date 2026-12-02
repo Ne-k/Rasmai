@@ -50,3 +50,6 @@ tools/frame_shots.py
 
 # the Blitz build
 blitz/target/
+
+# packed extension zips
+dist/
