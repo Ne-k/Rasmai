@@ -7,15 +7,10 @@ logger = logging.getLogger(__name__)
 
 # Features that are finished enough to use and not finished enough to be on by default. Each one
 # is off until its owner turns it on, and turning it off puts everything back exactly as it was.
-FEATURES: Dict[str, Dict[str, str]] = {
-    # the site draws each of these as a checkbox: "label" is its title and "note" the line under it
-    "patterns": {
-        "label": "Pattern fit",
-        "note": "Adds up what each chart is made of against the patterns you score above and below "
-                "your own curve on, and nudges picks worth the same toward the ones built from what "
-                "you are good at. Measured as the better of the two; still a small sample.",
-    },
-}
+FEATURES: Dict[str, Dict[str, str]] = {}
+# the site draws each as a checkbox: "label" is its title and "note" the line under it; with none
+# the Beta fold is not drawn. Pattern fit went when an out-of-sample test on 155 players found its
+# re-ranking no better than a shuffled placebo.
 
 
 # Chart reading left this picker when it became how traits are measured for everyone. Its

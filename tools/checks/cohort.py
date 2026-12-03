@@ -187,7 +187,7 @@ def _deterministic():
 def _optout():
     from rasmai.bot.state import cohort
     from rasmai.storage.db import get_user_settings, upsert_connected_account
-    from rasmai.web.dashboard.beta import set_beta, wants
+    from rasmai.web.dashboard.beta import FEATURES, set_beta, wants
     from rasmai.web.dashboard.public_profile import set_sharing, sharing_payload
 
     problems = []
@@ -220,14 +220,16 @@ def _optout():
         upsert_connected_account(user, "intl", "cookie://" + "a" * 64, {"name": "Player", "rating": 12000})
         if sharing_payload(user, None).get("cohort") is not True:
             problems.append("a person who never chose is not counted by default")
-        set_beta(user, {"patterns": True})
+        FEATURES["probe"] = {"label": "Probe", "note": ""}      # no beta is on offer now; taken out again below
+        set_beta(user, {"probe": True})
         if set_sharing(user, None, cohort=False).get("cohort") is not False:
             problems.append("switching the opt-out on does not show in the state it returns")
         set_sharing(user, True, {"best50": True}, account={"shareSlug": "abcdefghij"})
         if sharing_payload(user, None).get("cohort") is not False:
             problems.append("changing another sharing setting put the person back in the count")
-        if not wants(user, "patterns"):
+        if not wants(user, "probe"):
             problems.append("changing a sharing setting switched a beta feature off")
+        FEATURES.pop("probe", None)
         if set_sharing(user, None, cohort=True).get("cohort") is not True or get_user_settings(user).get("cohort") is not True:
             problems.append("the opt-out did not turn back off")
         if set_sharing(user, None).get("cohort") is not True:

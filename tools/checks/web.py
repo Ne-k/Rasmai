@@ -1540,7 +1540,8 @@ def _beta_feedback():
     try:
         from rasmai.storage.db import (VERDICTS, beta_feedback, beta_feedback_tally, set_beta_feedback)
         from rasmai.storage.db.feedback import SAID_LIMIT
-        feature = next(iter(FEATURES))
+        feature = "probe"       # no beta is on offer now, so one is registered for the check and taken out in finally
+        FEATURES[feature] = {"label": "Probe", "note": "Registered by this check only."}
         user = "feedback-check-user"
 
         # a verdict nobody offered is refused rather than written down, because the page reads this by eye
@@ -1572,6 +1573,7 @@ def _beta_feedback():
             if key != feature and said.get(key):
                 problems.append(f"{key} was given somebody else's answer")
     finally:
+        FEATURES.pop("probe", None)
         store.DATABASE_PATH = was
         store._database_ready = False
 

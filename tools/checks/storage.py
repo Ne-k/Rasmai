@@ -252,7 +252,7 @@ def _unlink_everything():
     store, was = _scratch_database()
     try:
         upsert_connected_account("gone", "intl", "", {"name": "k"}, {"charts": []})
-        set_beta_feedback("gone", "patterns", "better", "fine")
+        set_beta_feedback("gone", "probe", "better", "fine")
         c = store.get_database_connection()
         tables = [name for (name,) in c.execute("SELECT name FROM sqlite_master WHERE type = 'table'").fetchall()
                   if any(col[1] == "user_id" for col in c.execute(f"PRAGMA table_info({name})").fetchall())]

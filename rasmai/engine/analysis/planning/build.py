@@ -62,7 +62,7 @@ def _plan_options(
         if guess is None:
             continue
         expected, sigma = guess
-        affinity = profile.affinity(chart_type, genre, difficulty_type, key)
+        affinity = profile.affinity(chart_type, genre, difficulty_type)
         plays = profile.plays_for(key)
         for rank_name, threshold in tiers_for(accuracy, expected, sigma.upper, constant,
                                               played=not profile.dropped_best(key, constant, accuracy)):
@@ -139,7 +139,7 @@ def unplayed_plan_options(
         if guess is None:
             continue
         expected, local_sigma = guess
-        affinity = profile.affinity(chart.chart_type, chart.genre, chart.difficulty, chart.key)
+        affinity = profile.affinity(chart.chart_type, chart.genre, chart.difficulty)
         for rank_name, threshold in target_tiers(profile, 0.0, expected, local_sigma.upper, chart.constant,
                                                  stretch_sigmas, slack, played=False):
             if threshold < 97.0:

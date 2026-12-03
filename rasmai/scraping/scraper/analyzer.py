@@ -164,42 +164,6 @@ class MaimaiRatingAnalyzer(ScorePages, AreaPages, PlaylogPages, ProfilePages):
         }
         return snapshot
 
-    def _read_taste(self, candidates: List[ScoredCandidate], chart_index: ChartIndex) -> Dict[Tuple[str, str, str], float]:
-        """What the pattern-fit reading makes of these picks; empty for anyone who has not switched it on.
-
-        :rtype: Dict[Tuple[str, str, str], float]
-        """
-        if not self.user_id:
-            return {}
-        try:
-            from rasmai.web.dashboard.beta import wants
-            from rasmai.engine.analysis.picks.model import SHORTLIST_READ
-            from rasmai.engine.insights import pattern_fit
-            from rasmai.engine.insights.tags import chart_traits
-        except Exception:
-            return {}
-        if not wants(self.user_id, "patterns"):
-            return {}
-
-        rows = []
-        for candidate in candidates[:SHORTLIST_READ]:
-            key = (candidate.title.casefold(), candidate.chart_type, candidate.difficulty_type)
-            chart = chart_index.get(key)
-            try:
-                traits = chart_traits(chart) if chart else []
-            except Exception:
-                traits = []
-            rows.append({"key": key, "ref": chart, "title": candidate.title, "artist": candidate.artist,
-                         "genre": candidate.genre, "level": candidate.level,
-                         "difficulty": candidate.difficulty_type, "chart_type": candidate.chart_type,
-                         "is_new": candidate.is_new, "traits": traits})
-
-        try:
-            return dict(pattern_fit.taste(self.play_profile, rows))
-        except Exception as error:
-            logger.exception(f"pattern fit could not weigh the shortlist: {error}")      # all local: a failure here is a bug
-            return {}
-
     @staticmethod
     def _community() -> Dict[Tuple[str, str, str], float]:
         """How each chart plays for the people who have played it, for the first-run guesses; empty when the cohort cannot be read.
@@ -255,18 +219,6 @@ class MaimaiRatingAnalyzer(ScorePages, AreaPages, PlaylogPages, ProfilePages):
             chart_index,
             self.current_version,
         )
-        # the shortlist decides which charts are worth reading, so the reading runs after a first
-        # ranking and the list is ordered again with what it said
-        taste = self._read_taste(candidates, chart_index)
-        if taste:
-            self.play_profile.taste = taste
-            candidates = analysis.generate_recommendations(
-                self.songs,
-                self.play_profile,
-                self.best50,
-                chart_index,
-                self.current_version,
-            )
         self.analysis_summary = analysis.summarise(candidates, self.play_profile, self.best50)
 
         start_rating = int(getattr(self.player, "rating", 0) or 0) or self.best50.total

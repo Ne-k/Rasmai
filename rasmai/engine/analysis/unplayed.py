@@ -151,7 +151,7 @@ def recommend_unplayed(
         expected_rating = calculate_rating(chart.constant, expected)
         gain = best50.gain_if(key, is_new, expected_rating)
         odds_s = odds_of(expected, spread, 97.0)
-        affinity = profile.affinity(chart.chart_type, chart.genre, chart.difficulty, key)
+        affinity = profile.affinity(chart.chart_type, chart.genre, chart.difficulty)
         trait_offset = chart_trait_offset(traits, chart) if focus else 0.0
         if focus == "weak" and trait_offset > -0.5:
             continue
