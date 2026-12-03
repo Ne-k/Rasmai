@@ -1,0 +1,106 @@
+.bar { height: 10px; border: 0; border-radius: 5px; background: var(--card); }
+.bar > span { border-radius: 5px; }
+.spark { border: 0; border-radius: 10px; background: var(--paper-2); }
+.spark .delta { font-weight: 900; font-size: 15px; }
+.spark .delta.up { color: var(--hot); }
+.spark .delta.down { color: var(--cool); }
+.spark .line { stroke: var(--pink); stroke-width: 3; }
+.spark .dot { fill: var(--paper-2); stroke: var(--ink); }
+.spark .dot.last { fill: var(--gold); stroke: var(--on-bright); }
+.score-history .spark-line { stroke: var(--pink); }
+.score-history .play { fill: var(--paper); stroke: var(--ink); }
+.score-history .best { fill: var(--gold); stroke: var(--on-bright); }
+.curve-band { fill: color-mix(in srgb, var(--pink) 18%, transparent); }
+.curve-line { stroke: var(--pink); stroke-width: 3; }
+.curve-mark.comfort { stroke: var(--gold-edge); }
+.curve-mark.reach { stroke: var(--cool); }
+.curve-mark-label.comfort { fill: var(--gold-text); }
+.curve-mark-label.reach { fill: var(--cool); }
+.curve-dot { opacity: .6; }
+.curve-dot.recent { opacity: 1; }
+:is(.spark .axis, .score-history .axis, .score-history .rank-label, .curve-axis, .curve-mark-label, .radar .axis-val) { font-weight: 700; }
+
+.trait-offset.up, .patterns li.up { color: var(--hot); }
+.trait-offset.down, .patterns li.down { color: var(--cool); }
+.patterns li.up { border-color: var(--hot); }
+.patterns li.down { border-color: var(--cool); }
+.patterns li, .patterns li > button,
+.trait-read, .trait-lean { border-radius: 6px; }
+.radar .axis.up { fill: var(--hot); }
+.radar .axis.down { fill: var(--cool); }
+.radar .shape { fill: color-mix(in srgb, var(--cool) 20%, transparent); stroke: var(--cool); }
+.radar .dot { fill: var(--cool); }
+.radar .dot.lean { fill: var(--paper); stroke: var(--cool); }
+.tag-picker button { border: 0; border-radius: 6px; background: var(--paper-2); }
+.tag-picker button.measured { outline: 1.5px dashed var(--line); outline-offset: -1.5px; }
+/* the dashed outline above would otherwise replace the focus ring */
+.tag-picker button:focus-visible { outline: 3px solid var(--cyan-edge); outline-offset: 1px; }
+.tag-picker button:hover { background: var(--card); }
+.tag-picker button.on { background: var(--gold); color: var(--on-bright); }
+.tag-picker button.on .mono { color: var(--on-bright); }
+.families button:hover .trait-label { color: var(--hot); }
+.families button:focus-visible { outline: 3px solid var(--cyan-edge); }
+.families li.open { background: var(--paper-2); border-radius: 10px; }
+
+.areas .area { border: 0; border-radius: 10px; background: var(--paper-2); }
+.areas .area.in_progress { box-shadow: 0 0 0 3px var(--cyan-edge); }
+.areas .area.completed { outline: 2px dashed var(--line); outline-offset: -2px; }
+.areas .area.focus { box-shadow: 0 0 0 3px var(--gold-edge); }
+.area-art-wrap, .areas .area.in_progress .area-art-wrap { border-bottom: 0; }
+/* the base stripes use --paper-2, which is the card's own ground in this look */
+.area-art-wrap.empty { background: repeating-linear-gradient(45deg, var(--card) 0 6px, transparent 6px 12px); }
+.area-pill { padding: 0; border: 0; border-radius: 0; background: none; color: var(--ink);
+  font-family: var(--font-display), sans-serif; font-size: 17px; font-weight: 900; }
+.area-english { margin-left: 0; font-size: 12.5px; }
+.area-panel { border-radius: 8px; background: var(--tint); color: var(--ink); }
+.area-dist b { color: var(--cool); font-weight: 900; }
+.area-state.in_progress { color: var(--cool); }
+.area-next { border: 0; border-radius: 8px; }
+.area-banner { border: 0; }
+.areas.compact .area { border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; box-shadow: none; outline: 0; }
+.areas.compact .area:last-child { border-bottom: 0; }
+.areas.compact .area-english { margin-left: 8px; }
+
+.region { border-color: var(--field-edge); border-radius: 10px; background: var(--paper-2); box-shadow: none; }
+.region:hover { transform: none; box-shadow: none; background: var(--card); border-color: var(--ink); }
+.region:active { transform: translateY(1px); box-shadow: none; }
+.region.lit, .region.lit:hover { border-color: var(--gold-edge); box-shadow: none; }
+.region-pick.compact .region, .region-pick.compact .region.lit { border-radius: 8px; box-shadow: none; }
+.region-dot, .step-dots i { border-color: var(--field-edge); }
+:is(.region:hover, .region:focus-visible, .region.busy) .region-dot { border-color: var(--pink); }
+.region.lit .region-dot { background: var(--gold); border-color: var(--gold); }
+.step-dots i.done { border-color: var(--gold-edge); }
+.step-dots i.on { border-color: var(--pink); }
+.region-name { font-weight: 900; }
+.ok-badge { font-family: var(--font-body), sans-serif; letter-spacing: 0; text-transform: none; padding: 0 8px 1px; border: 0; border-radius: 6px; background: var(--ok); color: var(--paper-2); font-size: 11.5px; font-weight: 900; }
+.signin-mark { border: 0; }
+.signin-note { border: 0; border-radius: 8px; background: var(--tint); }
+.delete-confirm, .expired { border: 0; border-radius: 10px; background: var(--wash-pink); }
+.expired b, .acct-delete .linkish:hover { color: var(--hot); }
+.kamai-sub { font-size: 14px; color: var(--ink); }
+.share-link code { border: 0; border-radius: 8px; background: var(--tint); }
+.install { border: 0; border-radius: 10px; background: var(--paper-2); }
+.install-icon img { border: 0; }
+.crawl-bar { border: 0; border-radius: 5px; background: var(--card); }
+.beta-chip { border: 1.5px solid var(--field-edge); border-radius: 6px; font-size: 12px; }
+.beta-chip:hover:not(:disabled) { border-color: var(--ink); }
+.beta-chip.on { border-color: var(--gold); background: var(--gold); color: var(--on-bright); }
+.beta-chip:focus-visible { outline: 3px solid var(--cyan-edge); outline-offset: 2px; }
+.admin-checks label { border-color: var(--line); border-radius: 8px; }
+.admin-checks label:has(:checked) { border-color: var(--gold-edge); background: var(--paper-2); }
+
+.signin-gate .provider, .signin-gate .provider:hover,
+.signin-gate .provider:active, .signin-gate .provider:disabled { box-shadow: none; }
+/* the pink .button fill outranks the brand colours, so they are set again */
+.signin-gate .provider { border: 0; }
+.signin-gate .provider.discord { background: var(--discord); color: #fff; }
+.signin-gate .provider.google { background: #fff; color: #1d1a2f; border: 2px solid var(--line); }
+.signin-gate .provider.discord:hover { background: #6d78f5; }
+.signin-gate .provider.google:hover { background: #e8eaf2; }
+.sg-eyebrow { font-size: 14px; }
+.sg-privacy { border-top: 1px solid var(--line); }
+.sg-panel { border-radius: 10px; background: var(--paper-2); color: var(--ink); box-shadow: none; }
+.sg-panel-head, .sg-row { border-bottom-color: var(--line); }
+.sg-row .val { font-weight: 900; }
+.sg-row .val b { color: var(--hot); }
+.sg-panel .rplate { box-shadow: inset 0 -.05em 0 rgba(0,0,0,.18); }

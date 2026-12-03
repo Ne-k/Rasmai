@@ -1,4 +1,5 @@
-.kamai-sub { margin: 18px 0 8px; font-family: var(--font-mono), monospace; font-size: 11.5px; font-weight: 400; letter-spacing: 2px; text-transform: uppercase; color: var(--ink-2); }
+@layer base {
+.kamai-sub { margin: 18px 0 8px; }
 .kamai-sub:lang(ja) { font-family: var(--font-body), sans-serif; letter-spacing: .06em; font-size: 13px; }
 .kamai-sub:first-of-type { margin-top: 16px; }
 .kamai-sub + .btn-row { margin-top: 0; }
@@ -9,4 +10,5 @@
 .kamai-result .hint.bad { margin-top: 0; }
 @media (max-width: 560px) {
   .kamai .btn-row .button { width: 100%; }
+}
 }

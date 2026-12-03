@@ -8,6 +8,8 @@ import { env } from "@/lib/env";
 import { clientKeyFromHeaders } from "@/lib/http";
 import { internal } from "@/lib/internal";
 import "../../me/dashboard.css";
+import "../../me/look-scores.css";
+import "../../me/look-panels.css";
 
 const SLUG = /^[A-Za-z0-9_-]{10,64}$/;
 const SITE = env.publicUrl();

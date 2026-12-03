@@ -17,7 +17,7 @@ function constNote(chart: { history: { when: string; constant: number }[]; const
 
 const NOTE_KINDS = ["tap", "hold", "slide", "touch", "break"] as const;
 
-/** The five DX stars in Rasmai's star mark, the unearned ones faded; under the new look, the game's own star for the count. */
+/** The five DX stars in Rasmai's star mark, the unearned ones faded, or the game's own star for the count once it has loaded. */
 function DxStars({ n }: { n: number }) {
   const t = useTranslations("detail");
   const five = [0, 1, 2, 3, 4].map((i) => (

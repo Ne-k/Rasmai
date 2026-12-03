@@ -2,6 +2,7 @@ import { env } from "@/lib/env";
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
+import "./look.css";
 import { SiteNotice } from "@/components/SiteNotice";
 import { Pwa } from "@/components/Pwa";
 import { THEME_BOOT } from "@/components/Theme";
@@ -28,16 +29,6 @@ const body = localFont({
   ],
   variable: "--font-body",
   display: "swap",
-});
-const mono = localFont({
-  src: [
-    { path: "./fonts/JetBrainsMono-500.woff2", weight: "500" },
-    { path: "./fonts/JetBrainsMono-700.woff2", weight: "700" },
-  ],
-  variable: "--font-mono",
-  display: "swap",
-  // only small labels use mono, so it loads when first drawn rather than racing the body and display faces
-  preload: false,
 });
 
 const SITE = env.publicUrl();
@@ -92,7 +83,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       ? ({ "--font-display": `${display.style.fontFamily}, ${JA_DISPLAY}`, "--font-body": `${body.style.fontFamily}, ${JA_BODY}` } as React.CSSProperties)
       : undefined;
   return (
-    <html lang={locale} className={`${display.variable} ${body.variable} ${mono.variable}`} style={fonts} suppressHydrationWarning>
+    <html lang={locale} className={`${display.variable} ${body.variable}`} style={fonts} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT }} />
       </head>

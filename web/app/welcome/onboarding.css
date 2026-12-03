@@ -1,5 +1,6 @@
+@layer base {
 .ob-label, .ob-head, .ob-means dt, .ob-doc-date, .ob-chip-via, .ob-or, .ob-tag span {
-  font-family: var(--font-mono), monospace; text-transform: uppercase; letter-spacing: 1.8px;
+  font-weight: 700;
 }
 :lang(ja) :is(.ob-label, .ob-head, .ob-means dt, .ob-doc-date, .ob-chip-via, .ob-or, .ob-tag span) {
   font-family: var(--font-body), sans-serif; letter-spacing: .06em; text-transform: none;
@@ -30,29 +31,27 @@
 
 .ob-side { position: sticky; top: 28px; display: grid; gap: 12px; padding-top: 4px; }
 .ob-docs { display: grid; gap: 10px; }
-.ob-doc { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 14px; align-items: baseline; padding: 13px 42px 13px 16px; border: 2px solid var(--edge); border-radius: 12px; background: var(--paper); color: var(--ink); text-decoration: none; transition: transform .12s ease, box-shadow .12s ease; }
-.ob-doc:hover { transform: translate(-1px, -1px); box-shadow: 3px 3px 0 var(--pink); }
+.ob-doc { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 14px; align-items: baseline; padding: 13px 42px 13px 16px; border: 2px solid var(--field-edge); border-radius: 10px; background: var(--paper-2); color: var(--ink); text-decoration: none; transition: transform .12s ease, box-shadow .12s ease; }
+.ob-doc:hover { border-color: var(--ink); }
 .ob-doc:hover .ob-doc-name { color: var(--link); }
-.ob-doc:focus-visible { outline: 3px solid var(--cyan); outline-offset: 3px; }
+.ob-doc:focus-visible { outline: 3px solid var(--cyan-edge); outline-offset: 3px; }
 .ob-doc-name { font-family: var(--font-display), sans-serif; font-weight: 700; font-size: 16px; line-height: 1.25; }
 .ob-doc-date { font-size: 11px; color: var(--ink-2); }
 .ob-doc-out { position: absolute; top: 50%; right: 16px; margin-top: -7px; color: var(--ink-2); }
 
 .ob-form { display: grid; gap: 14px; justify-items: start; margin-top: 14px; }
-.ob-agree { display: flex; gap: 14px; align-items: flex-start; width: 100%; padding: 16px 18px; border: 2px solid var(--edge); border-radius: 14px; background: var(--paper-2); color: var(--ink); font-weight: 500; line-height: 1.45; cursor: pointer; transition: border-color .12s ease, background .12s ease; }
+.ob-agree { display: flex; gap: 14px; align-items: flex-start; width: 100%; padding: 16px 18px; border: 2px solid var(--field-edge); border-radius: 12px; background: var(--paper-2); color: var(--ink); font-weight: 500; line-height: 1.45; cursor: pointer; transition: border-color .12s ease, background .12s ease; }
 .ob-agree input { flex: 0 0 auto; width: 24px; height: 24px; margin: 0; accent-color: var(--pink); cursor: pointer; }
 .ob-agree:has(input:checked) { border-color: var(--pink-edge); background: color-mix(in srgb, var(--pink) 10%, var(--paper-2)); }
 /* the ring goes round the whole box, which is what reads as the control; without :has the box keeps the browser's own */
 @supports selector(:has(*)) {
-  .ob-agree:has(input:focus-visible) { outline: 3px solid var(--cyan); outline-offset: 3px; }
+  .ob-agree:has(input:focus-visible) { outline: 3px solid var(--cyan-edge); outline-offset: 3px; }
   .ob-agree input:focus-visible { outline: none; }
 }
-.ob-go.button { padding: 14px 28px; font-size: 16px; }
 
 .ob-alt { display: flex; gap: 16px; align-items: flex-start; max-width: 760px; margin-top: 56px; padding: 18px 20px; border: 2px dashed var(--line); border-radius: 14px; color: var(--ink-2); font-size: 14.5px; }
 .ob-alt b { color: var(--ink); }
 .ob-alt p { margin: 4px 0 12px; }
-.ob-alt .button { padding: 9px 16px; font-size: 14px; }
 
 /* the merge choice: two cards, each with its own button, an "or" between */
 .ob-warn { position: relative; max-width: 760px; margin: 14px 0 22px; padding: 12px 16px 12px 38px; border: 2px solid var(--gold-edge); border-radius: 12px; background: color-mix(in srgb, var(--gold) 14%, transparent); color: var(--ink); font-size: 15px; line-height: 1.55; }
@@ -71,7 +70,7 @@
 .ob-tag span { font-size: 10.5px; font-weight: 400; color: var(--ink-2); }
 .ob-acct .button { margin-top: auto; align-self: flex-start; }
 /* pointing at one card's button lifts it and fades the other, whose name is struck: that is the one that goes */
-.ob-acct:has(.button:hover), .ob-acct:has(.button:focus-visible) { border-color: var(--pink-edge); box-shadow: 4px 4px 0 var(--pink); }
+.ob-acct:has(.button:hover), .ob-acct:has(.button:focus-visible) { border-color: var(--pink-edge); }
 .ob-pick:has(.button:hover) .ob-acct:not(:has(.button:hover)),
 .ob-pick:has(.button:focus-visible) .ob-acct:not(:has(.button:focus-visible)) { opacity: .55; }
 .ob-pick:has(.button:hover) .ob-acct:not(:has(.button:hover)) .ob-player,
@@ -88,10 +87,15 @@
   .ob-or { justify-self: center; }
   .ob-acct .button { align-self: stretch; }
   .ob-alt { margin-top: 40px; padding: 16px; }
-  .ob-alt .button { width: 100%; }
 }
 @media (max-width: 560px) {
   .ob-means > div { grid-template-columns: minmax(0, 1fr); gap: 4px; }
   .ob-means dt::before { display: inline; margin: 0 10px 0 0; }
   .ob-alt .ob-mark { display: none; }
 }
+}
+
+/* outside the layer, so these outrank look.css's plain rules for the same elements */
+.ob-go.button { padding: 14px 28px; font-size: 16px; }
+.ob-alt .button { padding: 9px 16px; font-size: 14px; }
+@media (max-width: 760px) { .ob-alt .button { width: 100%; } }

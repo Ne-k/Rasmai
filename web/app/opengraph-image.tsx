@@ -16,24 +16,24 @@ export default async function Image() {
           flexDirection: "column",
           justifyContent: "center",
           padding: "0 92px",
-          background: "#14121c",
-          color: "#f4f0e6",
+          background: "#0e1530",
+          color: "#f4f1ea",
           fontFamily: "sans-serif",
         }}
       >
-        <div style={{ display: "flex", fontSize: 26, letterSpacing: 6, color: "#918ba6", textTransform: "uppercase" }}>
+        <div style={{ display: "flex", fontSize: 26, letterSpacing: 6, color: "#a3acd0", textTransform: "uppercase" }}>
           a discord bot for maimai dx
         </div>
         <div style={{ display: "flex", fontSize: 96, fontWeight: 800, lineHeight: 1.05, marginTop: 18 }}>
           See which charts
         </div>
-        <div style={{ display: "flex", fontSize: 96, fontWeight: 800, lineHeight: 1.05, color: "#ff5c9f" }}>
+        <div style={{ display: "flex", fontSize: 96, fontWeight: 800, lineHeight: 1.05, color: "#ff73ad" }}>
           to play next.
         </div>
-        <div style={{ display: "flex", fontSize: 30, color: "#c6c0d4", marginTop: 30, maxWidth: 900 }}>
+        <div style={{ display: "flex", fontSize: 30, color: "#c4cbe6", marginTop: 30, maxWidth: 900 }}>
           Rasmai looks at your scores and tells you which charts to play to raise your rating.
         </div>
-        <div style={{ display: "flex", marginTop: 46, fontSize: 26, color: "#45d6f2", letterSpacing: 2 }}>
+        <div style={{ display: "flex", marginTop: 46, fontSize: 26, color: "#62d6f0", letterSpacing: 2 }}>
           rasmai.lol
         </div>
       </div>

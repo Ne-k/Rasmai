@@ -22,7 +22,7 @@
 .levels button { height: 34px; border: 2px solid var(--line); border-radius: 8px; background: var(--paper); color: var(--ink); font: inherit; font-weight: 700; font-size: 13px; cursor: pointer; }
 .levels button.on { background: var(--pink); border-color: var(--pink-edge); color: var(--on-bright); }
 .levels button:hover { border-color: var(--edge); }
-.sorts button:focus-visible, .levels button:focus-visible, .song-row:focus-visible, .diff:focus-visible { outline: 3px solid var(--cyan); outline-offset: 2px; }
+.sorts button:focus-visible, .levels button:focus-visible, .song-row:focus-visible, .diff:focus-visible { outline: 3px solid var(--cyan-edge); outline-offset: 2px; }
 .songs { border: 2px solid var(--edge); border-radius: 14px; background: var(--paper-2); overflow: hidden; }
 .songs-head, .song-row { display: grid; grid-template-columns: 52px minmax(160px, 1fr) 70px minmax(220px, 1.1fr); gap: 0 14px; align-items: center; padding: 8px 14px; }
 .songs-head { font-family: var(--font-mono), monospace; font-size: 11px; letter-spacing: 2px; text-transform: uppercase; color: var(--muted); border-bottom: 2px solid var(--edge); }
@@ -66,8 +66,8 @@
 .modes { display: flex; border: 2px solid var(--edge); border-radius: 10px; overflow: hidden; }
 .modes button { flex: 1; height: 36px; border: 0; background: var(--paper); color: var(--ink); font: inherit; font-weight: 700; font-size: 14px; cursor: pointer; }
 .modes button + button { border-left: 2px solid var(--edge); }
-.modes button.on { background: var(--btn-bg); color: var(--btn-fg); }
-.modes button:focus-visible { outline: 3px solid var(--cyan); outline-offset: -3px; }
+.modes button.on { background: var(--pink); color: var(--on-bright); }
+.modes button:focus-visible { outline: 3px solid var(--cyan-edge); outline-offset: -3px; }
 .transport { display: grid; gap: 8px; }
 .transport .times { display: flex; justify-content: space-between; font-family: var(--font-mono), monospace; font-size: 12px; color: var(--muted); }
 .transport input[type=range] { width: 100%; margin: 0; accent-color: var(--pink); }

@@ -3,7 +3,7 @@
 import { useTranslations } from "next-intl";
 
 const THEME_KEY = "rasmai-theme";
-const THEME_COLORS = { light: "#fbf6ec", dark: "#14121c" };
+const THEME_COLORS = { light: "#f4f6fc", dark: "#0e1530" };
 
 /** Runs before paint: applies the saved theme so the page never flashes the other one, and writes the browser-chrome
  *  colour and colour-scheme hint to match. Light unless the reader chose dark; the device setting is not consulted. */

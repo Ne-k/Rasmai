@@ -1,6 +1,6 @@
+@layer base {
 .chart-observed { margin-top: 4px; cursor: help; }
-.cohort-dir.harder { color: var(--pink-edge); }
-:root[data-theme="dark"] .cohort-dir.harder { color: var(--pink); }
 .cohort-dir.easier { color: var(--ok); }
 .cohort-dir.same { color: var(--muted); }
 span.cohort-dir { font-weight: 600; }
+}

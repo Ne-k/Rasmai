@@ -165,8 +165,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
           const [x, y] = at(i, p.rating);
           const tip = i === points.length - 1;
           return (
-            <circle key={`p${i}`} cx={x} cy={y} r={tip ? 8 : 4} fill={tip ? "#f4f0e6" : "#14121c"}
-                    stroke={tip ? "#f4f0e6" : tint} strokeWidth="3" />
+            <circle key={`p${i}`} cx={x} cy={y} r={tip ? 8 : 4} fill={tip ? "#f4f1ea" : "#0e1530"}
+                    stroke={tip ? "#f4f1ea" : tint} strokeWidth="3" />
           );
         }),
       ];
@@ -175,9 +175,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
     if (visual === "traits") {
       return [
         ...[1, 0.66, 0.33].map((scale) => (
-          <polygon key={`r${scale}`} points={ring(scale)} fill="none" stroke="#2b2742" strokeWidth="1.5" />
+          <polygon key={`r${scale}`} points={ring(scale)} fill="none" stroke="#19213f" strokeWidth="1.5" />
         )),
-        <polygon key="mid" points={ring(0.45)} fill="none" stroke="#3d3857" strokeWidth="2" strokeDasharray="4 4" />,
+        <polygon key="mid" points={ring(0.45)} fill="none" stroke="#323d6a" strokeWidth="2" strokeDasharray="4 4" />,
         <polygon key="them" points={shape} fill={tint} fillOpacity="0.2" stroke={tint} strokeWidth="3"
                  strokeLinejoin="round" />,
       ];
@@ -187,7 +187,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
 
   const figure = (label: string, value: React.ReactNode, ink = tint) => (
     <div style={{ display: "flex", flexDirection: "column", marginRight: u(54) }}>
-      <div style={{ display: "flex", fontSize: u(18), letterSpacing: u(4), color: "#8d88a8", textTransform: "uppercase" }}>
+      <div style={{ display: "flex", fontSize: u(18), letterSpacing: u(4), color: "#a3acd0", textTransform: "uppercase" }}>
         {label}
       </div>
       <div style={{ display: "flex", fontSize: u(50), fontWeight: 800, color: ink, marginTop: u(2) }}>{value}</div>
@@ -232,8 +232,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
           height: "100%",
           display: "flex",
           position: "relative",
-          background: "#14121c",
-          color: "#f4f0e6",
+          background: "#0e1530",
+          color: "#f4f1ea",
           fontFamily: "sans-serif",
         }}
       >
@@ -260,7 +260,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
                 <div
                   key={row.label}
                   style={{
-                    display: "flex", position: "absolute", top: u(y - 10), fontSize: u(15), color: "#8d88a8",
+                    display: "flex", position: "absolute", top: u(y - 10), fontSize: u(15), color: "#a3acd0",
                     ...(middle
                       ? { left: u(x - 80), width: u(160), justifyContent: "center" }
                       : right
@@ -283,12 +283,12 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
             <div style={{ display: "flex", alignItems: "center" }}>
               {/* the player's plate from the game, at its 720x116 shape, in the ink outline */}
               {plate ? (
-                <div style={{ display: "flex", marginRight: u(22), border: `${u(2)}px solid #5a5470`,
+                <div style={{ display: "flex", marginRight: u(22), border: `${u(2)}px solid #7885bd`,
                               borderRadius: u(10), overflow: "hidden" }}>
                   <img src={plate} width={u(300)} height={u(48)} alt="" />
                 </div>
               ) : null}
-              <div style={{ display: "flex", fontSize: u(20), letterSpacing: u(5), color: "#918ba6", textTransform: "uppercase" }}>
+              <div style={{ display: "flex", fontSize: u(20), letterSpacing: u(5), color: "#a3acd0", textTransform: "uppercase" }}>
                 {region} · {name}
               </div>
             </div>
@@ -302,13 +302,13 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
             {wants.charts !== false ? figure("charts", charts.toLocaleString("en")) : null}
             {wants.plays ? figure("plays", plays.toLocaleString("en")) : null}
             {wants.gain !== false && drawable && gain !== 0
-              ? figure(`since ${day(points[0].at)}`, `${gain > 0 ? "+" : ""}${gain}`, gain > 0 ? "#5ad18f" : "#ff5c9f")
+              ? figure(`since ${day(points[0].at)}`, `${gain > 0 ? "+" : ""}${gain}`, gain > 0 ? "#5ad18f" : "#ff73ad")
               : null}
           </div>
 
           {drawable ? (
             <div style={{ display: "flex", justifyContent: "space-between", marginTop: u(PLOT.height + 56),
-                          fontSize: u(19), color: "#8d88a8" }}>
+                          fontSize: u(19), color: "#a3acd0" }}>
               <div style={{ display: "flex" }}>{visual === "curve" ? day(points[0].at) : ""}</div>
               <div style={{ display: "flex" }}>
                 {visual === "curve" ? "rating over time"

@@ -1,4 +1,4 @@
-import { Fragment, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
+import { Fragment, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { useDismiss } from "@/components/Term";
 import { Support } from "@/components/Support";
 import { useTranslations } from "next-intl";
@@ -14,13 +14,12 @@ const TIER: Record<string, string> = {
 };
 
 /** One of the game's own icons standing in for the text it wraps, by the bot's name for it (GAME_ICONS in game_icons.py).
- *  Only the new look shows it (new-look-scores.css): elsewhere the picture stays hidden and unfetched, and one that cannot be had is dropped, leaving the text. */
+ *  The picture replaces the text once it has loaded (look-scores.css); one that cannot be had is dropped, leaving the text. */
 export function GameMark({ name, kind, alt, children }: { name: string; kind: string; alt: string; children: ReactNode }) {
   const [state, setState] = useState<"" | "on" | "off">("");
-  const look = useNewLook();
   return (
     <span className={`gm gm-${kind}${state === "on" ? " on" : ""}`}>
-      {state === "off" || !look ? null : (
+      {state === "off" ? null : (
         // the alt joins in only once the picture replaces the text, or a screen reader says the badge twice
         <img hidden loading="lazy" src={`/api/game-icon/${name}`} alt={state === "on" ? alt : ""} onLoad={() => setState("on")} onError={() => setState("off")} />
       )}
@@ -29,20 +28,9 @@ export function GameMark({ name, kind, alt, children }: { name: string; kind: st
   );
 }
 
-function watchLook(changed: () => void) {
-  const watch = new MutationObserver(changed);
-  watch.observe(document.documentElement, { attributes: true, attributeFilter: ["data-look"] });
-  return () => watch.disconnect();
-}
-
-/** Whether the page wears the new look right now; it follows the beta switch as it flips. */
-export function useNewLook(): boolean {
-  return useSyncExternalStore(watchLook, () => document.documentElement.dataset.look === "new", () => false);
-}
-
 const GAME_RANKS = ["SSS+", "SSS", "SS+", "SS", "S+", "S", "AAA", "AA", "A", "BBB", "BB", "B", "C", "D"];
 
-/** A rank, as the game letters it under the new look. */
+/** A rank, as the game letters it. */
 export function Rank({ value }: { value: string }) {
   if (!GAME_RANKS.includes(value)) return <>{value}</>;
   return <GameMark name={`rank-${value.toLowerCase().replace("+", "p")}`} kind="rank" alt={value}>{value}</GameMark>;

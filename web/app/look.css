@@ -1,0 +1,147 @@
+:is(.label:not(.ledger-head .label), .masthead .tag, .masthead-tag, .lang-toggle, .signin-pill, .subtabs button, .tabs-hint,
+       .readout .lbl, .tbl th, .tbl.judge td.kind,
+       .tbl.judge-profile td.kind, .judge-tag, .lost-tag, .chart-flag, .tag-est, .trait-read, .trait-lean,
+       .save-image, .fact .k, .curve-keys, .area-english, .area-panel .lbl, .area-state, .unlock-area,
+       .step-tag, .kamai-sub, .embed-group, .beta-chip, .sg-eyebrow, .sg-privacy-label, .sg-panel-head, .sg-row .lbl,
+       .plate-chip.word, .foot, .doc-date) {
+  font-family: var(--font-body), "Yu Gothic UI", "Segoe UI", sans-serif; font-weight: 700;
+  letter-spacing: 0; text-transform: none;
+}
+.label, .readout .lbl { font-size: 13.5px; }
+.tbl th { font-size: 12.5px; }
+.tbl:not(.keep) td[data-l]::before { font-family: var(--font-body), sans-serif; font-weight: 700; letter-spacing: 0; text-transform: none; font-size: 11.5px; }
+.mono { font-weight: 700; }                 /* Zen Maru ships 700 and 900 only */
+.strong { font-weight: 900; }
+.gain { color: var(--hot); font-weight: 900; }
+.label .gold, .gold { color: var(--hot); }   /* a heading's "+N" is a gain, and gains are pink here */
+code { font-family: ui-monospace, Consolas, monospace; background: var(--tint); border: 0; }
+.ident-sub.mono, .since.mono { font-family: var(--font-body), sans-serif; }
+
+body { background: none; }
+/* the sky goes on body::after because body::before carries the art */
+body::after { content: ""; position: fixed; inset: 0; z-index: -2; pointer-events: none;
+                 background: var(--sky); }
+/* the images' ripples replace the base rings, and the sparkles are left out */
+body::before { --r2: min(620px, 110vw); opacity: var(--bg-art);
+  background: url(/bg/ripple.svg) left top -70px / max(1500px, 118vw) auto no-repeat,
+              url(/bg/magic.svg) right calc(var(--r2) * -.3) bottom calc(var(--r2) * -.3) / var(--r2) no-repeat; }
+
+.masthead { border-bottom: 1px solid var(--line); }
+.masthead .tag { font-size: 14px; color: var(--muted); }
+.masthead-nav a.tag:hover { color: var(--ink); }
+.masthead-nav span.tag { color: var(--ink); border-bottom-color: var(--gold-edge); }
+.masthead-nav a.tag::after { background: var(--gold-edge); }
+.ring .rim-edge { stroke: none; }
+.ring .rim { stroke: var(--ink); }
+.ring .btn { fill: var(--ink); stroke: none; }
+.ring .btn.lit, .masthead .ring .btn:nth-of-type(5), .masthead .ring .btn:nth-of-type(9) { fill: var(--pink); stroke: none; }
+.ring .btn.done { fill: var(--gold); stroke: none; }
+.lang-toggle, .theme-toggle { border-color: var(--field-edge); border-radius: 8px; background: var(--paper-2); }
+.lang-toggle { font-size: 13px; }
+.lang-toggle:hover, .theme-toggle:hover { background: var(--card); }
+.signin-pill { border: 0; border-radius: 8px; box-shadow: none; font-size: 13px; }
+.signin-pill:hover, .signin-pill:active { transform: none; box-shadow: none; background: var(--pink-lit); }
+.who-discord img { border: 0; }
+@media (max-width: 560px) { .masthead-nav .tag { font-size: 12.5px; } }
+@media (max-width: 360px) { .masthead-nav .tag { font-size: 12px; } }
+
+.ident h1 { font-weight: 900; }
+.ident-sub { font-size: 14px; font-weight: 700; color: var(--ink-2); }
+.since { font-size: 13px; font-weight: 700; }
+.nameplate { border: 0; border-radius: 10px; background: var(--paper-2); }
+
+.readout.big { padding: 0; gap: 4px 0; border-radius: 0; background: none; box-shadow: none; color: var(--ink); }
+.readout.big > * { padding: 0 26px; }
+.readout.big > :nth-child(-n+2) { padding-left: 0; }
+.readout.big > :nth-last-child(-n+2) { padding-right: 0; }
+.readout.big > :nth-child(n+3) { border-left: 1px solid var(--line); }
+.readout.big .lbl { color: var(--muted); }
+.readout.big .val { font-size: 34px; font-weight: 900; line-height: 1.1; letter-spacing: 0; }
+.readout.big .sep { color: var(--muted); }
+@media (max-width: 860px) {
+  .readout.big { padding: 12px 0 14px; border-top: 2px solid var(--ink); border-bottom: 1px solid var(--line); }
+  .readout.big > * { padding: 0 12px; }
+  .readout.big .lbl { font-size: 12px; }
+  .readout.big .val { font-size: clamp(20px, 6vw, 28px); }
+}
+
+/* matches the plate on the images */
+.rplate { margin: 0; box-shadow: inset 0 -.05em 0 rgba(0,0,0,.18); }
+.readout.big .rplate { font-size: 34px; }
+.rp-label { font-family: var(--font-display), sans-serif; font-size: .28em; font-weight: 900; letter-spacing: .08em; text-transform: uppercase; }
+.rp-cells i { font-family: var(--font-display), sans-serif; font-weight: 900; }
+@media (max-width: 860px) { .readout.big .rplate { font-size: clamp(14px, 4.4vw, 22px); } }
+/* once the game's plate (RatingPlate.tsx) loads, its picture carries the label, so the side hides and the digits fill its five cells */
+.rplate { position: relative; }
+.rplate > .rp-base { display: block; position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; pointer-events: none; }
+.rplate.game { box-sizing: border-box; width: 5.72em; height: 1.66em; gap: 0; padding: .33em .27em .35em 2.36em; border: 0; border-radius: 0;
+  background: none; box-shadow: none; }
+.rplate.game > .rp-base { opacity: 1; }
+.rplate.game .rp-side { display: none; }
+.rplate.game .rp-cells { position: relative; flex: 1; align-self: stretch; gap: 0; }
+.rplate.game .rp-cells i { flex: 1; display: flex; align-items: center; justify-content: center; width: auto; padding: 0; font-size: .66em;
+  background: none; border-radius: 0; color: #fff; }
+.rplate.game .rp-cells i.off { visibility: hidden; }
+
+.tabs-wrap { border-bottom: 1px solid var(--line); }
+.tabs { margin-bottom: -1px; }
+.tabs button { font-family: var(--font-display), sans-serif; font-size: 16px; font-weight: 900; letter-spacing: 0; text-transform: none; padding: 10px 16px 11px; }
+.tabs button.on { border-bottom-color: var(--gold-edge); }
+.subtabs button { height: 32px; padding: 0 14px; border: 0; border-radius: 8px; background: var(--paper-2); color: var(--ink-2); font-size: 13.5px; }
+.subtabs button:hover { background: var(--card); color: var(--ink); }
+.subtabs button.on { background: var(--gold); color: var(--on-bright); }
+.save-image { border: 2px solid var(--field-edge); border-radius: 8px; color: var(--ink-2); font-size: 13px; padding: 5px 14px; }
+.save-image:hover:not(:disabled) { color: var(--ink); border-color: var(--ink); }
+.refresh-bar { border: 0; border-radius: 10px; background: var(--paper-2); }
+.refresh-bar .lamp, .judge-wait .lamp, .status .lamp { border: 0; }
+@media (max-width: 860px) {
+  .tabs-wrap .tabs button { font-size: 13.5px; padding: 12px 6px 13px; }
+  .tabs-hint { background: linear-gradient(90deg, transparent, var(--sky-top) 30%); font-size: 11px; }
+  .tabs-hint-left { background: linear-gradient(270deg, transparent, var(--sky-top) 30%); color: var(--gold-text); }
+  .tabs-hint-arrow { color: var(--gold-text); }
+}
+:root[data-standalone] .dash .tabs-top { background: var(--sky-top); }
+
+.ledger-head { border-bottom: 1px solid var(--line); }
+.ledger-head .label { font-family: var(--font-display), sans-serif; font-size: 20px; font-weight: 900; letter-spacing: 0; text-transform: none; line-height: 1.25; color: var(--ink); }
+.ledger-head .hint { font-family: var(--font-body), sans-serif; font-weight: 700; }
+.fold > summary { border-bottom: 1px solid var(--line); font-family: var(--font-display), sans-serif; font-size: 20px; font-weight: 900; letter-spacing: 0; text-transform: none; color: var(--ink); }
+.fold > summary::after { font-family: var(--font-display), sans-serif; color: var(--muted); }
+.facts dd { font-size: 15px; }
+.info-btn { font-family: var(--font-body), sans-serif; }
+.info-pop, .term-pop { background: var(--card); border: 1px solid var(--line); box-shadow: 0 10px 26px var(--shade); }
+.sheet, .sheet-card { background: var(--paper-2); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 24px 60px var(--shade); }
+.empty.error { border-left: 0; border-radius: 10px; background: var(--wash-pink); }
+.foot { border-top: 1px solid var(--line); font-size: 12.5px; }
+
+.button { padding: 10px 20px; border: 2px solid transparent; border-radius: 10px; background: var(--pink); color: var(--on-bright);
+             font-weight: 900; box-shadow: none; transition: background .12s ease; }
+.button:hover { transform: none; box-shadow: none; background: var(--pink-lit); }
+.button:active { transform: translateY(1px); box-shadow: none; }
+.button:disabled { transform: none; box-shadow: none; }
+.button.ghost { background: var(--paper-2); border-color: var(--field-edge); color: var(--ink); }
+.button.ghost:hover { background: var(--card); border-color: var(--ink); }
+/* on the dashboard .pink and .danger both mark destructive actions, so they look the same; elsewhere .pink is the plain button */
+.dash .button.pink, .button.danger { background: transparent; border-color: var(--hot); color: var(--hot); box-shadow: none; }
+.dash .button.pink:hover, .button.danger:hover { background: var(--pink); border-color: var(--pink); color: var(--on-bright); box-shadow: none; }
+@media (max-width: 760px) { .button { padding: 14px 20px; } }
+.linkish { color: var(--muted); }
+.linkish:hover { color: var(--ink); }
+
+.seg, .seg-toggle { border-color: var(--field-edge); border-radius: 10px; }
+.seg button, .seg-toggle button { background: transparent; color: var(--ink-2); font-weight: 900; }
+.seg button + button, .seg-toggle button + button { border-left-color: var(--field-edge); }
+.seg button.on, .seg-toggle button.on { background: var(--gold); color: var(--on-bright); }
+
+:is(.filters .search, .filters select, .practice-pick, .lookup .search, .signin input, .admin-text, .beta-note) {
+  border: 2px solid var(--field-edge); border-radius: 8px; background: var(--paper-2); color: var(--ink); }
+:is(.filters .search, .lookup .search, .signin input, .admin-text, .beta-note)::placeholder { color: var(--muted); }
+.signin input:focus, .admin-text:focus { outline: 3px solid var(--cyan-edge); outline-offset: 1px; }
+
+.notice { border: 0; border-radius: 10px; background: var(--wash-gold); }
+.notice b { color: var(--gold-text); }
+.notice-lamp { border: 0; }
+.notice.ok { background: var(--wash-ok); }
+.notice.ok b { color: var(--ok); }
+.notice.ok .notice-lamp { background: var(--ok); }
+.toast { border: 0; border-radius: 10px; background: var(--card); box-shadow: 0 8px 24px var(--shade); }
