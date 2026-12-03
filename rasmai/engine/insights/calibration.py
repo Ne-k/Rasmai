@@ -3,6 +3,7 @@ import math
 import statistics
 
 from rasmai.engine.analysis import ChartIndex, PlayProfile, odds_of
+from rasmai.util import instant
 
 
 def _quantile(values: Sequence[float], q: float) -> float:
@@ -24,6 +25,7 @@ RUN_SPREAD_PAIRS = 12        # pairs of plays on one chart before the measuremen
 
 
 DROPPED_RUN = 5.0            # a play this far under the player's own best on that chart was abandoned
+
 
 
 def run_spread(plays: Sequence[Dict[str, Any]]) -> Optional[float]:
@@ -91,7 +93,15 @@ def calibrate(profile: PlayProfile, plays: Sequence[Dict[str, Any]], chart_index
     predicted_new_best: List[float] = []
     actual_new_best: List[float] = []
     inside = 0
-    for play in plays:
+    # Each play is predicted with the play count it had before it, not today's: today's count includes the play itself
+    # and everything after, which made the model look better than it is live.
+    # The curve is still today's: refitting it for every play would cost a full fit each time.
+    ordered = sorted(plays, key=lambda play: instant(play.get("played_at")))      # stamps carry different offsets
+    later: Dict[str, int] = {}
+    for play in ordered:
+        later[str(play.get("key"))] = later.get(str(play.get("key")), 0) + 1
+    for play in ordered:
+        later[str(play.get("key"))] -= 1        # now the plays of this chart after this one
         raw_key = play.get("key")
         key = tuple(str(raw_key).split("|", 2)) if isinstance(raw_key, str) else tuple(raw_key or ())
         if len(key) != 3:
@@ -103,7 +113,8 @@ def calibrate(profile: PlayProfile, plays: Sequence[Dict[str, Any]], chart_index
         best_before = float(play.get("best_before") or 0)
         if not (achievement > 0 and best_before > 0):
             continue          # only a play with a recorded score before it is a fair test of a prediction
-        guess = profile.chart_expectation(chart.key, chart.constant, best_before)
+        plays_then = max(0, profile.plays_for(chart.key) - later[str(raw_key)] - 1)
+        guess = profile.chart_expectation(chart.key, chart.constant, best_before, plays=plays_then)
         if guess is None:
             continue
         mu, sigma = guess

@@ -307,6 +307,7 @@ def _first_run():
     from rasmai.engine.analysis.picks.candidates import _unplayed_candidates
     from rasmai.engine.analysis.planning.build import unplayed_plan_options
     from rasmai.engine.analysis.profile import model
+    import math
     from rasmai.engine.analysis.rating import RANK_TARGETS
 
     index, songs, profile = _first_run_world()
@@ -323,6 +324,8 @@ def _first_run():
     if not same(centre, want):
         problems.append(f"a first run is expected at {centre:.3f}, not the curve less a sight-read's cost ({want:.3f})")
     wanted = model.score_spread(centre, first_run=True)
+    if key not in profile.community:      # no reading on the chart: COLD_CHART_SPREAD widens both sides
+        wanted = type(wanted)(math.hypot(wanted.upper, model.COLD_CHART_SPREAD), math.hypot(wanted.lower, model.COLD_CHART_SPREAD))
     if spread != wanted:
         problems.append(f"a first run's odds are quoted on {spread.upper:.3f} above and {spread.lower:.3f} below, not the first-run spread at {centre:.2f}")
 

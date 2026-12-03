@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
 
 from rasmai.engine.analysis.rating import ACHIEVEMENT_CAP, BEST_HEADROOM, TOP_SCORE, Spread, odds_of
+from rasmai.engine.cohort import RIDGE_TAU
 
 logger = logging.getLogger(__name__)
 
@@ -41,12 +42,30 @@ SPREAD_MEASURED_FROM = 80.0
 
 
 # stored beside every first-play guess kept for grading; change it whenever a first run would be guessed differently
-SCORE_MODEL = "two-width-2026-11"
+SCORE_MODEL = "best-as-peak-2026-12"
+
+
+# where the typical run on a chart sits against the best held, by plays on it: best + LIFT - FADE * ln(plays). Read off
+# half the players' recorded plays (export of 2026-12-02): about +0.3 after one play, level with the best near four,
+# -0.3 by fifteen and -0.4 past thirty, where the old pull to the best quoted 37% odds of a new best and 18% came
+REPLAY_LIFT = 0.32
+REPLAY_FADE = 0.20
 
 
 # achievement points per unit of a chart's community offset (log-odds of an SS against charts of its level),
 # fitted on the first plays of half the players and confirmed on the other half
 COMMUNITY_POINTS = 0.8
+
+
+# a chart the cohort has no reading on could be anywhere its prior allows: the ridge's spread of one chart's offset, in
+# achievement points, added to the first-run spread. Measured on held-out players (walk-forward, 2026-12-02 export),
+# it brought those first plays from 59% inside the quoted range to about the 68% wanted, and lowered their log loss
+COLD_CHART_SPREAD = COMMUNITY_POINTS * RIDGE_TAU
+
+
+# the more a chart has been played, the less a run overshoots the typical one: the upper width shrinks by 1 + this * ln(plays).
+# On held-out players it cut the new-best and rank log loss and left the score distribution's CRPS where it was; 0.2 hurt it
+UPPER_NARROWING = 0.1
 
 
 def score_spread(expected: float, first_run: bool = False) -> Spread:
@@ -398,7 +417,10 @@ class PlayProfile:
         if not math.isfinite(expected):
             return self._unreadable()      # checked before the cap, which would turn a NaN into a confident 100.5
         expected = min(ACHIEVEMENT_CAP, expected)
-        return expected, score_spread(expected, first_run=True)
+        spread = score_spread(expected, first_run=True)
+        if key is None or key not in self.community:
+            spread = Spread(math.hypot(spread.upper, COLD_CHART_SPREAD), math.hypot(spread.lower, COLD_CHART_SPREAD))
+        return expected, spread
 
     def _unreadable(self) -> None:
         """Say once that this profile could not put a score on a chart; callers leave such a chart out."""
@@ -431,7 +453,8 @@ class PlayProfile:
         return best_accuracy < self.expected_for(constant, key[2]) - gap
 
     def chart_expectation(
-        self, key: Tuple[str, str, str], constant: float, best_accuracy: float
+        self, key: Tuple[str, str, str], constant: float, best_accuracy: float,
+        plays: Optional[int] = None,
     ) -> Optional[Tuple[float, Spread]]:
         """What this player scores on *this* chart when they try, and how sure we are.
 
@@ -441,6 +464,8 @@ class PlayProfile:
         :type constant: float
         :param best_accuracy: The best achievement the player already holds on the chart.
         :type best_accuracy: float
+        :param plays: The play count to use instead of today's, for predicting a past play as it stood then.
+        :type plays: Optional[int]
         :returns: ``(expected achievement, spread)`` for this chart, or ``None`` when the model has no finite score to expect.
         :rtype: Optional[Tuple[float, Spread]]
         """
@@ -452,26 +477,33 @@ class PlayProfile:
         sigma = self.run_sigma_at(constant)
         # a score on the chart is proof of at least one play, whether or not the count was ever read;
         # without this the model treats a chart they have scored as one they have never touched
-        plays = max(self.plays_for(key), 1 if best_accuracy > 0 else 0)
+        plays = max(self.plays_for(key) if plays is None else plays, 1 if best_accuracy > 0 else 0)
         expected = curve
+        typical = best_accuracy
         if best_accuracy > 0 and plays > 0:
+            # a best is the top of the runs behind it: on a chart still being learnt the next run tends to beat it,
+            # on one played to death it is a peak the typical run sits under
+            typical = best_accuracy + REPLAY_LIFT - REPLAY_FADE * math.log(plays)
             weight = plays / (plays + 3.0)
-            expected = curve - weight * max(0.0, curve - best_accuracy)
+            expected = curve + weight * (typical - curve)
             # where the player stands on this chart is estimated from the plays behind their best, so a chart
             # played once gets a wider bound on how far the centre may move, and one played often almost none
             sigma = sigma * math.sqrt(1.0 + 1.0 / plays)
         if best_accuracy > 0:
-            # Someone whose best is well above the curve is good at this chart.
-            expected = max(expected, best_accuracy - 0.5 * sigma)
+            # Someone whose best is well above the curve is good at this chart, though no better than their typical run there.
+            expected = max(expected, min(best_accuracy - 0.5 * sigma, typical))
             # ...and nobody beats their own best by much in one run: the centre may sit BEST_HEADROOM
             # run spreads over the best and no further.
             expected = min(expected, best_accuracy + BEST_HEADROOM * sigma)
-        history = self.history.get(key)
-        if history and len(history) >= 2 and history[-1] > history[0]:
-            expected += min(0.4, (history[-1] - history[0]) * 0.25)
-        expected = min(ACHIEVEMENT_CAP, expected)
+        # no lift for a rising run of recent scores: on held-out players it was noise, and dropping it improved every score
+        # capped at the game's 101, not SSS+: a player who holds 100.8 lands SSS+ most runs, and a centre held at
+        # 100.5 could never quote better than even odds of it. Callers that show the score cap it themselves
+        expected = min(TOP_SCORE, expected)
         # the run spread above only bounds the centre against the best; the odds are quoted on score_spread
-        return expected, score_spread(expected)
+        spread = score_spread(expected)
+        if plays > 1:
+            spread = Spread(spread.upper / (1.0 + UPPER_NARROWING * math.log(plays)), spread.lower)
+        return expected, spread
 
     def chart_feasibility(
         self, key: Tuple[str, str, str], constant: float, best_accuracy: float, target_accuracy: float
