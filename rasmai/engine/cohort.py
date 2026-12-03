@@ -1,6 +1,12 @@
 from dataclasses import dataclass
 from typing import Dict, Iterable, List, Tuple
+import logging
+import os
+import struct
+import subprocess
 import numpy as np
+
+logger = logging.getLogger(__name__)
 
 Key = Tuple[str, str, str]
 
@@ -15,6 +21,13 @@ RIDGE_TAU = 0.7                # prior spread of one chart's offset, in logit un
 LIST_Z = 1.0                   # a chart reads harder/easier only when its offset is this many standard errors
 LIST_MIN_GAP = 0.10            # ... and the beat rate at least this far (ten points) from the expected one
 BAND = 0.5                     # a chart is compared with the charts within this many levels of its constant
+
+# The fit as a compiled program (cohort-fit/), which the Docker image installs here. On ten thousand players it takes about
+# 0.15 seconds and 100 MB where the numpy code below takes 5 to 10 seconds and 700 MB, and that code still runs wherever
+# the program is missing or fails. Empty means numpy only. The bot runs only this path, never a "cohort-fit" found on PATH.
+FIT_BINARY = os.environ.get("RASMAI_COHORT_FIT", "/usr/local/bin/cohort-fit").strip()
+FIT_TIMEOUT = 60               # seconds; ten thousand players take well under one
+_fit = {"path": FIT_BINARY}    # emptied by the first failure, so it is logged once and numpy does the rest
 
 
 @dataclass
@@ -95,6 +108,22 @@ def lean(rate: float, expected: float, offset: float, error: float) -> str:
     return "harder" if offset < 0 else "easier"
 
 
+def _bands(cohort: Cohort) -> Tuple[np.ndarray, int]:
+    """Which band each chart is in, and how many bands there are: a half-level of constant (``BAND``), std and dx apart."""
+    # a chart is compared with others of its type as well as its level: on the real players std charts were cleared
+    # a good deal less often than dx charts of the same constant, and without this two thirds of them read as harder
+    labelled = np.array([[int(np.floor(c / BAND)), int(key[1] == "dx")] for key, c in zip(cohort.keys, cohort.constants)])
+    _unique, band = np.unique(labelled, axis=0, return_inverse=True)
+    band = band.reshape(-1)
+    return band, int(band.max()) + 1
+
+
+def _shown(cohort: Cohort, rate, expected, count, offset, error) -> Difficulty:
+    """The fit's five numbers per chart as a ``Difficulty``, the charts too few people played left out."""
+    return Difficulty({key: (float(rate[i]), float(expected[i]), int(count[i]), float(offset[i]), float(error[i]))
+                       for i, key in enumerate(cohort.keys) if count[i] >= MIN_PLAYERS_DIFFICULTY})
+
+
 def fit_difficulty(cohort: Cohort) -> Difficulty:
     """How often do the people who played each chart reach ``TARGET`` on it, against how often players of their rating do on charts of its level?
 
@@ -114,30 +143,66 @@ def fit_difficulty(cohort: Cohort) -> Difficulty:
     """
     if cohort.players == 0 or not len(cohort.cols):
         return Difficulty({})
+    if _fit["path"]:
+        try:
+            return _fit_binary(_fit["path"], cohort)
+        except Exception as error:
+            logger.warning(f"cohort-fit could not fit the cohort ({type(error).__name__}: {error}); fitting with numpy from now on")
+            _fit["path"] = ""
+    return _fit_numpy(cohort)
+
+
+def _fit_binary(path: str, cohort: Cohort) -> Difficulty:
+    """``_fit_numpy`` done by cohort-fit: the cohort's arrays in on its stdin, five numbers per chart back on its stdout.
+
+    What a chart's band is, what counts as beating a chart and how the ratings are centred are all decided here and
+    sent, so they are written once.
+    """
+    band, bands = _bands(cohort)
+    size = len(cohort.keys)
+    sent = b"".join((
+        struct.pack("<4Qd", len(cohort.cols), cohort.players, size, bands, RIDGE_TAU ** 2),
+        # the indices are sent as the signed integers numpy holds, so nothing is copied; the program reads them as unsigned,
+        # the same bits while none is negative, and its range check refuses a negative one
+        np.ascontiguousarray(cohort.indptr, dtype="<i8").data, np.ascontiguousarray(cohort.cols, dtype="<i4").data,
+        (cohort.vals >= TARGET).data,
+        ((cohort.ratings - cohort.ratings.mean()) / 1000.0).astype("<f8").tobytes(), band.astype("<u4").tobytes()))
+    done = subprocess.run([path], input=sent, capture_output=True, timeout=FIT_TIMEOUT)
+    if done.returncode != 0:
+        raise RuntimeError(f"exit {done.returncode}: {done.stderr.decode(errors='replace').strip()[:200]}")
+    if len(done.stdout) != size * 5 * 8:
+        raise ValueError(f"{len(done.stdout)} bytes came back for {size} charts")
+    found = np.frombuffer(done.stdout, dtype="<f8").reshape(5, size)
+    if not np.isfinite(found).all():
+        raise ValueError("a number that came back is not finite")
+    return _shown(cohort, *found)
+
+
+def _fit_numpy(cohort: Cohort) -> Difficulty:
+    """The fit ``fit_difficulty`` describes, in numpy: what runs without cohort-fit, and what cohort-fit is checked against."""
     rows, cols = cohort.owners(), cohort.cols
     y = (cohort.vals >= TARGET).astype(np.float64)
     r = (cohort.ratings - cohort.ratings.mean())[rows] / 1000.0
-    # a chart is compared with others of its type as well as its level: on the real players std charts were cleared
-    # a good deal less often than dx charts of the same constant, and without this two thirds of them read as harder
-    labelled = np.array([[int(np.floor(c / BAND)), int(key[1] == "dx")] for key, c in zip(cohort.keys, cohort.constants)])
-    _unique, band = np.unique(labelled, axis=0, return_inverse=True)
-    band = band.reshape(-1)
-    bands = int(band.max()) + 1
-    x = np.zeros((len(y), bands + 1))
-    x[np.arange(len(y)), band[cols]] = 1.0
-    x[:, bands] = r
+    band, bands = _bands(cohort)
+    b = band[cols]    # the design matrix (one-hot band, rating) is never built: it is pairs x (bands + 1) floats, over a gigabyte at scale
     # a thin band is drawn gently toward the rest; the rating slope is left free
     ridge = np.concatenate([np.full(bands, 1e-2), [1e-6]])
     mean = float(y.mean())
     beta = np.zeros(bands + 1)
     beta[:bands] = float(np.log((mean + 1e-3) / (1.0 - mean + 1e-3)))
     for _ in range(40):
-        p = _sigmoid(x @ beta)
-        step = np.linalg.solve(x.T @ (x * (p * (1.0 - p))[:, None]) + np.diag(ridge), x.T @ (y - p) - ridge * beta)
+        p = _sigmoid(beta[b] + beta[bands] * r)
+        w = p * (1.0 - p)
+        hess = np.zeros((bands + 1, bands + 1))
+        hess[np.arange(bands), np.arange(bands)] = np.bincount(b, weights=w, minlength=bands)
+        hess[:bands, bands] = hess[bands, :bands] = np.bincount(b, weights=w * r, minlength=bands)
+        hess[bands, bands] = (w * r * r).sum()
+        grad = np.append(np.bincount(b, weights=y - p, minlength=bands), ((y - p) * r).sum())
+        step = np.linalg.solve(hess + np.diag(ridge), grad - ridge * beta)
         beta += step
         if float(np.abs(step).max()) < 1e-7:
             break
-    base = x @ beta
+    base = beta[b] + beta[bands] * r
     size = len(cohort.keys)
     count = np.bincount(cols, minlength=size)
     offset = np.zeros(size)
@@ -154,8 +219,4 @@ def fit_difficulty(cohort: Cohort) -> Difficulty:
     seen = np.maximum(count, 1)
     rate = np.bincount(cols, weights=y, minlength=size) / seen
     expected = np.bincount(cols, weights=_sigmoid(base), minlength=size) / seen
-    out: Dict[Key, Tuple[float, float, int, float, float]] = {}
-    for i, key in enumerate(cohort.keys):
-        if count[i] >= MIN_PLAYERS_DIFFICULTY:
-            out[key] = (float(rate[i]), float(expected[i]), int(count[i]), float(offset[i]), 1.0 / float(np.sqrt(info[i])))
-    return Difficulty(out)
+    return _shown(cohort, rate, expected, count, offset, 1.0 / np.sqrt(info))

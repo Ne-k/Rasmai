@@ -50,6 +50,7 @@ tools/frame_shots.py
 
 # the Blitz build
 blitz/target/
+cohort-fit/target/
 
 # packed extension zips
 dist/

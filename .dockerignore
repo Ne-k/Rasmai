@@ -15,3 +15,4 @@ web/node_modules/
 web/.next/
 web/next-env.d.ts
 blitz/target/
+cohort-fit/target/

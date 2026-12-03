@@ -1,0 +1,10 @@
+[package]
+name = "cohort-fit"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# no dependencies on purpose: the fit is sums and one small linear solve
+
+[profile.release]
+panic = "abort"

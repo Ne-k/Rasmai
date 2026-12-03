@@ -60,6 +60,17 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
  && cargo build --release --locked --target "$target" \
  && cp "target/$target/release/blitz" /usr/local/bin/blitz
 
+# ---------------------------------------------------------------- community difficulty fit
+# Builds cohort-fit/, which fits the community difficulty model in place of numpy (rasmai/engine/cohort.py). It starts from
+# the stage above for its toolchain, target and cross linker; the crate has no dependencies, so it compiles in a second.
+FROM blitz AS cohort-fit
+WORKDIR /cohort-fit
+COPY cohort-fit/ ./
+RUN target="$(cat /rust-target)" \
+ && if [ -f /rust-linker ]; then export "CARGO_TARGET_$(echo "$target" | tr a-z- A-Z_)_LINKER=$(cat /rust-linker)"; fi \
+ && cargo build --release --locked --target "$target" \
+ && cp "target/$target/release/cohort-fit" /usr/local/bin/cohort-fit
+
 # ---------------------------------------------------------------- bot
 FROM python:3.12-slim-bookworm AS bot
 
@@ -91,6 +102,9 @@ RUN --mount=type=cache,target=/root/.cache/pip,sharing=locked \
 # rasmai/images/render.py runs the binary RASMAI_RENDERER names; Chromium stays for the pages blitz cannot draw or fails on
 COPY --from=blitz /usr/local/bin/blitz /usr/local/bin/blitz
 ENV RASMAI_RENDERER=/usr/local/bin/blitz
+# rasmai/engine/cohort.py runs the binary RASMAI_COHORT_FIT names, and fits with numpy where it is missing or fails
+COPY --from=cohort-fit /usr/local/bin/cohort-fit /usr/local/bin/cohort-fit
+ENV RASMAI_COHORT_FIT=/usr/local/bin/cohort-fit
 
 # The bot and the headless Chromium it drives (launched with --no-sandbox, see images/render.py) run
 # as this user rather than root, so a renderer exploit lands in an account that can write the data
