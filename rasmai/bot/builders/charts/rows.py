@@ -9,7 +9,6 @@ from rasmai.bot.core import try_render
 from rasmai.images.cards import song_card_html
 from rasmai.images.render import cover_html_factory
 from rasmai.images.pages import stars_for
-from rasmai.images.themes import themed
 from rasmai.bot.builders.charts.index import song_for_chart, song_record, songs_by_loose_key, version_name
 from rasmai.bot.builders.charts.ladder import _cutoffs, _version_label, entry_note
 
@@ -55,7 +54,7 @@ async def _song_card(cached: Optional[CachedAnalysis], title: str, refs: List[Ch
         return None
     jacket_path = cached.analyzer.jacket_path if cached else "otoge_cache/jackets/"
     player = cached.analyzer.player if cached else None
-    html = themed(cached.user_id if cached else None, song_card_html)(
+    html = song_card_html(
         title, first.artist, first.genre, version or version_name(song_record(title)) or _version_label(cached, first), first.cover, cover_html_factory(jacket_path),
         rows, player.name if player else "",
         player.avatar_base64 if player else "", _cutoffs(cached), date_text=today(), highlight=highlight,

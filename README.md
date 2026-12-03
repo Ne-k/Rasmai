@@ -99,7 +99,7 @@ That draws the images with Chromium. The Docker image draws most of them with [B
 cargo build --release --manifest-path blitz/Cargo.toml
 ```
 
-and set `RASMAI_RENDERER` to `blitz/target/release/blitz` (`.exe` on Windows). Chromium still draws the classic recent board, whose columns Blitz cannot lay out, and any page Blitz fails on.
+and set `RASMAI_RENDERER` to `blitz/target/release/blitz` (`.exe` on Windows). Chromium still draws any page Blitz fails on.
 
 The site is a Next.js app in `web/`, run as its own server:
 

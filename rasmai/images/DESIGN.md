@@ -1,8 +1,7 @@
 # The new image look: a jacket-first board
 
 The images show a player's charts, and the charts already have art: their jackets. The board is built around them,
-the way the community's best-50 boards are, and nothing else on it competes. Everything here applies to the new look
-only; `classic/` keeps the old one.
+the way the community's best-50 boards are, and nothing else on it competes.
 
 ## Ground and ink
 

@@ -133,7 +133,7 @@ def recent_image_html(days: Sequence[Tuple[str, Sequence[Dict[str, Any]], int]],
     :type avatar_b64: str
     :param cover_html: Renders a jacket as markup.
     :type cover_html: CoverFn
-    :param pbs: Unused here; the classic image, which shares this signature, prints it.
+    :param pbs: Unused.
     :type pbs: int
     :param date_text: The date to print on the image.
     :type date_text: str

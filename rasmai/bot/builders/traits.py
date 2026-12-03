@@ -9,7 +9,6 @@ from rasmai.engine import insights
 from rasmai.engine.judgements import judgement_profile
 from rasmai.storage.db import load_judgements
 from rasmai.images.pages import traits_image_html
-from rasmai.images.themes import themed
 from rasmai.scraping.mai_notes import english_label
 
 PRACTICE_TRAITS = 2       # weak patterns that get a practice list in the embed
@@ -81,7 +80,7 @@ async def build_traits(cached: CachedAnalysis, text_only: bool = False) -> Tuple
     wheel = families if len(families) >= 3 else insights.radar_axes(axes)
     if len(wheel) >= 3 and not text_only:
         # the judgement pages arrive in the background after the first reply, so a picture made before them is not kept for after
-        shot = await _image(cached, f"traits:{judged['plays'] if judged else 0}", lambda: themed(cached.user_id, traits_image_html)(
+        shot = await _image(cached, f"traits:{judged['plays'] if judged else 0}", lambda: traits_image_html(
             wheel, weak, strong, player.name, cached.start_rating, player.avatar_base64, sample, date_text=today(),
             summary=counts,
             judgements=[*_judgement_lines(judged).split("\n"), f"read from **{judged['plays']}** plays' judgement pages"] if judged else (),

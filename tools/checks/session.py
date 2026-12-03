@@ -991,8 +991,6 @@ def _recent_pages():
         return b"png"
 
     async def run():
-        from rasmai.web.dashboard.beta import set_beta
-        set_beta("1", {"images": True})
         cached = CachedAnalysis(user_id="1", region="intl", analyzer=a, recommendations=a.found[0], value_charts=a.found[1])
         _embed, _files, view = await recent.build_recent(cached, 1, 0)
         listed = []
@@ -1066,8 +1064,6 @@ def _embeds_lean_on_the_image():
     was = store.DATABASE_PATH
 
     async def run():
-        from rasmai.web.dashboard.beta import set_beta
-        set_beta("1", {"images": True})     # the rolls and the lean embeds belong to the new look, so this draws in it
         out = {}
         for name, build in {**results, **lists}.items():
             for bare in (False, True):
@@ -1485,68 +1481,9 @@ def _backdrops_vary():
     return problems
 
 
-@check("the images keep their classic look unless the account switched the new one on at the site, every image the bot draws goes through that switch, and switching drops the images already drawn")
-def _image_theme_switch():
-    import pathlib, re, tempfile, types
-    from datetime import datetime
-
-    from rasmai.bot.state.cache import cache_get, cache_put, forget_analysis
-    from rasmai.images import cards, pages, posters, render
-    from rasmai.bot.builders.plates import _drawn
-    from rasmai.images.pages import best50_image_html
-    from rasmai.images.themes import themed
-    from rasmai.storage.db import connection as store
-    from rasmai.web.dashboard.beta import set_beta
-
-    problems = []
-    # a call in a builder that names an image function and opens it straight away skips the switch
-    called = re.compile(r"\b(\w+_(?:image|card|poster)_html|generate_poster_html)\(")
-    switched = set()
-    for path in (ROOT / "rasmai" / "bot").rglob("*.py"):
-        text = path.read_text(encoding="utf-8")
-        switched |= set(re.findall(r"themed\([^,]+, (?:posters\.)?(\w+)\)", text))
-        for number, line in enumerate(text.splitlines(), 1):
-            if not line.lstrip().startswith(("from ", "import ", "def ")):
-                problems += [f"{path.relative_to(ROOT)}:{number} draws {name} without the theme switch"
-                             for name in called.findall(line) if not name.startswith("plate")]
-    # the classic copy is looked up by the new function's name, so a rename on either side would hand everyone the new look
-    drawn = [next(getattr(m, n) for m in (pages, cards, posters, render) if hasattr(m, n)) for n in sorted(switched)]
-    if len(drawn) < 17:
-        problems.append(f"only {len(drawn)} images are drawn through the theme switch: {sorted(switched)}")
-    was = store.DATABASE_PATH
-    store.DATABASE_PATH, store._database_ready = pathlib.Path(tempfile.mkdtemp()) / "themes.sqlite3", False
-    try:
-        for draw in drawn:
-            if not themed("7", draw).__module__.startswith("rasmai.images.classic."):
-                problems.append(f"{draw.__name__} is not drawn classic for an account that never switched")
-        if _drawn(types.SimpleNamespace(user_id="7")):
-            problems.append("the plates, which have no classic look, are drawn for an account that never switched")
-        # the classic page takes the call the builders make for the new one, and still shows its own header
-        page = themed("7", best50_image_html)([], [], "p", "", lambda cover, css: "", 14000, 302)
-        if "14302" not in re.sub(r"<[^>]+>", "", page) or "rp-cells" not in page:
-            problems.append("the classic best 50 does not draw its header and cells from the call the builders make for the new look")
-        cache_put(types.SimpleNamespace(user_id="7", created=datetime.now(), images={"b50": b"png"}))
-        set_beta("7", {"patterns": True})
-        if not cache_get("7").images:
-            problems.append("switching another beta dropped the images already drawn")
-        set_beta("7", {"images": True})
-        if [d for d in drawn if themed("7", d) is not d]:
-            problems.append("an account that switched the new look on still gets the classic one")
-        if not _drawn(types.SimpleNamespace(user_id="7")):
-            problems.append("an account that switched the new look on gets no plates image")
-        if cache_get("7").images:
-            problems.append("switching the look keeps the images drawn in the old one")
-        if themed(None, best50_image_html) is best50_image_html:
-            problems.append("an image drawn for nobody in particular is not classic")
-    finally:
-        forget_analysis("7")
-        store.DATABASE_PATH, store._database_ready = was, False
-    return problems
-
-
-@check("a new-look image takes the game's pictures only when they are cached and keeps Rasmai's own marks, plate and stars when they are not; the classic look takes none")
+@check("an image takes the game's pictures only when they are cached and keeps Rasmai's own marks, plate and stars when they are not")
 def _game_icons_in_images():
-    import base64, pathlib, re, tempfile
+    import base64, pathlib, tempfile
 
     from rasmai.images import markup, posters
     from rasmai.images.pages import star_marks
@@ -1592,19 +1529,12 @@ def _game_icons_in_images():
             problems.append("a band the game has no plate for does not keep Rasmai's plate")
         if star_marks(0).count("<svg") != 5 or "<svg" in star_marks(3):
             problems.append("star_marks does not give the game's star for a count and five outlines for zero")
-        # the classic look has its own modules, and none of them may use the game's pictures
-        from rasmai.images.classic import posters as classic
-        if " game" in classic.rating_plate(15100) or uri in classic.CSS:
-            problems.append("the classic rating plate or stylesheet changed with the game's pictures cached")
-        for path in (ROOT / "rasmai/images/classic").rglob("*"):
-            if path.suffix in (".py", ".css", ".html") and re.search(r"game_icons|game_css|game_has|\.rplate\.game|mk-gdiff", path.read_text(encoding="utf-8")):
-                problems.append(f"{path.relative_to(ROOT)} reaches for the game's pictures; the classic look is meant to stay as it was")
     finally:
         game_icons.GAME_ICON_DIR = was_dir
     return problems
 
 
-@check("the Blitz worker draws the images one page at a time through its pipe; Chromium draws the classic recent board, any page the worker fails on or dies over, and every image when the worker is missing or RASMAI_RENDERER is chromium")
+@check("the Blitz worker draws the images one page at a time through its pipe; Chromium draws any page the worker fails on or dies over, and every image when the worker is missing or RASMAI_RENDERER is chromium")
 def _blitz_renderer():
     import asyncio, pathlib, sys, tempfile
 
@@ -1644,11 +1574,6 @@ def _blitz_renderer():
         page = "<body>祭 best 50</body>"
         if draw(page) != [b"BLITZ %d" % len(page.encode())]:
             problems.append("a page is not drawn by the worker, or its size is sent in characters rather than bytes")
-        if draw('<div class="recent-flow"></div>') != [b"CHROMIUM"]:
-            problems.append("the classic recent board, whose columns Blitz cannot lay out, is not drawn by Chromium")
-        classic = (ROOT / "rasmai" / "images" / "classic" / "templates" / "rasmai.html").read_text(encoding="utf-8")
-        if not any(marker in classic for marker in render.BLITZ_UNSUPPORTED):
-            problems.append("the classic recent board's markup no longer carries the marker that sends it to Chromium")
 
         async def failing_then_drawn():
             first = await render.render_html_to_image("FAIL")

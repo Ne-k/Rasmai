@@ -105,31 +105,6 @@ def _speeds():
         store._database_ready = False
 
 
-@check("the dashboard wears the new look exactly while the account's image switch is on, linked to maimai or not")
-def _new_look():
-    import tempfile, pathlib
-    from rasmai.storage.db import connection as store
-    was, store.DATABASE_PATH = store.DATABASE_PATH, pathlib.Path(tempfile.mkdtemp()) / "t.sqlite3"
-    store._database_ready = False
-    try:
-        from rasmai.web.dashboard.beta import set_beta
-        from rasmai.web.dashboard.overview import overview_payload
-        user = {"id": "123456789012345678", "name": "t"}
-        problems = []
-        if overview_payload(user, None).get("newLook") is not False:
-            problems.append("an account with the switch off was handed the new look")
-        set_beta(user["id"], {"images": True})
-        if overview_payload(user, None).get("newLook") is not True:
-            problems.append("an account with no maimai link and the switch on did not get the new look")
-        set_beta(user["id"], {"images": False})
-        if overview_payload(user, None).get("newLook") is not False:
-            problems.append("turning the switch off left the new look on")
-        return problems
-    finally:
-        store.DATABASE_PATH = was
-        store._database_ready = False
-
-
 @check("the band on every page asks only whether the saved login still works, without building the dashboard or reading the scores")
 def _session_route():
     import pathlib
@@ -1832,7 +1807,7 @@ def _game_icons_untracked():
     return problems
 
 
-@check("the dashboard shows a game icon only under the new look: its pictures start hidden, give way to their text when they fail, and name only icons in the table")
+@check("the dashboard's game icons start hidden and lazy, give way to their text when they fail, and name only icons in the table")
 def _game_icons_dashboard():
     import re
     from rasmai.scraping.scraper.game_icons import GAME_ICONS
@@ -1843,7 +1818,7 @@ def _game_icons_dashboard():
     for name, text in (("bits.tsx", bits), ("RatingPlate.tsx", plate)):
         for tag in re.findall(r"<img[^>]*/api/game-icon/[^>]*/>", text):
             if not re.match(r"<img hidden loading=\"lazy\" ", tag):
-                problems.append(f"{name}: a game icon is not hidden and lazy to begin with, so the usual look would show or fetch it")
+                problems.append(f"{name}: a game icon is not hidden and lazy to begin with, so it would show before it has loaded")
             if "onError=" not in tag or "onLoad=" not in tag:
                 problems.append(f"{name}: a game icon does not wait for its load or give way when it fails")
     if bits.count("/api/game-icon/") != 1 or plate.count("/api/game-icon/") != 1:
@@ -1859,26 +1834,6 @@ def _game_icons_dashboard():
     if not ranks or not tiers or len(bands) < 12 or len(asked) < 40:
         problems.append("the names the dashboard asks for could not be read out of bits.tsx and band.ts")
     problems += [f"the dashboard asks for {name}, which is not in the bot's table" for name in sorted(asked - GAME_ICONS.keys())]
-    # the usual look must not style these: dashboard.css may not name the marks, and every new-look rule must sit under the data-look switch
-    base = (ROOT / "web/app/me/dashboard.css").read_text(encoding="utf-8")
-    if re.search(r"\.gm\b|\.rp-base|\.rplate\.game", base):
-        problems.append("dashboard.css styles the game icons, so the usual look is no longer as it was")
-    for name in ("new-look.css", "new-look-scores.css", "new-look-panels.css"):
-        css = re.sub(r"/\*.*?\*/", "", (ROOT / "web/app/me" / name).read_text(encoding="utf-8"), flags=re.S)
-        for chunk in re.findall(r"([^{}]+)\{", css):
-            depth, start, chunk = 0, 0, chunk.strip()
-            if chunk.startswith("@"):
-                continue
-            parts = []
-            for at, char in enumerate(chunk):
-                depth += (char == "(") - (char == ")")
-                if char == "," and depth == 0:
-                    parts.append(chunk[start:at])
-                    start = at + 1
-            parts.append(chunk[start:])
-            loose = [part.strip() for part in parts if not part.strip().startswith('html:root[data-look="new"]')]
-            if loose:
-                problems.append(f"{name}: {loose[0][:70]!r} applies without the new look switched on")
     return problems[:8]
 
 

@@ -277,8 +277,6 @@ async def _drop_browser() -> None:
                 pass
 
 
-# The classic recent board flows its plays down CSS columns, which Blitz has no layout for, so Chromium draws it
-BLITZ_UNSUPPORTED = ('class="recent-flow"',)
 BLITZ_TIMEOUT = 30          # seconds for one page; the largest poster takes about 0.3
 
 # blitz (blitz/) is one long-lived process: started on first use, it keeps its fonts loaded between pages.
@@ -341,15 +339,14 @@ async def _render_with_blitz(path: str, html_content: str) -> bytes:
 
 
 async def render_html_to_image(html_content: str) -> bytes:
-    """The page as a PNG, drawn by Blitz, or by Chromium where it is not installed, cannot lay the
-    page out, or fails on it.
+    """The page as a PNG, drawn by Blitz, or by Chromium where it is not installed or fails on it.
 
     :param html_content: The page.
     :type html_content: str
     :rtype: bytes
     """
     path = _blitz_path()
-    if path and not any(marker in html_content for marker in BLITZ_UNSUPPORTED):
+    if path:
         try:
             return await _render_with_blitz(path, html_content)
         except Exception as error:

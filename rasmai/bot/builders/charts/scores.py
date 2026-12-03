@@ -10,7 +10,6 @@ from rasmai.bot.state.snapshots import chart_key
 from rasmai.images.render import cover_html_factory
 from rasmai.bot.ui.emoji import dx_stars
 from rasmai.images.pages import STAR_STEPS, best50_image_html, dxscore_image_html, stars_for
-from rasmai.images.themes import themed
 from rasmai.bot.builders.charts.index import songs_by_key
 from rasmai.bot.ui.views import PagedView, from_cache
 
@@ -62,7 +61,7 @@ async def build_dxscore(cached: CachedAnalysis, owner_id: Optional[int] = None, 
     page = max(0, min(page, pages - 1))
     shot = None
     if rows or any(tiles.values()):
-        shot = await _image(cached, "dxscore", lambda: themed(cached.user_id, dxscore_image_html)(
+        shot = await _image(cached, "dxscore", lambda: dxscore_image_html(
             tiles, rows[:DRAWN], player.name, player.avatar_base64,
             cover_html_factory(a.jacket_path), average, date_text=today(),
         ))
@@ -133,7 +132,7 @@ async def build_b50(cached: CachedAnalysis, owner_id: Optional[int] = None, page
     b50 = a.best50
     pages = max(1, math.ceil(max(len(new_entries), len(old_entries)) / PAGE))
     page = max(0, min(page, pages - 1))
-    shot = await _image(cached, "b50", lambda: themed(cached.user_id, best50_image_html)(
+    shot = await _image(cached, "b50", lambda: best50_image_html(
         new_entries, old_entries, player.name, player.avatar_base64,
         cover_html_factory(a.jacket_path), b50.new_pool.total, b50.old_pool.total, date_text=today(),
     ))

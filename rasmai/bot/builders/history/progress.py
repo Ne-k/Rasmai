@@ -10,7 +10,6 @@ from rasmai.bot.state.cache import CachedAnalysis
 from rasmai.bot.ui.formatting import message_files, stamp, today
 from rasmai.storage.db import load_rating_history
 from rasmai.images.pages import progress_image_html
-from rasmai.images.themes import themed
 
 logger = logging.getLogger(__name__)
 
@@ -70,7 +69,7 @@ async def build_progress(cached: CachedAnalysis) -> Tuple[discord.Embed, List[di
         forecast_lines.append(f"the balanced route to **{plan.goal_rating}** is about **{credits}** credits at its odds"
                               + ("" if plan.reached else f", and covers +{plan.total} of the +{plan.needed}"))
         outlook.append((f"Road to {plan.goal_rating}", f"~{credits} credits", "the balanced route at its odds" if plan.reached else f"covers +{plan.total} of +{plan.needed}"))
-    shot = await _image(cached, "progress", lambda: themed(cached.user_id, progress_image_html)(
+    shot = await _image(cached, "progress", lambda: progress_image_html(
         points, deltas, player.name, player.avatar_base64, date_text=today(), forecast=outlook,
     ))
     files, avatar_url = message_files(player, shot, "rasmai-progress.png")
