@@ -165,8 +165,10 @@ def warm(user_ids: List[str]) -> int:
 
 def warm_recent() -> None:
     """After a restart every analysis is gone; build those of the people active in the last day, most recent first."""
+    from rasmai.bot.state import cohort
     from rasmai.storage.db.history import recently_seen
     try:
+        cohort.players()      # waits for the first build, so warmed analyses get the community's readings
         queued = warm(recently_seen(datetime.now() - WARM_WITHIN, ANALYSIS_CACHE_MAX))
         if queued:
             logger.info("warming %d analyses of people active in the last day", queued)
