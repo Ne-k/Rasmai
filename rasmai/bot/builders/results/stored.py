@@ -95,7 +95,7 @@ async def _stale_analysis(interaction: discord.Interaction, user_id: str, accoun
             # one message for it, the relink one, rather than this note and then the reminder after the command
             text, view = relink_reply(account.get("sessionExpired") or datetime.now().isoformat(timespec="seconds"), when)
             await interaction.followup.send(text, view=view, ephemeral=True)
-            relink_told(user_id)
+            relink_told(interaction)
         else:
             await interaction.followup.send(f"{public_reason(error)}\n-# Showing your last read from {when} instead. Try `/refresh` later.", ephemeral=True)
     except discord.HTTPException:

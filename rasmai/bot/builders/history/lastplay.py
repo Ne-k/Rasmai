@@ -103,7 +103,7 @@ async def play_failed(interaction: discord.Interaction, owner_id: int, error: Ex
         user_id = str(owner_id)
         account = await asyncio.to_thread(get_connected_account, user_id, False)
         text, view = relink_reply((account or {}).get("sessionExpired") or "")
-        relink_told(user_id)
+        relink_told(interaction)
         await interaction.followup.send(text, view=view, ephemeral=True)
         return
     if isinstance(error, SignedOutMidRead):

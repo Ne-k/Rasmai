@@ -36,7 +36,7 @@ def _expired():
         store._database_ready = False
 
 
-@check("after a command, someone whose maimai sign-in is refused is told privately to link again, with a link, at most once an hour, and not after /login or when the sign-in works")
+@check("after a command, someone whose maimai sign-in is refused is told privately to link again, with a link, after every command, and not after /login or when the sign-in works")
 def _relink_reminder():
     import asyncio, tempfile, pathlib, types
 
@@ -60,7 +60,7 @@ def _relink_reminder():
                     if fails:
                         raise discord.HTTPException(types.SimpleNamespace(status=404, reason="nope"), "never answered")
                     sent.append((text, options))
-            interaction = types.SimpleNamespace(user=types.SimpleNamespace(id=user_id), followup=Followup())
+            interaction = types.SimpleNamespace(user=types.SimpleNamespace(id=user_id), followup=Followup(), extras={})
             asyncio.run(core.on_app_command_completion(interaction, types.SimpleNamespace(qualified_name=name)))
             return sent
         from rasmai.storage import db
@@ -84,20 +84,13 @@ def _relink_reminder():
             if options.get("ephemeral") is not True or "needs to be relinked" not in text or "can't fetch anything new" not in text \
                     or not buttons or not buttons[0].url.endswith("/me/#relink"):
                 problems.append(f"the reminder was {text!r} with {options}")
-        # once an hour at most
-        if ran("111", "best50"):
-            problems.append("the reminder came twice within the hour")
-        core._relink_told["111"] -= core.RELINK_EVERY
-        if len(ran("111", "best50")) != 1:
-            problems.append("the reminder did not come back after an hour")
-        core._relink_told.clear()
+        # every command while the sign-in is refused, not once an hour
+        if len(ran("111", "plates")) != 1:
+            problems.append("a second command right after the first got no reminder")
         if ran("111", "login") or ran("222", "best50"):
             problems.append("the reminder came after /login, or for someone whose sign-in works")
         try:
-            core._relink_told.clear()
             ran("111", "best50", fails=True)
-            if "111" in core._relink_told:
-                problems.append("a reminder that could not be sent counted as sent, so the next hour gets none")
         except Exception as error:
             problems.append(f"a command that never answered made the reminder fail: {error!r}")
         return problems
@@ -129,13 +122,12 @@ def _relink_once():
             class Followup:
                 async def send(self, text, **options):
                     sent.append((text, options))
-            return types.SimpleNamespace(user=types.SimpleNamespace(id=555), followup=Followup()), sent
+            return types.SimpleNamespace(user=types.SimpleNamespace(id=555), followup=Followup(), extras={}), sent
 
         async def from_store(user_id, account):
             return "the last read"
         stored._analysis_from_store = from_store
         # results from the last read: the note under them is the relink message
-        core._relink_told.clear()
         first, sent = interaction()
         got = asyncio.run(stored._stale_analysis(first, "555", get_connected_account("555", False), SessionRejected("refused")))
         asyncio.run(core.on_app_command_completion(first, types.SimpleNamespace(qualified_name="analyze")))
@@ -144,13 +136,11 @@ def _relink_once():
                 or "refused" in sent[0][0]:
             problems.append(f"a command shown the last read sent {[text for text, _ in sent]}")
         # another failure says what it was, with no relink message
-        core._relink_told.clear()
         other, sent = interaction()
         asyncio.run(stored._stale_analysis(other, "555", get_connected_account("555", False), TimeoutError()))
-        if len(sent) != 1 or "needs to be relinked" in sent[0][0] or "/refresh" not in sent[0][0] or core._relink_told:
+        if len(sent) != 1 or "needs to be relinked" in sent[0][0] or "/refresh" not in sent[0][0] or other.extras:
             problems.append(f"a read that timed out sent {[text for text, _ in sent]}")
         # nothing stored to show: the reply is the relink message, and nothing follows
-        core._relink_told.clear()
         bare, sent = interaction()
         reply = asyncio.run(view.failure_reply(bare, "Something went wrong while analyzing your account.", SessionRejected("refused")))
         asyncio.run(core.on_app_command_completion(bare, types.SimpleNamespace(qualified_name="analyze")))
@@ -161,7 +151,6 @@ def _relink_once():
             problems.append(f"another failure replied {plain}")
     finally:
         stored._analysis_from_store = kept
-        core._relink_told.clear()
         store.DATABASE_PATH = was
         store._database_ready = False
     return problems
@@ -543,7 +532,7 @@ def _play_button_signed_out():
 
     class Press:
         def __init__(self):
-            self.followup = Followup()
+            self.followup, self.extras = Followup(), {}
 
     class Logged(logging.Handler):
         def __init__(self):

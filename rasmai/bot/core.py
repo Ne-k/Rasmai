@@ -610,8 +610,6 @@ async def on_ready():
 
 
 RELINK_QUIET = {"login", "delete-account"}      # linking again, or leaving: a reminder to link would only get in the way
-RELINK_EVERY = 3600                             # seconds between two reminders to the same person
-_relink_told: Dict[str, float] = {}             # when each person was last reminded, by Discord id
 
 
 def relink_reply(since: str, last_read: str = "") -> Tuple[str, discord.ui.View]:
@@ -630,9 +628,9 @@ def relink_reply(since: str, last_read: str = "") -> Tuple[str, discord.ui.View]
     return text, view
 
 
-def relink_told(user_id: str) -> None:
-    """Note that someone was just told to relink, however it went out, so the reminder after the command stays quiet for the hour."""
-    _relink_told[user_id] = time.monotonic()
+def relink_told(interaction: discord.Interaction) -> None:
+    """Note that this command's own reply already said to relink, so the reminder after it does not say it twice."""
+    interaction.extras["relink_told"] = True
 
 
 @bot.event
@@ -640,7 +638,7 @@ async def on_app_command_completion(interaction: discord.Interaction, command: A
     """After any command, a private reminder for someone whose maimai sign-in is refused: nothing new is fetched until they link again."""
     from rasmai.storage.db import get_connected_account
     user_id = str(interaction.user.id)
-    if getattr(command, "qualified_name", "") in RELINK_QUIET or time.monotonic() - _relink_told.get(user_id, float("-inf")) < RELINK_EVERY:
+    if getattr(command, "qualified_name", "") in RELINK_QUIET or interaction.extras.get("relink_told"):
         return
     try:
         # without the stored scores: unpacking them after every command, for one date, was most of the work
@@ -653,7 +651,6 @@ async def on_app_command_completion(interaction: discord.Interaction, command: A
     text, view = relink_reply(since)
     try:
         await interaction.followup.send(text, view=view, ephemeral=True)
-        relink_told(user_id)
     except discord.HTTPException:
         pass          # the command never answered, so there is nothing to follow up
 

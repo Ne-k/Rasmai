@@ -51,7 +51,7 @@ async def failure_reply(interaction: discord.Interaction, failure: str, error: E
         user_id = str(interaction.user.id)
         account = await asyncio.to_thread(get_connected_account, user_id, False)
         text, view = relink_reply((account or {}).get("sessionExpired") or "")
-        relink_told(user_id)        # this reply says it, so the reminder after the command does not
+        relink_told(interaction)        # this reply says it, so the reminder after the command does not
         return {"content": text, "view": view}
     if isinstance(error, SignedOutMidRead):
         # the stored sign-in still works and only this read was signed out, so the reason's try-again is the reply and there is no bug to report
