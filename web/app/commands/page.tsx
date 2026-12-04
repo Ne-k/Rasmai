@@ -28,7 +28,8 @@ const UNFURL = embed("#21c3e3", [
     "**Play**\n`/analyze` `/plan` `/session` `/new` `/random`\n\n"
     + "**Scores**\n`/b50` `/chart` `/charts` `/recent` `/dxscore` `/progress` `/area` `/plates`\n\n"
     + "**You**\n`/profile` `/compare` `/leaderboard`\n\n"
-    + "**Account**\n`/login` `/settings` `/refresh` `/export` `/favorites` `/delete-account`",
+    + "**Account**\n`/login` `/settings` `/refresh` `/export` `/favorites` `/delete-account`\n\n"
+    + "**Servers**\n`/news subscribe` `/news unsubscribe`",
   ),
   rule(),
   say("-# Hover any maimai word on the page for what it means."),

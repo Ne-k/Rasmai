@@ -41,7 +41,22 @@ const FEATURES = [
   { key: "chart", mark: "diff_master", command: "/chart  /charts" },
   { key: "progress", mark: "rasmai", command: "/progress" },
   { key: "check", mark: "festival", command: "/charts  /recent play:1" },
+  { key: "plates", mark: "plate", command: "/plates" },
+  { key: "area", mark: "area", command: "/area" },
+  { key: "favorites", mark: "dxstar", command: "/favorites" },
 ] as const;
+
+// the accounts every server can pick (SOURCES in rasmai/scraping/news.py); names, so not translated
+const NEWS_SOURCES = ["Preformai International", "Maimai Official", "Laundromai", "KING of Performai", "ALL.Net"];
+
+// an example of a card as the bot posts it: the English first, the Japanese original quoted under it.
+// It is what Discord shows in either language, so it is not translated.
+const NEWS_SAMPLE = {
+  name: "ALL.Net",
+  handle: "@allnet_info · X",
+  text: "Scheduled maintenance: ALL.Net services will be unavailable from 2:00 to 6:00 JST. Online play and maimai DX NET can't be used during that time.",
+  original: "【メンテナンスのお知らせ】2:00〜6:00の間、ALL.Netサービスを停止いたします。",
+};
 
 const COMMANDS = [
   ["/login", "login"],
@@ -54,6 +69,9 @@ const COMMANDS = [
   ["/recent", "recent"],
   ["/progress", "progress"],
   ["/compare  /leaderboard", "compare"],
+  ["/plates  /area", "plates"],
+  ["/favorites", "favorites"],
+  ["/news subscribe", "news"],
   ["/random  /profile  /export", "random"],
   ["/settings  /invite", "settings"],
 ] as const;
@@ -85,6 +103,7 @@ const UNFURL = embed("#ff3d8f", [
     + "- **What to play**, with the odds for each target\n"
     + "- **A plan** for your next thousand rating\n"
     + "- **Your strong and weak patterns**\n"
+    + "- **maimai news** posted in your server as it's out\n"
     + "- **A web dashboard** with all your scores",
   ),
   rule(),
@@ -101,6 +120,7 @@ export default async function LandingPage() {
   // the dashboard is for people who are signed in; everyone else is offered the way in instead
   const signedIn = hasSession(await cookies());
   const tags = { b: (c: React.ReactNode) => <b>{c}</b>, em: (c: React.ReactNode) => <em>{c}</em>, code: (c: React.ReactNode) => <code>{c}</code> };
+  const paper = { link: (c: React.ReactNode) => <a href="/whitepaper.pdf">{c}</a> };
   return (
     <>
       <DiscordEmbed embed={UNFURL} />
@@ -181,6 +201,7 @@ export default async function LandingPage() {
             <span>{t("demoFoot")}</span>
           </div>
         </div>
+        <p className="hint method">{t.rich("method", paper)}</p>
       </section>
 
       <section className="features">
@@ -192,6 +213,31 @@ export default async function LandingPage() {
             <code>{f.command}</code>
           </article>
         ))}
+      </section>
+
+      <section className="news" aria-labelledby="news-title">
+        <div className="news-copy">
+          <h2 className="section-title" id="news-title">{t("newsTitle")}</h2>
+          <p>{t("news")}</p>
+          <ul className="news-sources" aria-label={t("newsSourcesLabel")}>
+            {NEWS_SOURCES.map((name) => <li key={name}>{name}</li>)}
+          </ul>
+          <p className="hint">{t("newsOwn")}</p>
+          <a className="button" href="/invite">{t("newsButton")}</a>
+        </div>
+        <figure className="news-card" aria-label={t("newsCardLabel")}>
+          <div className="news-head">
+            <img src="/marks/news.svg" alt="" width={28} height={28} />
+            <b>{NEWS_SAMPLE.name}</b>
+            <span>{NEWS_SAMPLE.handle}</span>
+          </div>
+          <p>{NEWS_SAMPLE.text}</p>
+          <blockquote lang="ja">{NEWS_SAMPLE.original}</blockquote>
+          <figcaption className="news-foot">
+            <span>{t("newsFoot")}</span>
+            <span>rasmai.lol</span>
+          </figcaption>
+        </figure>
       </section>
 
       <section className="split">

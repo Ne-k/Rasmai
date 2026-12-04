@@ -1503,6 +1503,9 @@
       "b50": "your best 50 and DX score stars",
       "chart": "look up one chart, or list charts by pattern or level",
       "compare": "you vs a friend, or a server leaderboard (opt-in)",
+      "favorites": "your DX NET favorites, and adding picks to them (opt-in)",
+      "news": "maimai news posted in a channel, for server managers",
+      "plates": "version plate progress, and area travel rewards",
       "login": "link your maimai DX NET account",
       "new": "unplayed charts at your level, with an option to focus on weak spots",
       "plan": "a route to your next rating milestone",
@@ -1523,6 +1526,18 @@
     "demoTotal": "total gain",
     "eyebrow": "A Discord bot for maimai DX",
     "features": {
+      "area": {
+        "body": "Your distance in each area of area travel, the next reward and how many plays away it is.",
+        "title": "Area travel"
+      },
+      "favorites": {
+        "body": "Add the charts it picks to your maimai DX NET favorites from Discord or the dashboard, so they're waiting in the song list at the cab. It's off until you turn it on, and it only ever removes songs it added.",
+        "title": "Picks in your favorites"
+      },
+      "plates": {
+        "body": "FC, SSS, AP and FDX on every chart of a version. Pick a plate to see the charts it still needs, closest first.",
+        "title": "Version plates"
+      },
       "analyze": {
         "body": "Lists the charts where a better score would raise your rating the most.",
         "title": "What to grind for rating"
@@ -1561,9 +1576,17 @@
       }
     },
     "lede": "Rasmai looks at your maimai DX NET scores and tells you which charts to play to raise your rating. You get the results as images in Discord or on the web dashboard.",
-    "linking": "Run <code>/login</code> in Discord and follow the link. For an International account you sign in at SEGA's Aime gateway, then approve in the Aime sign-in helper extension or paste one value from your browser. Rasmai gets only that value, never your password. A Japan account links with its SEGA ID and password, kept encrypted. <code>/delete-account</code> deletes everything Rasmai has on you.",
+    "linking": "Run <code>/login</code> in Discord and follow the link. For an International account you sign in at SEGA's Aime gateway, then approve in the Aime sign-in helper extension or paste one value from your browser. Rasmai gets only that value, never your password. A Japan account links with its SEGA ID and password, kept encrypted. No SEGA sign-in? Follow a public Kamaitachi profile instead with <code>/login region:Kamaitachi</code>. <code>/delete-account</code> deletes everything Rasmai has on you.",
     "linkingButton": "how linking works",
     "linkingTitle": "Linking your account",
+    "method": "How the predictions and odds are worked out: <link>read the whitepaper</link> (PDF).",
+    "news": "Posts from these accounts go to a channel as soon as they're out, as cards like this one. Japanese posts get an English translation with the original quoted under it, videos and threads come along, and Preformai's posts on both Bluesky and X come through once.",
+    "newsButton": "add Rasmai to your server",
+    "newsCardLabel": "An example news card",
+    "newsFoot": "example card",
+    "newsOwn": "A server can add up to five Bluesky or X accounts of its own too. Setting it up needs Manage Webhooks.",
+    "newsSourcesLabel": "Accounts any server can pick",
+    "newsTitle": "maimai news in your server",
     "metaTitle": "maimai DX rating bot for Discord",
     "openDashboard": "open your dashboard",
     "phoneHint": "On a phone, add the dashboard to your home screen and it opens like an app.",

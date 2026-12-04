@@ -54,7 +54,7 @@
 .image .num { text-align: right; white-space: nowrap; }
 .image-foot { display: flex; justify-content: space-between; gap: 6px 16px; flex-wrap: wrap; margin-top: 14px; padding-top: 10px; border-top: 1px solid #323d6a; font-size: 10.5px; color: #a3acd0; }
 
-/* the feature grid picks its own column count: three wide (nine cards, three full rows), two on a tablet, one on a phone */
+/* the feature grid picks its own column count: three wide (twelve cards, four full rows), two on a tablet, one on a phone */
 .features { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); gap: 0 34px; margin-top: 64px; border-top: 1px solid var(--line); }
 .feature { padding: 26px 0 28px; border-bottom: 1px solid var(--line); min-width: 0; }
 .feature img { display: block; width: 44px; height: 44px; transition: transform .18s cubic-bezier(.2, .8, .2, 1); }
@@ -62,6 +62,22 @@
 .feature h2 { font-family: var(--font-display), sans-serif; font-size: 19px; margin: 14px 0 8px; line-height: 1.25; }
 .feature p { margin: 0 0 12px; color: var(--ink-2); font-size: 15px; line-height: 1.55; }
 .feature code { font-size: 12.5px; }
+
+.image-demo .method { margin: 14px 0 0; }
+
+/* the news card is a Discord message, so it keeps the bot's night look in either theme, like the image above */
+.news { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; align-items: center; margin-top: 54px; }
+.news-copy { min-width: 0; }
+.news-copy p { color: var(--ink-2); margin: 0 0 16px; max-width: 480px; }
+.news-sources { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; padding: 0; list-style: none; }
+.news-sources li { padding: 4px 12px; border-radius: 8px; background: var(--paper-2); font-size: 13.5px; font-weight: 700; }
+.news-card { margin: 0; min-width: 0; padding: 18px 20px 14px; border-left: 4px solid var(--pink); border-radius: 0 10px 10px 0;
+  background: linear-gradient(172deg, #0b1126, #111b40 55%, #1a2858); color: #f4f1ea; box-shadow: 0 24px 60px var(--shade); }
+.news-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 10px; }
+.news-head span { color: #a3acd0; font-size: 13px; }
+.news-card p { margin: 0 0 10px; font-size: 15px; line-height: 1.55; }
+.news-card blockquote { margin: 0 0 12px; padding-left: 10px; border-left: 3px solid #323d6a; color: #a3acd0; font-size: 14px; }
+.news-foot { display: flex; justify-content: space-between; gap: 12px; padding-top: 10px; border-top: 1px solid #323d6a; font-size: 10.5px; color: #a3acd0; }
 
 .split { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; margin-top: 54px; }
 .split > div { min-width: 0; }
@@ -84,7 +100,7 @@
   .image-name { font-size: 20px; white-space: nowrap; }
   .image-figure { font-size: 26px; }
   .features { margin-top: 44px; }
-  .split { grid-template-columns: 1fr; gap: 30px; }
+  .split, .news { grid-template-columns: 1fr; gap: 30px; }
   .split .button { width: auto; }
   .landing .cmds { columns: 1; }
   .section-title { font-size: 23px; }
@@ -104,7 +120,8 @@
   .features { margin-top: 36px; }
   .feature { padding: 20px 0 22px; }
   .feature img { width: 38px; height: 38px; }
-  .split, .commands { margin-top: 40px; }
+  .split, .commands, .news { margin-top: 40px; }
+  .news-card { padding: 14px 14px 12px; }
   .split .button { width: 100%; }
 }
 }

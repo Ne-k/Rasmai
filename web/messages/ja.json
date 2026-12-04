@@ -1503,6 +1503,9 @@
       "b50": "ベスト50とでらっくスコアの星",
       "chart": "譜面を1つ調べる、または配置やレベルで一覧",
       "compare": "フレンドとの比較、またはサーバーのランキング（任意参加）",
+      "favorites": "でらっくすNET のお気に入りと、おすすめの追加（任意）",
+      "news": "maimai のニュースをチャンネルに流す（サーバー管理者向け）",
+      "plates": "バージョンプレートの進み具合と、エリアの報酬",
       "login": "maimaiでらっくすNET のアカウントを連携",
       "new": "あなたのレベルの未プレイ譜面（苦手な配置に絞ることも可）",
       "plan": "次のレーティングの節目までのルート",
@@ -1523,6 +1526,18 @@
     "demoTotal": "合計上昇",
     "eyebrow": "maimai DX のための Discord bot",
     "features": {
+      "area": {
+        "body": "エリアごとの進んだ距離、次の報酬、それを手に入れるまでのプレイ数を表示します。",
+        "title": "エリア"
+      },
+      "favorites": {
+        "body": "おすすめの譜面を Discord やダッシュボードから maimaiでらっくすNET のお気に入りに追加できるので、筐体の選曲画面ですぐに見つかります。オンにするまではオフで、削除するのは Rasmai が追加した曲だけです。",
+        "title": "おすすめをお気に入りに"
+      },
+      "plates": {
+        "body": "各バージョンの全譜面での FC・SSS・AP・FDX。プレートを選ぶと、残りの譜面を近い順に表示します。",
+        "title": "バージョンプレート"
+      },
       "analyze": {
         "body": "スコアを伸ばしたときにレーティングが一番上がる譜面を並べます。",
         "title": "レート上げに詰める譜面"
@@ -1561,9 +1576,17 @@
       }
     },
     "lede": "Rasmai は maimaiでらっくすNET のスコアを読み取り、レーティングを上げるために遊ぶべき譜面を教えてくれます。結果は Discord の画像やWebダッシュボードで確認できます。",
-    "linking": "Discord で <code>/login</code> を実行し、表示されたリンクを開きます。海外版アカウントは SEGA の Aime ゲートウェイにログインし、Aime sign-in helper 拡張機能で承認するか、ブラウザから値を1つ貼り付けます。Rasmai が受け取るのはその値だけで、パスワードは見ません。日本版アカウントは SEGA ID とパスワードで連携し、暗号化して保存します。<code>/delete-account</code> で Rasmai が持つあなたのデータをすべて削除できます。",
+    "linking": "Discord で <code>/login</code> を実行し、表示されたリンクを開きます。海外版アカウントは SEGA の Aime ゲートウェイにログインし、Aime sign-in helper 拡張機能で承認するか、ブラウザから値を1つ貼り付けます。Rasmai が受け取るのはその値だけで、パスワードは見ません。日本版アカウントは SEGA ID とパスワードで連携し、暗号化して保存します。SEGA のログインがない場合は、<code>/login region:Kamaitachi</code> で公開されている Kamaitachi のプロフィールを連携することもできます。<code>/delete-account</code> で Rasmai が持つあなたのデータをすべて削除できます。",
     "linkingButton": "連携のしくみ",
     "linkingTitle": "アカウントの連携",
+    "method": "予測と確率の求め方は<link>ホワイトペーパー</link>（PDF・英語）で説明しています。",
+    "news": "下のアカウントの投稿を、投稿され次第このようなカードでチャンネルに流します。日本語の投稿には英訳が付き、原文はその下に引用されます。動画やスレッドも届き、Preformai が Bluesky と X の両方に出した投稿は一度だけ流れます。",
+    "newsButton": "サーバーに Rasmai を追加",
+    "newsCardLabel": "ニュースカードの例",
+    "newsFoot": "カードの例",
+    "newsOwn": "サーバーごとに、Bluesky や X のアカウントを5つまで追加することもできます。設定には Webhook の管理権限が必要です。",
+    "newsSourcesLabel": "どのサーバーでも選べるアカウント",
+    "newsTitle": "maimai のニュースをサーバーに",
     "metaTitle": "Discord で使える maimai DX レーティングbot",
     "openDashboard": "ダッシュボードを開く",
     "phoneHint": "スマートフォンではダッシュボードをホーム画面に追加すると、アプリのように開けます。",
