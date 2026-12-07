@@ -31,10 +31,10 @@ USER node
 CMD ["node", "server.js"]
 
 # ---------------------------------------------------------------- image renderer
-# Builds blitz/ (Blitz plus the patched crates in blitz/vendor) into the blitz binary, which draws most images in place of
+# Builds rust/blitz/ (Blitz plus the patched crates in rust/blitz/vendor) into the blitz binary, which draws most images in place of
 # Chromium. It builds on the runner's own platform and cross-compiles for the target, since compiling Stylo under
 # emulation takes hours.
-# fontconfig is opened at run time rather than linked (blitz/Cargo.toml turns that on), so the cross build needs no
+# fontconfig is opened at run time rather than linked (rust/blitz/Cargo.toml turns that on), so the cross build needs no
 # target libraries: the bot image has fontconfig, with Playwright's CJK fonts for the characters the site's typefaces lack.
 # Stylo's build script generates its property code with Python, so python3 must be there.
 FROM --platform=$BUILDPLATFORM rust:1.98-bookworm AS blitz
@@ -53,7 +53,7 @@ RUN case "$TARGETARCH" in \
       && echo "$gnu-gcc" > /rust-linker; \
     fi
 WORKDIR /src
-COPY blitz/ ./
+COPY rust/blitz/ ./
 RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
     target="$(cat /rust-target)" \
  && if [ -f /rust-linker ]; then export "CARGO_TARGET_$(echo "$target" | tr a-z- A-Z_)_LINKER=$(cat /rust-linker)"; fi \
@@ -61,11 +61,11 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
  && cp "target/$target/release/blitz" /usr/local/bin/blitz
 
 # ---------------------------------------------------------------- community difficulty fit
-# Builds cohort-fit/, which fits the community difficulty model in place of numpy (rasmai/engine/cohort.py). It starts from
+# Builds rust/cohort-fit/, which fits the community difficulty model in place of numpy (rasmai/engine/cohort.py). It starts from
 # the stage above for its toolchain, target and cross linker; the crate has no dependencies, so it compiles in a second.
 FROM blitz AS cohort-fit
 WORKDIR /cohort-fit
-COPY cohort-fit/ ./
+COPY rust/cohort-fit/ ./
 RUN target="$(cat /rust-target)" \
  && if [ -f /rust-linker ]; then export "CARGO_TARGET_$(echo "$target" | tr a-z- A-Z_)_LINKER=$(cat /rust-linker)"; fi \
  && cargo build --release --locked --target "$target" \

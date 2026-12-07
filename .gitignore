@@ -49,8 +49,8 @@ tools/frame_shots.py
 .env.local
 
 # the Blitz build
-blitz/target/
-cohort-fit/target/
+rust/blitz/target/
+rust/cohort-fit/target/
 
 # packed extension zips
 dist/

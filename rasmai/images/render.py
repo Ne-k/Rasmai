@@ -279,7 +279,7 @@ async def _drop_browser() -> None:
 
 BLITZ_TIMEOUT = 30          # seconds for one page; the largest poster takes about 0.3
 
-# blitz (blitz/) is one long-lived process: started on first use, it keeps its fonts loaded between pages.
+# blitz (rust/blitz/) is one long-lived process: started on first use, it keeps its fonts loaded between pages.
 # The process and the lock that keeps one page in its pipe at a time belong to the event loop that started them; a new
 # loop starts both afresh
 _blitz: Dict[str, Any] = {"path": None, "looked": False, "loop": None, "lock": None, "proc": None}

@@ -22,7 +22,7 @@ LIST_Z = 1.0                   # a chart reads harder/easier only when its offse
 LIST_MIN_GAP = 0.10            # ... and the beat rate at least this far (ten points) from the expected one
 BAND = 0.5                     # a chart is compared with the charts within this many levels of its constant
 
-# The fit as a compiled program (cohort-fit/), which the Docker image installs here. On ten thousand players it takes about
+# The fit as a compiled program (rust/cohort-fit/), which the Docker image installs here. On ten thousand players it takes about
 # 0.15 seconds and 100 MB where the numpy code below takes 5 to 10 seconds and 700 MB, and that code still runs wherever
 # the program is missing or fails. Empty means numpy only. The bot runs only this path, never a "cohort-fit" found on PATH.
 FIT_BINARY = os.environ.get("RASMAI_COHORT_FIT", "/usr/local/bin/cohort-fit").strip()

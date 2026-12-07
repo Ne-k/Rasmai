@@ -288,7 +288,7 @@ of a game owned by SEGA, which is not affiliated with this project and does not 
 
 ## Blitz and the crates it draws with
 
-`blitz/vendor` holds seven crates as published on crates.io, changed so the bot's images draw as they do in Chromium. Each
+`rust/blitz/vendor` holds seven crates as published on crates.io, changed so the bot's images draw as they do in Chromium. Each
 crate's folder holds its licence text (`LICENSE`, or `LICENSE-MIT` and `LICENSE-APACHE`), taken from its upstream repository
 at the commit it was published from. Stylo is under the Mozilla Public License 2.0 (`stylo/LICENSE`), and its changed files
 are here in source, as that licence asks.

@@ -93,13 +93,13 @@ copy .env.example .env          # fill in DISCORD_TOKEN
 python -m rasmai
 ```
 
-That draws the images with Chromium. The Docker image draws most of them with [Blitz](https://github.com/DioxusLabs/blitz) instead, about four times faster; `blitz/vendor` holds the patched crates as source. To use it locally too, with Rust installed:
+That draws the images with Chromium. The Docker image draws most of them with [Blitz](https://github.com/DioxusLabs/blitz) instead, about four times faster; `rust/blitz/vendor` holds the patched crates as source. To use it locally too, with Rust installed:
 
 ```bash
-cargo build --release --manifest-path blitz/Cargo.toml
+cargo build --release --manifest-path rust/blitz/Cargo.toml
 ```
 
-and set `RASMAI_RENDERER` to `blitz/target/release/blitz` (`.exe` on Windows). Chromium still draws any page Blitz fails on.
+and set `RASMAI_RENDERER` to `rust/blitz/target/release/blitz` (`.exe` on Windows). Chromium still draws any page Blitz fails on.
 
 The site is a Next.js app in `web/`, run as its own server:
 
@@ -219,7 +219,7 @@ rasmai/
   storage/      SQLite
   web/          the internal API the site calls
 web/            the Next.js site
-blitz/          the patched Blitz that draws most of the images
+rust/           blitz (the patched Blitz that draws most of the images) and cohort-fit (the difficulty fit)
 brand/          avatar, icons, emoji pack 
 dev.py          set up and run both halves
 ```
