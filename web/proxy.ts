@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { AI_CRAWLER_AGENT } from "@/lib/crawlers";
 import { buttons, embed, headline, say, serialise } from "@/lib/embed";
 
 // the link-preview fetchers of chat apps and social sites; search engines are left out, so they index the PDF itself
@@ -9,7 +10,10 @@ const DESCRIPTION = "How Rasmai works out which charts will raise your rating, b
 
 /** A PDF cannot carry an embed, so a previewer asking for the whitepaper gets the tags for one instead. People still get the PDF. */
 export function proxy(request: NextRequest) {
-  if (!PREVIEWERS.test(request.headers.get("user-agent") ?? "")) return NextResponse.next();
+  const agent = request.headers.get("user-agent") ?? "";
+  // robots.txt is left out of the matcher, so a refused crawler can still read why
+  if (AI_CRAWLER_AGENT.test(agent)) return new NextResponse("Forbidden", { status: 403, headers: { "Content-Type": "text/plain" } });
+  if (request.nextUrl.pathname !== "/whitepaper.pdf" || !PREVIEWERS.test(agent)) return NextResponse.next();
   const site = (process.env.MAIMAI_PUBLIC_URL ?? "https://rasmai.lol").trim().replace(/\/+$/, "");
   const pdf = `${site}/whitepaper.pdf`;
   const card = serialise(embed("#ff5c9f", [
@@ -34,4 +38,4 @@ ${card ? `<script id="discord:component-embed" type="application/json">${card}</
   });
 }
 
-export const config = { matcher: "/whitepaper.pdf" };
+export const config = { matcher: "/((?!robots\\.txt$).*)" };

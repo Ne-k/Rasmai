@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next";
+import { AI_CRAWLERS } from "@/lib/crawlers";
 import { env } from "@/lib/env";
 
 export const dynamic = "force-dynamic";
@@ -14,6 +15,7 @@ export default function robots(): MetadataRoute.Robots {
         // a sign-in step. None of it should turn up in a search result.
         disallow: ["/me", "/me/", "/p/", "/connect", "/connected", "/oauth", "/developers", "/link/?", "/api/", "/auth/", "/invite"],
       },
+      { userAgent: AI_CRAWLERS, disallow: "/" },
     ],
     sitemap: `${site}/sitemap.xml`,
     host: site,

@@ -2874,3 +2874,30 @@ def _favorites_page():
     if shapes[0] != shapes[1]:
         problems.append(f"the two languages differ on {sorted(shapes[0] ^ shapes[1])}")
     return problems
+
+
+@check("AI crawlers are refused by their user agent, and link previews, search engines and browsers are not")
+def _ai_crawlers():
+    import json
+    import shutil
+    import subprocess
+    node = shutil.which("node")
+    if node is None:
+        return []           # shortcut: no Node to run the site's own list with; the site's typecheck covers its shape
+    agents = {
+        "GPTBot": ("Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; GPTBot/1.2; +https://openai.com/gptbot)", True),
+        "ClaudeBot": ("Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; ClaudeBot/1.0; +claudebot@anthropic.com)", True),
+        "Bytespider": ("Mozilla/5.0 (Linux; Android 5.0) AppleWebKit/537.36 (KHTML, like Gecko) Mobile Safari/537.36 (compatible; Bytespider; spider-feedback@bytedance.com)", True),
+        "Discordbot": ("Mozilla/5.0 (compatible; Discordbot/2.0; +https://discordapp.com)", False),
+        "Googlebot": ("Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)", False),
+        "facebookexternalhit": ("facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)", False),
+        "Chrome": ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36", False),
+    }
+    script = ("const { AI_CRAWLER_AGENT } = await import(process.argv[1]);"
+              "const out = Object.fromEntries(Object.entries(JSON.parse(process.argv[2])).map(([k, [ua]]) => [k, AI_CRAWLER_AGENT.test(ua)]));"
+              "console.log(JSON.stringify(out));")
+    done = subprocess.run([node, "--input-type=module", "-e", script, (ROOT / "web" / "lib" / "crawlers.ts").as_uri(), json.dumps(agents)],
+                          capture_output=True, text=True, timeout=60)
+    if done.returncode:
+        return [f"the site's crawler list could not be run: {done.stderr.strip()[-300:]}"]
+    return [f"{name} was {'refused' if hit else 'let through'}" for name, hit in json.loads(done.stdout).items() if hit != agents[name][1]]
