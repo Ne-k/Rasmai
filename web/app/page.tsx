@@ -33,17 +33,11 @@ export async function generateMetadata(): Promise<Metadata> {
 // the marks and command names are not words; the titles and descriptions come from the translations by key
 const FEATURES = [
   { key: "analyze", mark: "rank_sssp", command: "/analyze" },
-  { key: "difficulty", mark: "up", command: "/analyze challenge" },
   { key: "plan", mark: "best50", command: "/plan" },
   { key: "session", mark: "plays", command: "/session" },
-  { key: "new", mark: "new", command: "/new focus" },
+  { key: "new", mark: "new", command: "/new" },
   { key: "profile", mark: "pb", command: "/profile" },
-  { key: "chart", mark: "diff_master", command: "/chart  /charts" },
-  { key: "progress", mark: "rasmai", command: "/progress" },
-  { key: "check", mark: "festival", command: "/charts  /recent play:1" },
-  { key: "plates", mark: "plate", command: "/plates" },
-  { key: "area", mark: "area", command: "/area" },
-  { key: "favorites", mark: "dxstar", command: "/favorites" },
+  { key: "plates", mark: "plate", command: "/plates  /area" },
 ] as const;
 
 // the accounts every server can pick (SOURCES in rasmai/scraping/news.py); names, so not translated
@@ -57,24 +51,6 @@ const NEWS_SAMPLE = {
   text: "Scheduled maintenance: ALL.Net services will be unavailable from 2:00 to 6:00 JST. Online play and maimai DX NET can't be used during that time.",
   original: "【メンテナンスのお知らせ】2:00〜6:00の間、ALL.Netサービスを停止いたします。",
 };
-
-const COMMANDS = [
-  ["/login", "login"],
-  ["/analyze", "analyze"],
-  ["/plan", "plan"],
-  ["/session", "session"],
-  ["/new", "new"],
-  ["/chart  /charts", "chart"],
-  ["/b50  /dxscore", "b50"],
-  ["/recent", "recent"],
-  ["/progress", "progress"],
-  ["/compare  /leaderboard", "compare"],
-  ["/plates  /area", "plates"],
-  ["/favorites", "favorites"],
-  ["/news subscribe", "news"],
-  ["/random  /profile  /export", "random"],
-  ["/settings  /invite", "settings"],
-] as const;
 
 // what the site is, in the shape search engines read. Only facts that are on the page anyway.
 const STRUCTURED = {
@@ -214,15 +190,17 @@ export default async function LandingPage() {
           </article>
         ))}
       </section>
+      <p className="all-commands">
+        <a href="/commands/">{t("allCommands")} →</a>
+      </p>
 
       <section className="news" aria-labelledby="news-title">
         <div className="news-copy">
           <h2 className="section-title" id="news-title">{t("newsTitle")}</h2>
-          <p>{t("news")}</p>
+          <p>{t.rich("news", tags)}</p>
           <ul className="news-sources" aria-label={t("newsSourcesLabel")}>
             {NEWS_SOURCES.map((name) => <li key={name}>{name}</li>)}
           </ul>
-          <p className="hint">{t("newsOwn")}</p>
           <a className="button" href="/invite">{t("newsButton")}</a>
         </div>
         <figure className="news-card" aria-label={t("newsCardLabel")}>
@@ -254,22 +232,7 @@ export default async function LandingPage() {
           <a className="button ghost" href="/me/">
             {signedIn ? t("dashboardButton") : t("signInMore")}
           </a>
-          <p className="hint" style={{ marginTop: 14 }}>
-            {t("phoneHint")}
-          </p>
         </div>
-      </section>
-
-      <section className="commands">
-        <h2 className="section-title">{t("commandsTitle")}</h2>
-        <ul className="cmds">
-          {COMMANDS.map(([cmd, key]) => (
-            <li key={cmd}>
-              <code>{cmd}</code>
-              <span>{t(`commands.${key}`)}</span>
-            </li>
-          ))}
-        </ul>
       </section>
       </main>
 

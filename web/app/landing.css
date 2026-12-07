@@ -18,7 +18,7 @@
   50% { transform: scale(1.04); }
 }
 
-.image-demo { margin-top: 54px; }
+.image-demo { margin-top: 72px; }
 .image {
   /* one of the bot's images, which are the night theme in either */
   background: linear-gradient(172deg, #0b1126, #111b40 55%, #1a2858); color: #f4f1ea; border-radius: 12px; padding: 22px 26px 16px;
@@ -54,9 +54,9 @@
 .image .num { text-align: right; white-space: nowrap; }
 .image-foot { display: flex; justify-content: space-between; gap: 6px 16px; flex-wrap: wrap; margin-top: 14px; padding-top: 10px; border-top: 1px solid #323d6a; font-size: 10.5px; color: #a3acd0; }
 
-/* the feature grid picks its own column count: three wide (twelve cards, four full rows), two on a tablet, one on a phone */
-.features { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); gap: 0 34px; margin-top: 64px; border-top: 1px solid var(--line); }
-.feature { padding: 26px 0 28px; border-bottom: 1px solid var(--line); min-width: 0; }
+/* the feature grid picks its own column count: three wide (six cards, two full rows), two on a tablet, one on a phone */
+.features { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 0 48px; margin-top: 96px; }
+.feature { padding: 30px 0 34px; min-width: 0; }
 .feature img { display: block; width: 44px; height: 44px; transition: transform .18s cubic-bezier(.2, .8, .2, 1); }
 .feature:hover img { transform: translateY(-3px) rotate(-6deg); }
 .feature h2 { font-family: var(--font-display), sans-serif; font-size: 19px; margin: 14px 0 8px; line-height: 1.25; }
@@ -66,9 +66,10 @@
 .image-demo .method { margin: 14px 0 0; }
 
 /* the news card is a Discord message, so it keeps the bot's night look in either theme, like the image above */
-.news { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; align-items: center; margin-top: 54px; }
+.news { display: grid; grid-template-columns: 1fr 1fr; gap: 56px; align-items: center; margin-top: 96px; }
 .news-copy { min-width: 0; }
 .news-copy p { color: var(--ink-2); margin: 0 0 16px; max-width: 480px; }
+.news-copy code { white-space: nowrap; }
 .news-sources { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; padding: 0; list-style: none; }
 .news-sources li { padding: 4px 12px; border-radius: 8px; background: var(--paper-2); font-size: 13.5px; font-weight: 700; }
 .news-card { margin: 0; min-width: 0; padding: 18px 20px 14px; border-left: 4px solid var(--pink); border-radius: 0 10px 10px 0;
@@ -79,16 +80,12 @@
 .news-card blockquote { margin: 0 0 12px; padding-left: 10px; border-left: 3px solid #323d6a; color: #a3acd0; font-size: 14px; }
 .news-foot { display: flex; justify-content: space-between; gap: 12px; padding-top: 10px; border-top: 1px solid #323d6a; font-size: 10.5px; color: #a3acd0; }
 
-.split { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; margin-top: 54px; }
+.split { display: grid; grid-template-columns: 1fr 1fr; gap: 56px; margin-top: 96px; }
 .split > div { min-width: 0; }
 .split p { color: var(--ink-2); margin: 0 0 18px; max-width: 480px; }
 .section-title { font-family: var(--font-display), sans-serif; font-size: 26px; margin: 0 0 10px; letter-spacing: -0.3px; }
 
-.commands { margin-top: 54px; }
-.landing .cmds { columns: 340px 3; column-gap: 40px; margin-top: 4px; }
-.landing .cmds li { break-inside: avoid; }
-.landing .cmds code { white-space: nowrap; }
-.landing .cmds span { color: var(--ink-2); }
+.all-commands { margin: 6px 0 0; font-weight: 700; }
 
 @media (max-width: 860px) {
   .hero { grid-template-columns: 1fr; gap: 20px; margin-top: 34px; }
@@ -99,10 +96,9 @@
   .image-eyebrow { display: none; }
   .image-name { font-size: 20px; white-space: nowrap; }
   .image-figure { font-size: 26px; }
-  .features { margin-top: 44px; }
+  .features, .news, .split { margin-top: 64px; }
   .split, .news { grid-template-columns: 1fr; gap: 30px; }
   .split .button { width: auto; }
-  .landing .cmds { columns: 1; }
   .section-title { font-size: 23px; }
 }
 
@@ -117,10 +113,9 @@
   .image td.num { white-space: normal; }
   .image td.num b { display: block; }
   .image-foot span:last-child { display: none; }
-  .features { margin-top: 36px; }
-  .feature { padding: 20px 0 22px; }
+  .features, .news, .split { margin-top: 48px; }
+  .feature { padding: 22px 0 24px; }
   .feature img { width: 38px; height: 38px; }
-  .split, .commands, .news { margin-top: 40px; }
   .news-card { padding: 14px 14px 12px; }
   .split .button { width: 100%; }
 }

@@ -1491,6 +1491,7 @@
   },
   "home": {
     "addToDiscord": "add to Discord",
+    "allCommands": "See every command",
     "columns": {
       "achievement": "Achievement",
       "chart": "Chart",
@@ -1498,25 +1499,7 @@
       "odds": "Odds",
       "rank": "Rank"
     },
-    "commands": {
-      "analyze": "what to grind, at the difficulty you pick",
-      "b50": "your best 50 and DX score stars",
-      "chart": "look up one chart, or list charts by pattern or level",
-      "compare": "you vs a friend, or a server leaderboard (opt-in)",
-      "favorites": "your DX NET favorites, and adding picks to them (opt-in)",
-      "news": "maimai news posted in a channel, for server managers",
-      "plates": "version plate progress, and area travel rewards",
-      "login": "link your maimai DX NET account",
-      "new": "unplayed charts at your level, with an option to focus on weak spots",
-      "plan": "a route to your next rating milestone",
-      "progress": "your rating over time and when you'll hit the next thousand",
-      "random": "a random chart, how you play, a copy of your data",
-      "recent": "your recent plays, or one play in detail with play:1",
-      "session": "plan your credits for a session",
-      "settings": "your defaults and daily score check, and the invite link"
-    },
-    "commandsTitle": "Commands",
-    "dashboard": "Sign in with Discord to see your rating over time, how you play, your best 50, all your scores with filters, the same picks as the bot, and 40 unplayed charts to try.",
+    "dashboard": "Sign in with Discord for your rating over time, every score with filters and the same picks as the bot.",
     "dashboardButton": "open the dashboard",
     "dashboardTitle": "The dashboard",
     "demoEyebrow": "what to play next",
@@ -1526,70 +1509,44 @@
     "demoTotal": "total gain",
     "eyebrow": "A Discord bot for maimai DX",
     "features": {
-      "area": {
-        "body": "Your distance in each area of area travel, the next reward and how many plays away it is.",
-        "title": "Area travel"
-      },
-      "favorites": {
-        "body": "Add the charts it picks to your maimai DX NET favorites from Discord or the dashboard, so they're waiting in the song list at the cab. It's off until you turn it on, and it only ever removes songs it added.",
-        "title": "Picks in your favorites"
-      },
-      "plates": {
-        "body": "FC, SSS, AP and FDX on every chart of a version. Pick a plate to see the charts it still needs, closest first.",
-        "title": "Version plates"
-      },
       "analyze": {
-        "body": "Lists the charts where a better score would raise your rating the most.",
-        "title": "What to grind for rating"
-      },
-      "chart": {
-        "body": "Shows your score, the predicted score, what each rank is worth and the chart's patterns. The song's other difficulties and a score history graph are a button away. You can also browse every chart with a given pattern.",
-        "title": "Look up a chart"
-      },
-      "check": {
-        "body": "Pattern tags show what's in a chart before you play it. After a play, the play log shows every judgement so you can see where you lost points.",
-        "title": "Check your plays"
-      },
-      "difficulty": {
-        "body": "Easier gives safer targets, Balanced the best expected gain, Challenging bigger gains that are still doable. Switch it from a dropdown on the reply.",
-        "title": "Pick how hard you want it"
-      },
-      "new": {
-        "body": "Charts you haven't played yet that fit your level, with a guess at what you'd score first try. Add a focus to lean toward patterns you're weak or strong at.",
-        "title": "New charts to try"
+        "body": "The charts where a better score raises your rating most, at the difficulty you pick.",
+        "title": "What to grind"
       },
       "plan": {
-        "body": "A list of targets that add up to your next rating milestone, with the odds for each and a running total.",
+        "body": "Targets that add up to your next rating milestone, with the odds for each.",
         "title": "Plan your next thousand"
       },
+      "session": {
+        "body": "Tell it how many credits you have and it plans each one, warm-ups first.",
+        "title": "Plan a session"
+      },
+      "new": {
+        "body": "Unplayed charts at your level, with a guess at your first score.",
+        "title": "New charts to try"
+      },
       "profile": {
-        "body": "Your scores grouped by chart pattern and compared to your own curve. It also shows how well the predictions have matched your new bests.",
+        "body": "Your scores by chart pattern, against your own curve.",
         "title": "Where you lose points"
       },
-      "progress": {
-        "body": "Your rating over time, how fast it's going up, when you'd hit each milestone at that pace, and how many credits the route would take.",
-        "title": "Track your rating"
-      },
-      "session": {
-        "body": "Tell it how many credits you have and it plans each one, warm-ups first. A chart only repeats if you missed it the first time, and you can see how much rating the session could get you.",
-        "title": "Plan a session"
+      "plates": {
+        "body": "What each version plate still needs, and how far each area's next reward is.",
+        "title": "Plates and area travel"
       }
     },
     "lede": "Rasmai looks at your maimai DX NET scores and tells you which charts to play to raise your rating. You get the results as images in Discord or on the web dashboard.",
-    "linking": "Run <code>/login</code> in Discord and follow the link. For an International account you sign in at SEGA's Aime gateway, then approve in the Aime sign-in helper extension or paste one value from your browser. Rasmai gets only that value, never your password. A Japan account links with its SEGA ID and password, kept encrypted. No SEGA sign-in? Follow a public Kamaitachi profile instead with <code>/login region:Kamaitachi</code>. <code>/delete-account</code> deletes everything Rasmai has on you.",
+    "linking": "Run <code>/login</code> in Discord and follow the link. An International account links without giving Rasmai its password, a Japan account's is kept encrypted, and <code>/delete-account</code> removes everything Rasmai has on you.",
     "linkingButton": "how linking works",
     "linkingTitle": "Linking your account",
+    "metaTitle": "maimai DX rating bot for Discord",
     "method": "How the predictions and odds are worked out: <link>read the whitepaper</link> (PDF).",
-    "news": "Posts from these accounts go to a channel as soon as they're out, as cards like this one. Japanese posts get an English translation with the original quoted under it, videos and threads come along, and Preformai's posts on both Bluesky and X come through once.",
+    "news": "Posts from these accounts reach your channel as soon as they're out, with English under Japanese posts. Set it up with <code>/news subscribe</code>.",
     "newsButton": "add Rasmai to your server",
     "newsCardLabel": "An example news card",
     "newsFoot": "example card",
-    "newsOwn": "A server can add up to five Bluesky or X accounts of its own too. Setting it up needs Manage Webhooks.",
     "newsSourcesLabel": "Accounts any server can pick",
     "newsTitle": "maimai news in your server",
-    "metaTitle": "maimai DX rating bot for Discord",
     "openDashboard": "open your dashboard",
-    "phoneHint": "On a phone, add the dashboard to your home screen and it opens like an app.",
     "signInButton": "sign in or sign up",
     "signInMore": "sign in or sign up",
     "title": "See which charts to <em>play next</em>."
