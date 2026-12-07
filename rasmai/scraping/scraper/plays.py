@@ -1,4 +1,3 @@
-from bs4 import BeautifulSoup
 from typing import List, Dict, Tuple, Any
 import re
 import time
@@ -6,6 +5,7 @@ import urllib.parse
 import logging
 
 from rasmai.config import PLAY_COUNT_FETCH_LIMIT, PLAY_COUNT_UNKNOWN, get_maimai_base_url
+from rasmai.scraping.scraper.markup import attr, parse, select, select_one, text
 
 logger = logging.getLogger(__name__)
 
@@ -86,11 +86,11 @@ class PlaylogPages:
         :type html: str
         :rtype: Dict[str, int]
         """
-        soup = BeautifulSoup(html, "html.parser")
+        tree = parse(html)
         pattern = re.compile(r"(?:PLAY\s*COUNT|プレイ回数|游玩次数|遊玩次數)\s*[:：]?\s*([\d,]+)", re.I)
         counts: Dict[str, int] = {}
-        for image in soup.select("img[src*='diff_']"):
-            src = image.get("src", "")
+        for image in tree.css("img[src*='diff_']"):
+            src = attr(image, "src")
             if "utage" in src:
                 difficulty = "utage"
             elif "remaster" in src:
@@ -111,9 +111,9 @@ class PlaylogPages:
                 container = container.parent
                 if container is None:
                     break
-                if len(container.select("img[src*='diff_']")) > 1:
+                if len(select(container, "img[src*='diff_']")) > 1:
                     break
-                match = pattern.search(container.get_text(" ", strip=True))
+                match = pattern.search(text(container, " "))
                 if match:
                     found = int(match.group(1).replace(",", ""))
                     break
@@ -141,7 +141,7 @@ class PlaylogPages:
         return self._parse_playlog_detail(html)
 
     def _parse_playlog_detail(self, html: str) -> Dict[str, Any]:
-        soup = BeautifulSoup(html, "html.parser")
+        tree = parse(html)
 
         def number(text: str) -> int:
             digits = re.sub(r"[^\d]", "", text or "")
@@ -152,27 +152,27 @@ class PlaylogPages:
             return (number(match.group(1)), number(match.group(2))) if match else (0, 0)
 
         detail: Dict[str, Any] = {"fast": 0, "late": 0, "notes": {}}
-        fl = [n.get_text(" ", strip=True) for n in soup.select(".playlog_fl_block .p_t_5")]
+        fl = [text(n, " ") for n in tree.css(".playlog_fl_block .p_t_5")]
         if len(fl) >= 2:
             detail["fast"], detail["late"] = number(fl[0]), number(fl[1])
-        scores = [d.get_text(" ", strip=True) for d in soup.select(".playlog_score_block > div")]
+        scores = [text(d, " ") for d in tree.css(".playlog_score_block > div")]
         detail["dx_score"], detail["max_dx_score"] = pair(scores[0]) if scores else (0, 0)
         detail["combo"], detail["max_combo"] = pair(scores[1]) if len(scores) > 1 else (0, 0)
         detail["sync"], detail["max_sync"] = pair(scores[2]) if len(scores) > 2 else (0, 0)
-        rating = soup.select_one(".playlog_rating_detail_block .rating_block")
-        detail["rating"] = number(rating.get_text(" ", strip=True)) if rating else 0
-        change = soup.select_one(".playlog_rating_detail_block span")
-        change_match = re.search(r"([+-]\d+)", change.get_text(" ", strip=True)) if change else None
+        rating = tree.css_first(".playlog_rating_detail_block .rating_block")
+        detail["rating"] = number(text(rating, " ")) if rating else 0
+        change = tree.css_first(".playlog_rating_detail_block span")
+        change_match = re.search(r"([+-]\d+)", text(change, " ")) if change else None
         detail["rating_change"] = int(change_match.group(1)) if change_match else 0
-        achievement = soup.select_one(".playlog_achievement_txt")
-        ach_match = re.search(r"(\d+\.?\d*)%", achievement.get_text("", strip=True)) if achievement else None
+        achievement = tree.css_first(".playlog_achievement_txt")
+        ach_match = re.search(r"(\d+\.?\d*)%", text(achievement, "")) if achievement else None
         detail["achievement"] = float(ach_match.group(1)) if ach_match else 0.0
-        for row in soup.select(".playlog_notes_detail tr"):
-            icon = row.select_one("img")
-            cells = [c.get_text(" ", strip=True) for c in row.find_all(["th", "td"])]
+        for row in tree.css(".playlog_notes_detail tr"):
+            icon = select_one(row, "img")
+            cells = [text(c, " ") for c in select(row, "th, td")]
             if not icon or len(cells) < 5:
                 continue
-            kind = icon.get("src", "").split("/")[-1].split(".")[0].lower()
+            kind = attr(icon, "src").split("/")[-1].split(".")[0].lower()
             if kind not in ("tap", "hold", "slide", "touch", "break"):
                 continue
             critical, perfect, great, good, miss = cells[-5:]
@@ -180,7 +180,7 @@ class PlaylogPages:
                 "critical": number(critical), "perfect": number(perfect), "great": number(great),
                 "good": number(good), "miss": number(miss),
             }
-        subtitles = [s.get_text(" ", strip=True) for s in soup.select(".sub_title span")]
+        subtitles = [text(s, " ") for s in tree.css(".sub_title span")]
         detail["track"] = subtitles[0] if subtitles else ""
         detail["played_at"] = subtitles[1] if len(subtitles) > 1 else ""
         return detail

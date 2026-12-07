@@ -8,7 +8,7 @@ from rasmai.engine import insights
 from rasmai.config import get_maimai_base_url
 from rasmai.storage.models import PlayerInfo, Recommendation, SongInfo
 from rasmai.scraping.otoge import CachedOtogeDB
-from rasmai.scraping.scraper.session import SessionRejected, download_image_base64
+from rasmai.scraping.scraper.session import SessionRejected
 from rasmai.scraping.scraper.areas import AreaPages
 from rasmai.scraping.scraper.nameplates import cache_nameplate
 from rasmai.scraping.scraper.profile import ProfilePages
@@ -87,11 +87,7 @@ class MaimaiRatingAnalyzer(ScorePages, AreaPages, PlaylogPages, ProfilePages):
 
         base_url = get_maimai_base_url(region)
         referer = f"{base_url}/maimai-mobile/"
-        player_data_html = self._fetch_official_html(session, f"{base_url}/maimai-mobile/playerData/", referer)
-        player, _ = self._parse_official_player_info(player_data_html, region)
-        player.region = region
-        if getattr(self, "_official_cookie_header", ""):
-            player.avatar_base64 = download_image_base64(player.icon_url, self._official_cookie_header)
+        # the sign-in has just read playerData and the icon, so neither is fetched a second time
         player.nameplate_url = player.nameplate_url or self._read_nameplate(session, region)
         # cached now, while the session is at hand, in case the picture wants it
         cache_nameplate(player.nameplate_url, getattr(self, "_official_cookie_header", ""))

@@ -1,4 +1,4 @@
-from typing import Any, Dict
+from typing import Any, Dict, Tuple
 import logging
 import re
 import unicodedata
@@ -17,10 +17,24 @@ def _covers(db: Any):
     return ((key, data['cover']) for key, data in db.songs_data.items() if isinstance(data, dict) and data.get('cover'))
 
 
+# memo of answers for the current song table; dropped when the table is replaced
+# a score page asks for about 1000 titles and a miss scans the whole table
+_answers: Tuple[Any, Dict[str, Dict]] = (None, {})
+
+
 def search_song(db: Any, song_name: str) -> Dict:
+    global _answers
     if not song_name:
         return {}
+    table, known = _answers
+    if table is not db.songs_data or len(known) > 20000:
+        table, known = _answers = (db.songs_data, {})
+    if song_name not in known:
+        known[song_name] = _search_song(db, song_name)
+    return known[song_name]
 
+
+def _search_song(db: Any, song_name: str) -> Dict:
     logger.debug(f"Searching for song: '{song_name}'")
     song_name_lower = _fold(song_name).strip()
 

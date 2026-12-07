@@ -1,10 +1,10 @@
-from bs4 import BeautifulSoup
 from datetime import datetime
 from typing import List, Dict, Optional, Any
 import re
 import logging
 
 from rasmai.config import get_maimai_base_url
+from rasmai.scraping.scraper.markup import attr, parse, select_one, text
 from rasmai.scraping.scraper.session import cookie_jar_to_header
 from rasmai.scraping.scraper.area_images import _period_bounds, cache_area_image
 
@@ -15,7 +15,7 @@ class AreaPages:
     """Reading the area travel map, its events and the ones that have ended."""
 
     def _parse_official_event_data(self, html: str, region: str) -> Dict[str, Any]:
-        soup = BeautifulSoup(html, "html.parser")
+        tree = parse(html)
         base_url = get_maimai_base_url(region)
 
         def parse_period(period_str: Optional[str]) -> Optional[List[int]]:
@@ -34,21 +34,21 @@ class AreaPages:
             return [int(start.timestamp() * 1000), int(end.timestamp() * 1000)]
 
         area_events: List[Dict[str, Any]] = []
-        for block in soup.select(".m_10.m_t_0.f_0"):
-            name_element = block.select_one(".map_name_block_inner")
-            basic_block = block.select_one(".basic_block")
-            image_element = block.select_one("img.w_180")
+        for block in tree.css(".m_10.m_t_0.f_0"):
+            name_element = select_one(block, ".map_name_block_inner")
+            basic_block = select_one(block, ".basic_block")
+            image_element = select_one(block, "img.w_180")
             if not name_element or not basic_block or not image_element:
                 continue
 
-            image_src = image_element.get("src", "")
+            image_src = attr(image_element, "src")
             image_url = image_src if image_src.startswith("http") else f"{base_url}{image_src}"
             # the small line under the distance: "NEXT REWARD <n> Km" while travelling, "--" once every reward is
             # taken, a first-play gift note before the first play, and nothing at all on the area being travelled
             # when the site shows its running total instead
-            note_element = block.select_one(".f_11")
-            reward_element = note_element.select_one(".f_14") if note_element else None
-            reward_text = reward_element.get_text(" ", strip=True) if reward_element else ""
+            note_element = select_one(block, ".f_11")
+            reward_element = select_one(note_element, ".f_14") if note_element else None
+            reward_text = text(reward_element, " ") if reward_element else ""
             state = "in_progress"
             next_reward_distance: Optional[int] = None
             if note_element is not None and reward_element is None:
@@ -60,29 +60,29 @@ class AreaPages:
                 next_reward_distance = int(digits) if digits else None    # 0 means a reward is waiting at this distance
 
             area_events.append({
-                "name": name_element.get_text(" ", strip=True),
-                "currentDistance": int(re.sub(r"[^\d]", "", basic_block.get_text(" ", strip=True)) or "0"),
+                "name": text(name_element, " "),
+                "currentDistance": int(re.sub(r"[^\d]", "", text(basic_block, " ")) or "0"),
                 "nextRewardDistance": next_reward_distance,
                 "state": state,
                 "imageUrl": image_url,
             })
 
         event_area_events: List[Dict[str, Any]] = []
-        for block in soup.select(".eventmap_container"):
-            name_element = block.select_one(".map_name_block_inner")
-            basic_block = block.select_one(".basic_block")
-            image_element = block.select_one("img.w_180")
+        for block in tree.css(".eventmap_container"):
+            name_element = select_one(block, ".map_name_block_inner")
+            basic_block = select_one(block, ".basic_block")
+            image_element = select_one(block, "img.w_180")
             if not name_element or not basic_block or not image_element:
                 continue
 
-            image_src = image_element.get("src", "")
+            image_src = attr(image_element, "src")
             image_url = image_src if image_src.startswith("http") else f"{base_url}{image_src}"
             # the small line under the distance: "NEXT REWARD <n> Km" while travelling, "--" once every reward is
             # taken, a first-play gift note before the first play, and nothing at all on the area being travelled
             # when the site shows its running total instead
-            note_element = block.select_one(".f_11")
-            reward_element = note_element.select_one(".f_14") if note_element else None
-            reward_text = reward_element.get_text(" ", strip=True) if reward_element else ""
+            note_element = select_one(block, ".f_11")
+            reward_element = select_one(note_element, ".f_14") if note_element else None
+            reward_text = text(reward_element, " ") if reward_element else ""
             state = "in_progress"
             next_reward_distance: Optional[int] = None
             if note_element is not None and reward_element is None:
@@ -93,12 +93,12 @@ class AreaPages:
                 digits = re.sub(r"[^\d]", "", reward_text)
                 next_reward_distance = int(digits) if digits else None    # 0 means a reward is waiting at this distance
 
-            period_element = block.select_one(".t_r.f_11.white")
-            event_period = parse_period(period_element.get_text(" ", strip=True) if period_element else None)
+            period_element = select_one(block, ".t_r.f_11.white")
+            event_period = parse_period(text(period_element, " ") if period_element else None)
 
             event_area_events.append({
-                "name": name_element.get_text(" ", strip=True),
-                "currentDistance": int(re.sub(r"[^\d]", "", basic_block.get_text(" ", strip=True)) or "0"),
+                "name": text(name_element, " "),
+                "currentDistance": int(re.sub(r"[^\d]", "", text(basic_block, " ")) or "0"),
                 "nextRewardDistance": next_reward_distance,
                 "state": state,
                 "imageUrl": image_url,
@@ -116,19 +116,21 @@ class AreaPages:
         :type region: str
         :rtype: List[Dict[str, Any]]
         """
-        soup = BeautifulSoup(html, "html.parser")
+        tree = parse(html)
         base_url = get_maimai_base_url(region)
         ended: List[Dict[str, Any]] = []
-        for name_element in soup.select(".map_name_block_s_inner"):
+        for name_element in tree.css(".map_name_block_s_inner"):
             block = name_element.parent.parent if name_element.parent else None      # the .w_250 column beside the banner
             if block is None:
                 continue
-            name = name_element.get_text(" ", strip=True)
+            name = text(name_element, " ")
             if not name:
                 continue
-            period = _period_bounds(block.get_text(" ", strip=True))
-            banner = block.find_previous_sibling("img")
-            image_src = str(banner.get("src", "") if banner else "").strip()
+            period = _period_bounds(text(block, " "))
+            banner = block.prev
+            while banner is not None and banner.tag != "img":
+                banner = banner.prev
+            image_src = attr(banner, "src").strip() if banner else ""
             image_url = image_src if image_src.startswith("http") else (f"{base_url}{image_src}" if image_src else "")
             ended.append({"name": name, "eventPeriod": period, "imageUrl": image_url, "state": "ended"})
         return ended

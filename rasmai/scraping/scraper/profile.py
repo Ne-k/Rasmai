@@ -1,4 +1,3 @@
-from bs4 import BeautifulSoup
 from typing import List, Dict, Tuple, Any
 from urllib.parse import urljoin
 import re
@@ -6,6 +5,7 @@ import logging
 
 from rasmai.config import BROWSER_USER_AGENT, get_maimai_base_url, region_supported, unsupported_region_text
 from rasmai.storage.models import PlayerInfo
+from rasmai.scraping.scraper.markup import attr, parse, select, select_one, text
 from rasmai.scraping.scraper.session import PacedSession, SessionRejected, cookie_jar_to_header, download_image_base64
 from rasmai.security import read_sega_id_token
 
@@ -24,9 +24,9 @@ def parse_nameplate_url(html: str, base_url: str) -> str:
     :type base_url: str
     :rtype: str
     """
-    soup = BeautifulSoup(html or "", 'html.parser')
-    image = soup.select_one('img.w_396.m_r_10[src*="/img/NamePlate/"]') or soup.select_one('img[src*="/img/NamePlate/"]')
-    src = str(image.get('src') or '').strip() if image else ''
+    tree = parse(html)
+    image = tree.css_first('img.w_396.m_r_10[src*="/img/NamePlate/"]') or tree.css_first('img[src*="/img/NamePlate/"]')
+    src = attr(image, 'src').strip() if image else ''
     return src if not src or src.startswith('http') else f"{base_url}{src}"
 
 
@@ -34,37 +34,36 @@ class ProfilePages:
     """Logging in and reading the player's own profile page."""
 
     def _parse_official_player_info(self, html: str, region: str) -> Tuple[PlayerInfo, str]:
-        soup = BeautifulSoup(html, 'html.parser')
-        block = soup.select_one('.see_through_block')
+        tree = parse(html)
+        block = tree.css_first('.see_through_block')
         if block is None:
             raise ValueError('Player page did not contain expected profile content')
 
         player = PlayerInfo()
         base_url = get_maimai_base_url(region)
 
-        icon_element = block.select_one('img.w_112')
-        if icon_element and icon_element.get('src'):
-            icon_src = icon_element.get('src', '').strip()
+        icon_element = select_one(block, 'img.w_112')
+        if icon_element and attr(icon_element, 'src'):
+            icon_src = attr(icon_element, 'src').strip()
             player.icon_url = icon_src if icon_src.startswith('http') else f"{base_url}{icon_src}"
 
-        name_element = block.select_one('.name_block')
+        name_element = select_one(block, '.name_block')
         if name_element:
-            player.name = name_element.get_text(strip=True)
+            player.name = text(name_element, '')
 
-        rating_element = block.select_one('.rating_block')
+        rating_element = select_one(block, '.rating_block')
         if rating_element:
-            rating_text = rating_element.get_text(strip=True)
+            rating_text = text(rating_element, '')
             try:
                 player.rating = int(rating_text)
             except ValueError:
                 pass
 
-        title_element = block.select_one('.trophy_block')
+        title_element = select_one(block, '.trophy_block')
         if title_element:
-            player.dan = title_element.get_text(strip=True)
+            player.dan = text(title_element, '')
             player.title = player.dan
-            class_name = title_element.get('class', [])
-            class_value = ' '.join(class_name) if isinstance(class_name, list) else str(class_name)
+            class_value = attr(title_element, 'class')
             if 'trophy_Rainbow' in class_value:
                 player.title_type = 'rainbow'
             elif 'trophy_Gold' in class_value:
@@ -76,16 +75,16 @@ class ProfilePages:
             else:
                 player.title_type = 'normal'
 
-        stars_element = block.select_one('.p_l_10.f_l.f_14')
+        stars_element = select_one(block, '.p_l_10.f_l.f_14')
         if stars_element:
-            stars_text = stars_element.get_text(strip=True)
+            stars_text = text(stars_element, '')
             stars_match = re.search(r'[×x](\d+)', stars_text)
             if stars_match:
                 player.stars = int(stars_match.group(1))
 
-        play_count_element = block.select_one('.t_r.f_12')
+        play_count_element = select_one(block, '.t_r.f_12')
         if play_count_element:
-            play_count_text = play_count_element.get_text(' ', strip=True)
+            play_count_text = text(play_count_element, ' ')
             play_count_regex = {
                 'jp': re.compile(r'現バージョンプレイ回数[：:]\s*([\d,]+)'),
                 'intl': re.compile(r'play count of current version[：:]\s*([\d,]+)', re.IGNORECASE),
@@ -104,10 +103,10 @@ class ProfilePages:
             if total_match:
                 player.total_play_count = int(total_match.group(1).replace(',', ''))
 
-        rank_elements = block.select('img.h_35.f_l')
+        rank_elements = select(block, 'img.h_35.f_l')
         if len(rank_elements) >= 2:
-            course_src = rank_elements[0].get('src', '').strip()
-            class_src = rank_elements[1].get('src', '').strip()
+            course_src = attr(rank_elements[0], 'src').strip()
+            class_src = attr(rank_elements[1], 'src').strip()
             player.course_rank_url = course_src if course_src.startswith('http') else f"{base_url}{course_src}"
             player.class_rank_url = class_src if class_src.startswith('http') else f"{base_url}{class_src}"
 
@@ -217,8 +216,8 @@ class ProfilePages:
             raise ValueError(f"maimaidx.jp could not show its sign-in page: HTTP {page.status_code}")
         form_token = session.cookies.get('_t') or ''
         if not form_token:
-            field = BeautifulSoup(page.text or '', 'html.parser').select_one('input[name="token"]')
-            form_token = str(field.get('value') or '') if field else ''
+            field = parse(page.text).css_first('input[name="token"]')
+            form_token = attr(field, 'value') if field else ''
         if not form_token:
             # seen when the site is busy or turning sign-ins away for a while: not the player's doing
             raise ValueError("maimaidx.jp did not hand out a sign-in form; it may be busy, try again in a few minutes")

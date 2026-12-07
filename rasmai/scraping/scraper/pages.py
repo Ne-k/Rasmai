@@ -1,4 +1,3 @@
-from bs4 import BeautifulSoup, NavigableString
 from datetime import datetime
 from typing import List, Dict, Optional, Any, Set, Tuple
 import re
@@ -9,6 +8,7 @@ from urllib.parse import urlparse
 
 from rasmai.config import get_maimai_base_url
 from rasmai.scraping.otoge.search import search_song
+from rasmai.scraping.scraper.markup import attr, parse, select, select_one, text
 from rasmai.scraping.scraper.session import SessionRejected, SignedOutMidRead
 from rasmai.engine.analysis import calculate_rating, loose_title
 from rasmai.storage.models import SongInfo
@@ -73,23 +73,23 @@ class ScorePages:
         difficulty = {0: "basic", 1: "advanced", 2: "expert", 3: "master", 4: "remaster"}.get(difficulty_number)
         if difficulty is None:
             return set(), 0
-        soup = BeautifulSoup(html, "html.parser")
+        tree = parse(html)
         listed: Set[Tuple[str, str, str]] = set()
         unplayed = 0
-        for block in soup.select(f".music_{difficulty}_score_back"):
-            name_element = block.select_one(".music_name_block")
-            title = loose_title(name_element.get_text(" ", strip=True)) if name_element else ""
+        for block in tree.css(f".music_{difficulty}_score_back"):
+            name_element = select_one(block, ".music_name_block")
+            title = loose_title(text(name_element, " ")) if name_element else ""
             if not title:
                 continue
             parent = block.parent if block.parent else block
-            icon_element = parent.select_one("img.music_kind_icon")
-            listed.add((title, self._music_type_from_icon(icon_element.get("src") if icon_element else None, difficulty_number), difficulty))
-            if not re.search(r"\d+\.?\d*%", " ".join(b.get_text(" ", strip=True) for b in block.select(".music_score_block"))):
+            icon_element = select_one(parent, "img.music_kind_icon")
+            listed.add((title, self._music_type_from_icon(attr(icon_element, "src") if icon_element else "", difficulty_number), difficulty))
+            if not re.search(r"\d+\.?\d*%", " ".join(text(b, " ") for b in select(block, ".music_score_block"))):
                 unplayed += 1
         return listed, unplayed
 
     def _parse_official_score_page(self, html: str, difficulty_number: int) -> List[SongInfo]:
-        soup = BeautifulSoup(html, "html.parser")
+        tree = parse(html)
         selector_map = {
             0: ".music_basic_score_back",
             1: ".music_advanced_score_back",
@@ -103,31 +103,31 @@ class ScorePages:
             return []
 
         songs: List[SongInfo] = []
-        for block in soup.select(selector):
-            score_blocks = block.select(".music_score_block")
+        for block in tree.css(selector):
+            score_blocks = select(block, ".music_score_block")
             if not score_blocks:
                 continue
 
             parent = block.parent if block.parent else block
-            icon_element = parent.select_one("img.music_kind_icon") if parent else None
-            icon_src = icon_element.get("src") if icon_element else None
+            icon_element = select_one(parent, "img.music_kind_icon") if parent else None
+            icon_src = attr(icon_element, "src") if icon_element else ""
             music_type = self._music_type_from_icon(icon_src, difficulty_number)
 
-            name_element = block.select_one(".music_name_block")
-            level_element = block.select_one(".music_lv_block")
+            name_element = select_one(block, ".music_name_block")
+            level_element = select_one(block, ".music_lv_block")
             if not name_element or not level_element or len(score_blocks) < 2:
                 continue
 
-            achievement_match = re.search(r"(\d+\.?\d*)%", score_blocks[0].get_text(" ", strip=True))
-            dx_match = re.search(r"([\d,]+)\s*/\s*[\d,]+", score_blocks[1].get_text(" ", strip=True))
+            achievement_match = re.search(r"(\d+\.?\d*)%", text(score_blocks[0], " "))
+            dx_match = re.search(r"([\d,]+)\s*/\s*[\d,]+", text(score_blocks[1], " "))
             if not achievement_match or not dx_match:
                 continue
 
             fs = "none"
             fc = "none"
-            h30_elements = block.select(".h_30")
+            h30_elements = select(block, ".h_30")
             if len(h30_elements) >= 1:
-                fs_src = h30_elements[0].get("src", "")
+                fs_src = attr(h30_elements[0], "src")
                 if "fdxp.png" in fs_src:
                     fs = "fdx+"
                 elif "fdx.png" in fs_src:
@@ -139,7 +139,7 @@ class ScorePages:
                 elif "sync.png" in fs_src:
                     fs = "sync"
             if len(h30_elements) >= 2:
-                fc_src = h30_elements[1].get("src", "")
+                fc_src = attr(h30_elements[1], "src")
                 if "app.png" in fc_src:
                     fc = "ap+"
                 elif "ap.png" in fc_src:
@@ -158,10 +158,10 @@ class ScorePages:
                 10: "utage",
             }.get(difficulty_number, "basic")
 
-            idx_input = block.select_one("input[name='idx']") or (parent.select_one("input[name='idx']") if parent else None)
-            official_idx = str(idx_input.get("value", "")).strip() if idx_input else ""
+            idx_input = select_one(block, "input[name='idx']") or (select_one(parent, "input[name='idx']") if parent else None)
+            official_idx = attr(idx_input, "value").strip() if idx_input else ""
 
-            level_text = level_element.get_text(" ", strip=True)
+            level_text = text(level_element, " ")
             level_match = re.search(r"(\d+\.?\d*)", level_text)
             level_value = float(level_match.group(1)) if level_match else float(difficulty_number)
 
@@ -169,7 +169,7 @@ class ScorePages:
 
             song = SongInfo(
                 rank=0,
-                name=self._normalize_official_song_name(name_element.get_text(" ", strip=True)),
+                name=self._normalize_official_song_name(text(name_element, " ")),
                 genre="",
                 difficulty=level_value,
                 accuracy=accuracy_percent,
@@ -205,27 +205,28 @@ class ScorePages:
         return songs
 
     def _parse_official_recent_songs(self, html: str, region: str) -> List[Dict[str, Any]]:
-        soup = BeautifulSoup(html, "html.parser")
+        tree = parse(html)
         recent_songs: List[Dict[str, Any]] = []
 
-        for record in soup.select(".p_10.t_l.f_0.v_b"):
-            track_text = record.select_one(".sub_title > .red")
-            track_match = re.search(r"(?:TRACK|曲目)\s*(\d+)", track_text.get_text(" ", strip=True) if track_text else "", re.I)
+        for record in tree.css(".p_10.t_l.f_0.v_b"):
+            track_text = select_one(record, ".sub_title > .red")
+            track_match = re.search(r"(?:TRACK|曲目)\s*(\d+)", text(track_text, " ") if track_text else "", re.I)
             if not track_match:
                 continue
 
-            time_text_elem = record.select_one(".sub_title > .v_b:not(.red)")
-            time_match = re.search(r"(\d{4})/(\d{2})/(\d{2})\s+(\d{2}):(\d{2})", time_text_elem.get_text(" ", strip=True) if time_text_elem else "")
+            time_text_elem = select_one(record, ".sub_title > .v_b:not(.red)")
+            time_match = re.search(r"(\d{4})/(\d{2})/(\d{2})\s+(\d{2}):(\d{2})", text(time_text_elem, " ") if time_text_elem else "")
             if not time_match:
                 continue
 
             year, month, day, hour, minute = time_match.groups()
             played_at = datetime.fromisoformat(f"{year}-{month}-{day}T{hour}:{minute}:00+09:00")
 
-            level = record.select_one(".music_lv_back").get_text(" ", strip=True) if record.select_one(".music_lv_back") else ""
+            level_element = select_one(record, ".music_lv_back")
+            level = text(level_element, " ") if level_element else ""
 
-            diff_img = record.select_one("img.playlog_diff")
-            diff_img_src = diff_img.get("src", "") if diff_img else ""
+            diff_img = select_one(record, "img.playlog_diff")
+            diff_img_src = attr(diff_img, "src") if diff_img else ""
             difficulty_number = 0
             difficulty = "basic"
             if "utage" in diff_img_src:
@@ -244,34 +245,34 @@ class ScorePages:
                 difficulty_number = 1
                 difficulty = "advanced"
 
-            basic_block = record.select_one(".basic_block")
+            basic_block = select_one(record, ".basic_block")
             song_name = ""
             if basic_block:
-                for node in basic_block.contents:
-                    if isinstance(node, NavigableString):
-                        text = str(node).strip()
-                        if text:
-                            song_name = text
+                for node in basic_block.iter(include_text=True):
+                    if node.is_text_node and node.text_content.strip():
+                        song_name = node.text_content.strip()
                 song_name = self._normalize_official_song_name(song_name)
             if not song_name:
                 continue
 
             # rendered as 92<span>.6173%</span>, so the pieces must be joined without a separator
-            achievement_text = record.select_one(".playlog_achievement_txt").get_text("", strip=True) if record.select_one(".playlog_achievement_txt") else ""
+            achievement_element = select_one(record, ".playlog_achievement_txt")
+            achievement_text = text(achievement_element, "") if achievement_element else ""
             achievement_match = re.search(r"(\d+\.?\d*)%", achievement_text)
             if not achievement_match:
                 continue
 
-            dx_score_text = record.select_one(".playlog_score_block > .f_15").get_text(" ", strip=True) if record.select_one(".playlog_score_block > .f_15") else ""
+            dx_score_element = select_one(record, ".playlog_score_block > .f_15")
+            dx_score_text = text(dx_score_element, " ") if dx_score_element else ""
             dx_score_match = re.search(r"(\d+(?:,\d+)?)\s*/\s*(\d+(?:,\d+)?)", dx_score_text)
             if not dx_score_match:
                 continue
 
-            result_images = record.select(".playlog_result_innerblock > img")
+            result_images = select(record, ".playlog_result_innerblock > img")
             fc = "NONE"
             fs = "NONE"
             if result_images:
-                fc_src = result_images[0].get("src", "")
+                fc_src = attr(result_images[0], "src")
                 if "appplus.png" in fc_src or "app.png" in fc_src:
                     fc = "AP+"
                 elif "ap.png" in fc_src:
@@ -281,7 +282,7 @@ class ScorePages:
                 elif "fc.png" in fc_src:
                     fc = "FC"
             if len(result_images) > 1:
-                fs_src = result_images[1].get("src", "")
+                fs_src = attr(result_images[1], "src")
                 if "fsdplus.png" in fs_src:
                     fs = "FDX+"
                 elif "fsd.png" in fs_src:
@@ -293,11 +294,11 @@ class ScorePages:
                 elif "sync.png" in fs_src:
                     fs = "SYNC"
 
-            music_kind_icon = record.select_one("img.playlog_music_kind_icon")
-            music_type = "dx" if difficulty == "utage" else self._music_type_from_icon(music_kind_icon.get("src") if music_kind_icon else None, difficulty_number)
+            music_kind_icon = select_one(record, "img.playlog_music_kind_icon")
+            music_type = "dx" if difficulty == "utage" else self._music_type_from_icon(attr(music_kind_icon, "src") if music_kind_icon else "", difficulty_number)
 
-            idx_input = record.select_one("input[name='idx']")
-            idx = idx_input.get("value", "") if idx_input else ""
+            idx_input = select_one(record, "input[name='idx']")
+            idx = attr(idx_input, "value") if idx_input else ""
             if not idx:
                 continue
 
@@ -320,18 +321,17 @@ class ScorePages:
         return recent_songs
 
     def _parse_official_albums(self, html: str, region: str) -> List[Dict[str, Any]]:
-        soup = BeautifulSoup(html, "html.parser")
+        tree = parse(html)
         albums: List[Dict[str, Any]] = []
         base_url = get_maimai_base_url(region)
 
-        for block in soup.select(".m_10.p_5.f_0"):
-            song_name_block = block.select_one(".black_block")
+        for block in tree.css(".m_10.p_5.f_0"):
+            song_name_block = select_one(block, ".black_block")
             if not song_name_block:
                 continue
 
-            diff_element = block.select_one(".p_r")
-            diff_class_name = diff_element.get("class", []) if diff_element else []
-            diff_class_str = " ".join(diff_class_name) if isinstance(diff_class_name, list) else str(diff_class_name)
+            diff_element = select_one(block, ".p_r")
+            diff_class_str = attr(diff_element, "class") if diff_element else ""
             difficulty = "basic"
             if "utage" in diff_class_str:
                 difficulty = "utage"
@@ -344,30 +344,30 @@ class ScorePages:
             elif "advanced" in diff_class_str:
                 difficulty = "advanced"
 
-            music_kind_icon = block.select_one(".music_kind_icon")
-            music_type = "dx" if difficulty == "utage" else self._music_type_from_icon(music_kind_icon.get("src") if music_kind_icon else None, 0)
+            music_kind_icon = select_one(block, ".music_kind_icon")
+            music_type = "dx" if difficulty == "utage" else self._music_type_from_icon(attr(music_kind_icon, "src") if music_kind_icon else "", 0)
 
-            block_info = block.select_one(".block_info")
-            taken_at_text = block_info.get_text(" ", strip=True) if block_info else ""
+            block_info = select_one(block, ".block_info")
+            taken_at_text = text(block_info, " ") if block_info else ""
             taken_at_match = re.search(r"(\d{4})/(\d{2})/(\d{2})\s+(\d{2}):(\d{2})", taken_at_text)
             if not taken_at_match:
                 continue
             year, month, day, hour, minute = taken_at_match.groups()
             taken_at = datetime.fromisoformat(f"{year}-{month}-{day}T{hour}:{minute}:00+09:00")
 
-            image_element = block.select_one("img.w_430")
+            image_element = select_one(block, "img.w_430")
             image_url = ""
-            if image_element and image_element.get("src"):
-                image_src = image_element.get("src")
+            if image_element and attr(image_element, "src"):
+                image_src = attr(image_element, "src")
                 image_url = image_src if image_src.startswith("http") else f"{base_url}{image_src}"
             if not image_url:
                 continue
 
-            venue_block = block.select_one(".see_through_block")
-            venue = venue_block.get_text(" ", strip=True) if venue_block else None
+            venue_block = select_one(block, ".see_through_block")
+            venue = text(venue_block, " ") if venue_block else None
 
             albums.append({
-                "songName": self._normalize_official_song_name(song_name_block.get_text(" ", strip=True)),
+                "songName": self._normalize_official_song_name(text(song_name_block, " ")),
                 "musicType": music_type,
                 "difficulty": difficulty,
                 "takenAt": taken_at,
@@ -378,7 +378,7 @@ class ScorePages:
         return albums
 
     def _parse_hidden_official_songs(self, html: str, all_songs_data: Dict[int, List[SongInfo]]) -> List[Dict[str, Any]]:
-        soup = BeautifulSoup(html, "html.parser")
+        tree = parse(html)
         hidden_songs: List[Dict[str, Any]] = []
         selector_map = {
             0: ".music_basic_score_back",
@@ -389,21 +389,21 @@ class ScorePages:
         }
 
         for difficulty_number, selector in selector_map.items():
-            for block in soup.select(selector):
-                name_element = block.select_one(".music_name_block")
-                icon_element = block.select_one("img.music_kind_icon")
-                score_blocks = block.select(".music_score_block")
+            for block in tree.css(selector):
+                name_element = select_one(block, ".music_name_block")
+                icon_element = select_one(block, "img.music_kind_icon")
+                score_blocks = select(block, ".music_score_block")
                 if not name_element or not icon_element or not score_blocks:
                     continue
-                song_name = self._normalize_official_song_name(name_element.get_text(" ", strip=True))
+                song_name = self._normalize_official_song_name(text(name_element, " "))
                 if any(song.name == song_name for song in all_songs_data.get(difficulty_number, [])):
                     continue
-                achievement_match = re.search(r"(\d+\.?\d*)%", score_blocks[0].get_text(" ", strip=True))
+                achievement_match = re.search(r"(\d+\.?\d*)%", text(score_blocks[0], " "))
                 if not achievement_match:
                     continue
                 hidden_accuracy = float(achievement_match.group(1))
-                hidden_idx_input = block.select_one("input[name='idx']") or (
-                    block.parent.select_one("input[name='idx']") if block.parent else None
+                hidden_idx_input = select_one(block, "input[name='idx']") or (
+                    select_one(block.parent, "input[name='idx']") if block.parent else None
                 )
                 hidden_songs.append({
                     "difficultyNumber": difficulty_number,
@@ -419,8 +419,8 @@ class ScorePages:
                         potential_gains={},
                         level={0: "BASIC", 1: "ADVANCED", 2: "EXPERT", 3: "MASTER", 4: "Re:MASTER"}.get(difficulty_number, "MASTER"),
                         difficulty_type={0: "basic", 1: "advanced", 2: "expert", 3: "master", 4: "remaster"}.get(difficulty_number, "basic"),
-                        chart_type=self._music_type_from_icon(icon_element.get("src"), difficulty_number),
-                        official_idx=str(hidden_idx_input.get("value", "")).strip() if hidden_idx_input else "",
+                        chart_type=self._music_type_from_icon(attr(icon_element, "src"), difficulty_number),
+                        official_idx=attr(hidden_idx_input, "value").strip() if hidden_idx_input else "",
                     ),
                 })
 

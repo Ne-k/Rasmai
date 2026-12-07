@@ -3,6 +3,7 @@ import logging
 import requests
 import threading
 import time
+from typing import Dict
 from urllib.parse import urlparse
 
 from rasmai.config import BROWSER_USER_AGENT, REQUESTS_PER_SECOND
@@ -66,9 +67,15 @@ def cookie_jar_to_header(session: requests.Session) -> str:
     return "; ".join(f"{cookie.name}={cookie.value}" for cookie in session.cookies)
 
 
+# icon files are named by their picture, so a cached one rarely goes stale; this saves a download per read
+_PICTURES: Dict[str, str] = {}
+
+
 def download_image_base64(image_url: str, cookies: str = "") -> str:
     if not image_url:
         return ""
+    if image_url in _PICTURES:
+        return _PICTURES[image_url]
 
     try:
         headers = {'User-Agent': BROWSER_USER_AGENT}
@@ -79,7 +86,13 @@ def download_image_base64(image_url: str, cookies: str = "") -> str:
         if response.status_code != 200:
             return ""
 
-        return base64.b64encode(response.content).decode('utf-8')
+        encoded = base64.b64encode(response.content).decode('utf-8')
+        if response.headers.get('Content-Type', '').startswith('image/'):
+            # shortcut: the whole cache is dropped when full; evict one at a time if that ever shows
+            if len(_PICTURES) >= 512:
+                _PICTURES.clear()
+            _PICTURES[image_url] = encoded
+        return encoded
     except Exception as e:
         print(f"Error downloading image: {e}")
         return ""
