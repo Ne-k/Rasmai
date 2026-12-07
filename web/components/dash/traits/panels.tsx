@@ -7,14 +7,34 @@ import { useTranslations } from "next-intl";
 import { useLocale } from "@/components/I18n";
 import { traitName } from "@/lib/i18n/traits";
 import { activeTag } from "@/lib/i18n/active";
-import { CONFIRM_CHARTS, LEAN, TIER, chance, isLean, isWatch, odds } from "./rules";
+import { CONFIRM_CHARTS, LEAN, TIER, chance, odds } from "./rules";
 
+/** One side of the traits tab: what is confirmed, as findings, then the rest under a heading that calls it a guess. */
 export function List({ items, tone, empty }: { items: Trait[]; tone: "down" | "up"; empty: string }) {
   const m = useTranslations("traitsTab");
-  const locale = useLocale();
   if (!items.length) return <p className="hint">{empty}</p>;
+  const found = items.filter((t) => t.verified);
+  const guesses = items.filter((t) => !t.verified);
   return (
-    <ul className="traits">
+    <>
+      {found.length ? <Rows items={found} tone={tone} /> : <p className="hint">{m("noneConfirmed")}</p>}
+      {guesses.length ? (
+        <>
+          <p className="guess-head">
+            <b>{m("guessHead")}</b> {m("guessNote")}
+          </p>
+          <Rows items={guesses} tone={tone} guess />
+        </>
+      ) : null}
+    </>
+  );
+}
+
+function Rows({ items, tone, guess }: { items: Trait[]; tone: "down" | "up"; guess?: boolean }) {
+  const m = useTranslations("traitsTab");
+  const locale = useLocale();
+  return (
+    <ul className={guess ? "traits guess" : "traits"}>
       {items.map((t) => (
         <li key={`${t.dimension}:${t.label}`}>
           <span className={`mono trait-offset ${tone}`}>
@@ -24,8 +44,7 @@ export function List({ items, tone, empty }: { items: Trait[]; tone: "down" | "u
           <span className="trait-label">
             {traitName(t.label, t.english, locale)}
             {t.read ? <span className="trait-read" title={m("measuredTitle")}>{m("notes")}</span> : null}
-            {isLean(t) ? <span className="trait-lean">{m("leaning")}</span> : null}
-            {isWatch(t) ? <span className="trait-lean">{m("watching")}</span> : null}
+            {guess ? <span className="trait-lean">{m("guess")}</span> : null}
           </span>
           <span className="mono dim" title={`${m("countTitle", { charts: t.count, plays: t.plays ?? 0 })}${t.p ? ` · ${chance(t.p, m)}` : ""}`}>
             {odds(t.p) ? <small className="trait-odds">{m("oneIn", { n: odds(t.p) })}</small> : null}
@@ -49,7 +68,7 @@ export function Practice({ items, onOpen }: { items: TraitPractice[]; onOpen?: O
             <span className="mono trait-offset down">{p.offset.toFixed(2)}</span>
             <span>
               {traitName(p.label, p.english, locale)}
-              {p.verified ? null : <span className="trait-lean">{m("leaning")}</span>}
+              {p.verified ? null : <span className="trait-lean">{m("guess")}</span>}
             </span>
             <span className="mono">{m("charts", { n: p.count })}</span>
           </div>

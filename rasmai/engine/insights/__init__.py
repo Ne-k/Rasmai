@@ -6,6 +6,8 @@ from rasmai.engine.insights.tags import (  # noqa: F401
 )
 from rasmai.engine.insights.traits import (  # noqa: F401
     TRAIT_PERMUTATIONS,
+    GUESS_HEADING,
+    GUESS_NOTE,
     trait_residuals,
     notable,
     leaning,

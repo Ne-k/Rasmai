@@ -216,7 +216,25 @@ class _TraitDesign:
 TRAIT_PERMUTATIONS = 400
 
 
-TRAIT_P = 0.02               # a trait's offset has to be rarer than this under shuffled tags
+# Each trait is held against the furthest any family trait lands under shuffled tags: testing ~27 traits
+# at once let one trait confirm by chance for about a third of players.
+TRAIT_FAMILY_P = 0.1
+
+
+def _family_p(full, shuffled, family):
+    """How often shuffled tags put some trait of the family as far out as each trait really is, in spreads of its own shuffles.
+
+    :param full: The fitted offset per trait.
+    :param shuffled: The same fit under each shuffle, one row a shuffle.
+    :param family: Which traits have enough charts and name a skill, and so are tested together.
+    """
+    import numpy as np
+    spread = shuffled.std(axis=0)
+    spread[spread == 0] = 1.0
+    if not family.any() or not np.isfinite(shuffled).all():
+        return np.ones(len(full))
+    furthest = (np.abs(shuffled[:, family]) / spread[family]).max(axis=1)
+    return ((furthest[:, None] >= np.abs(full) / spread).sum(axis=0) + 1.0) / (len(shuffled) + 1.0)
 
 
 def trait_residuals(scored: Sequence[Any], chart_index: ChartIndex, profile: PlayProfile,
@@ -227,9 +245,9 @@ def trait_residuals(scored: Sequence[Any], chart_index: ChartIndex, profile: Pla
     All tags are fitted together, so tags that ride on the same charts stop counting several
     times, and play count, difficulty and "this chart has pattern tags at all" are held fixed.
     Each trait is then tested against the player's own data two ways: its offset has to be
-    larger than all but a few percent of the offsets that shuffled tags produce, and it has to
-    keep its sign in both halves of the player's charts, three random splits over. Traits that
-    fail stay in the list for the record and are hidden from the lists and the wheel.
+    further out than shuffled tags put the furthest of all the player's traits, nine times in
+    ten, and it has to keep its sign in both halves of the player's charts, three random splits
+    over. Traits that fail stay in the list and are shown as guesses.
 
     :param chart_index: The chart database to look constants and metadata up in.
     :type chart_index: ChartIndex
@@ -260,11 +278,11 @@ def trait_residuals(scored: Sequence[Any], chart_index: ChartIndex, profile: Pla
     design = _TraitDesign(observations, tags, profile)
     full = design.fit()
     # chance level: the same fit with every chart wearing another chart's tags
-    exceed = np.zeros(len(tags))
-    for seed in range(TRAIT_PERMUTATIONS):
-        rng = np.random.default_rng(1000 + seed)
-        exceed += np.abs(design.fit_permuted(rng.permutation(design.n_keys))) >= np.abs(full)
-    p_values = (exceed + 1.0) / (TRAIT_PERMUTATIONS + 1.0)
+    shuffled = np.stack([design.fit_permuted(np.random.default_rng(1000 + seed).permutation(design.n_keys))
+                         for seed in range(TRAIT_PERMUTATIONS)])
+    p_values = ((np.abs(shuffled) >= np.abs(full)).sum(axis=0) + 1.0) / (TRAIT_PERMUTATIONS + 1.0)
+    family = np.array([len(charts_by_tag[tag]) >= TRAIT_CONFIRM_CHARTS and tag[0] not in NOT_A_SKILL for tag in tags])
+    family_p = _family_p(full, shuffled, family)
     # stability: the same sign out of both halves of the player's charts, every split
     agree = np.ones(len(tags), dtype=bool)
     for seed in range(TRAIT_SPLITS):
@@ -282,7 +300,7 @@ def trait_residuals(scored: Sequence[Any], chart_index: ChartIndex, profile: Pla
     for i, tag in enumerate(tags):
         n = len(charts_by_tag[tag])
         offset = round(float(full[i]), 2)
-        verified = bool(agree[i] and p_values[i] <= TRAIT_P and n >= TRAIT_CONFIRM_CHARTS and abs(offset) >= TRAIT_THRESHOLD)
+        verified = bool(agree[i] and family_p[i] <= TRAIT_FAMILY_P and n >= TRAIT_CONFIRM_CHARTS and abs(offset) >= TRAIT_THRESHOLD)
         out.append({
             "dimension": tag[0], "label": tag[1], "offset": offset, "count": n, "plays": plays_by_tag.get(tag, 0),
             "p": round(float(p_values[i]), 3),
@@ -307,14 +325,12 @@ TRAIT_THRESHOLD = 0.4
 TRAIT_LEAN_OFFSET = 0.25
 
 
-# One in ten, over the two dozen or so groups a player has enough charts for, is about three leans
-# from chance alone - which was the whole list on a real page. One in twenty puts that under one and
-# a half, so a lean is a hint worth reading rather than a coin landing the same way twice.
-# A lean is a hint, so it is judged on whether it replicates rather than on how rare it is under
-# shuffled tags. The slice this admits, far enough out but between one in twenty and three in twenty
-# under shuffling, kept its sign across both halves 87% of the time: higher than the bands already
-# shown. Up to 15% of pure noise clears this bar on its own, which is why the offset bar stands with it.
+# A guess must point the same way as shuffled tags would at most 15% of the time; the offset bar stands with it.
 TRAIT_LEAN_P = 0.15
+
+# how every surface words a trait that is not confirmed
+GUESS_HEADING = "Not sure yet"
+GUESS_NOTE = "a guess from too little data"
 
 
 RADAR_MIN = 3              # axes a wheel needs before it is drawn
@@ -374,7 +390,8 @@ def two_sides(confirmed: Sequence[Dict[str, Any]], everything: Sequence[Dict[str
     ``web/components/dash/traits/rules.ts``, and the two must change together or the picture and the page name different traits.
 
     Both sides are filled from one order, confirmed then leaning then worth watching. A confirmed trait is never dropped to make the
-    sides match: they are levelled up, never down. Each is then listed by size.
+    sides match: they are levelled up, never down. Each lists its confirmed traits first, which are findings, then the rest, which
+    are guesses and are drawn as guesses; both by size.
 
     :param confirmed: The confirmed traits, as ``notable`` returns them.
     :type confirmed: Sequence[Dict[str, Any]]
@@ -399,8 +416,8 @@ def two_sides(confirmed: Sequence[Dict[str, Any]], everything: Sequence[Dict[str
                       key=lambda a: (rank(a), -abs(float(a["offset"]))))
     low, high = side(True), side(False)
     room = max(TWO_SIDES_MIN, sum(1 for a in low if a.get("verified")), sum(1 for a in high if a.get("verified")))
-    by_size = lambda a: -abs(float(a["offset"]))  # noqa: E731
-    return sorted(low[:room], key=by_size), sorted(high[:room], key=by_size)
+    found_first = lambda a: (not a.get("verified"), -abs(float(a["offset"])))  # noqa: E731
+    return sorted(low[:room], key=found_first), sorted(high[:room], key=found_first)
 
 
 def even(axes: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -480,7 +497,9 @@ def radar_axes(axes: Sequence[Dict[str, Any]], limit: int = 8, tentative: bool =
     :type tentative: bool
     :rtype: List[Dict[str, Any]]
     """
-    pool = [axis for axis in axes if (axis.get("verified") or (tentative and axis.get("leaning"))) and axis["dimension"] not in NOT_A_SKILL]
+    # a note type is measured against the player's own rate, so the five sum to zero: beside chart traits they say nothing
+    axes = [axis for axis in axes if axis["dimension"] != "judgement"]
+    pool = [axis for axis in axes if (axis.get("verified") or (tentative and _is_lean(axis))) and axis["dimension"] not in NOT_A_SKILL]
     if tentative and len(pool) < RADAR_FILL:
         # a wheel with two or three points is barely a shape: the groups the player plays evenly sit on the middle ring and round it out
         fillers = [axis for axis in even(axes) if axis["dimension"] not in NOT_A_SKILL]

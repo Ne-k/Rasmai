@@ -4,11 +4,10 @@ import { useEffect, useMemo, useState } from "react";
 import { Ring } from "@/components/Ring";
 import { ThemeToggle } from "@/components/Theme";
 import { useTranslations } from "next-intl";
-import { LangToggle, useLocale } from "@/components/I18n";
-import { traitName } from "@/lib/i18n/traits";
+import { LangToggle } from "@/components/I18n";
 import { Chip, Empty, Jacket, Label, num, pct, when } from "./dash/bits";
 import { RatingPlate } from "./dash/RatingPlate";
-import { Radar, radarAxes, twoSides } from "./dash/traits";
+import { List, Radar, radarAxes, twoSides } from "./dash/traits";
 
 type Chart = {
   title: string; difficulty: string; type: string; level: string; constant: number;
@@ -121,7 +120,6 @@ export function PublicProfile({ slug }: { slug: string }) {
   const dash = useTranslations("dash");
   const best50 = useTranslations("best50Tab");
   const areas = useTranslations("areasTab");
-  const locale = useLocale();
   const [data, setData] = useState<Shared | null>(null);
   const [gone, setGone] = useState(false);
   const [panel, setPanel] = useState<Panel>("overview");
@@ -275,35 +273,11 @@ export function PublicProfile({ slug }: { slug: string }) {
                 <div className="ledger-head">
                   <Label>{t("weak")}</Label>
                 </div>
-                {weak.length ? (
-                  <ul className="traits">
-                    {weak.map((x) => (
-                      <li key={`w${x.label}`}>
-                        <span className="mono trait-offset down">{x.offset.toFixed(2)}</span>
-                        <span className="trait-label">{traitName(x.label, x.english, locale)}</span>
-                        <span className="mono dim">{x.count}</span>
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="hint">{t("noWeak")}</p>
-                )}
+                <List items={weak} tone="down" empty={t("noWeak")} />
                 <div className="ledger-head">
                   <Label>{t("strong")}</Label>
                 </div>
-                {strong.length ? (
-                  <ul className="traits">
-                    {strong.map((x) => (
-                      <li key={`s${x.label}`}>
-                        <span className="mono trait-offset up">+{x.offset.toFixed(2)}</span>
-                        <span className="trait-label">{traitName(x.label, x.english, locale)}</span>
-                        <span className="mono dim">{x.count}</span>
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="hint">{t("noStrong")}</p>
-                )}
+                <List items={strong} tone="up" empty={t("noStrong")} />
               </div>
             </div>
           </section>

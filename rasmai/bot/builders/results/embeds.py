@@ -235,7 +235,7 @@ async def build_new(cached: CachedAnalysis, difficulty: Optional[str], challenge
     if focus:
         traits = [tr for tr in (profile.traits or []) if (float(tr["offset"]) < 0) == (focus == "weak")]
         if traits:
-            leaning = f"leaning into {FOCUS_LABELS[focus]}: " + ", ".join(f"{tr['label']} ({float(tr['offset']):+.1f})" for tr in traits[:3])
+            leaning = f"aimed at {FOCUS_LABELS[focus]}: " + ", ".join(f"{tr['label']} ({float(tr['offset']):+.1f})" for tr in traits[:3])
     shot = None
     if picks and not text_only:
         shot = await _image(cached, f"new:{difficulty}:{level or ''}:{challenge}:{focus or ''}:{page}", lambda: posters.new_poster_html(
@@ -329,6 +329,8 @@ async def build_profile(cached: CachedAnalysis, text_only: bool = False) -> Tupl
     if strong and not drawn:
         embed.add_field(name="Where you shine",
                         value="\n".join(f"- **{float(tr['offset']):+.1f}** on {tr['label']} · {tr['count']} charts" for tr in strong), inline=False)
+    if not traits and not drawn:
+        embed.add_field(name="Traits", value="Nothing confirmed yet · the Traits button shows the guesses, marked as guesses", inline=False)
     if judged and not drawn:
         embed.add_field(name="Judgements, measured", value=judgement_summary(judged), inline=False)
     calibration = (summary.get("profile") or {}).get("calibration") or {}

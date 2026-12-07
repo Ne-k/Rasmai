@@ -25,9 +25,9 @@ const BASELINE = 3;
  *
  * Both are filled from one order, confirmed then leaning then worth watching, so the strongest
  * evidence always leads and the rest is there to give the tab a shape. A confirmed trait is never
- * dropped to make the two sides match: they are levelled up, never down. They are then shown by
- * size, because a list headed by the gap in points reads as broken when the numbers do not run in
- * order.
+ * dropped to make the two sides match: they are levelled up, never down. Each lists its confirmed
+ * traits first, which are findings, then the rest, which are guesses and are drawn as guesses;
+ * both by size.
  *
  * One function for both pages, because two copies of this rule is how a shared profile came to name
  * different traits from the dashboard it was shared from.
@@ -50,13 +50,15 @@ export function twoSides(confirmed: Trait[], everything: Trait[]): { weak: Trait
   const below = side(-1);
   const above = side(1);
   const room = Math.max(BASELINE, below.filter((t) => t.verified).length, above.filter((t) => t.verified).length);
-  const bySize = (a: Trait, b: Trait) => Math.abs(b.offset) - Math.abs(a.offset);
-  return { weak: below.slice(0, room).sort(bySize), strong: above.slice(0, room).sort(bySize) };
+  const foundFirst = (a: Trait, b: Trait) => Number(!a.verified) - Number(!b.verified) || Math.abs(b.offset) - Math.abs(a.offset);
+  return { weak: below.slice(0, room).sort(foundFirst), strong: above.slice(0, room).sort(foundFirst) };
 }
 
 /** Pick the axes the wheel is drawn on: confirmed and leaning traits about play, both halves so the shape has contrast.
  *  A wheel with fewer than six is rounded out with the groups the player plays evenly, which sit on the middle ring. */
-export function radarAxes(axes: Trait[], limit = 8): Axis[] {
+export function radarAxes(every: Trait[], limit = 8): Axis[] {
+  // a note type is measured against the player's own rate, so the five sum to zero: beside chart traits they say nothing
+  const axes = every.filter((a) => a.dimension !== "judgement");
   const pool: Axis[] = axes.filter((a) => (a.verified || isLean(a)) && !NOT_A_SKILL.has(a.dimension));
   if (pool.length < RADAR_FILL) {
     const fillers = axes.filter((a) => isEven(a) && !NOT_A_SKILL.has(a.dimension)).sort((a, b) => Math.abs(b.offset) - Math.abs(a.offset));

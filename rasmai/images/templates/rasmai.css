@@ -384,6 +384,11 @@
   .rs-swing > b { font-size: 22px; font-weight: 900; text-align: right; white-space: nowrap; color: var(--hot); }
   .rs-swing > b.neg { color: var(--cool); }
   .rs-swing.rs-none { display: flex; color: var(--dim); }
+  /* a guess: hatched bar */
+  .rs-swing.rs-guess { flex: 0 0 auto; min-height: 38px; align-items: center; font-family: var(--font-display); font-size: 17px; font-weight: 700; }
+  .rs-swing.unsure .rs-swing-bar i { background: repeating-linear-gradient(135deg, var(--pink) 0 7px, var(--tint) 7px 14px); }
+  .rs-swing.unsure .rs-swing-bar i.neg { background: repeating-linear-gradient(135deg, var(--cyan) 0 7px, var(--tint) 7px 14px); }
+  .rs-swing.unsure > b { font-size: 18px; color: var(--dim); }
   /* what the database adds: up to three figures, side by side */
   .rs-deep { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; padding: 10px 6px; border-radius: 10px; background: var(--sheet); }
   .rs-deep > div { padding: 2px 18px; }
@@ -883,6 +888,19 @@
   .pg-trait.down .pg-bar { justify-content: flex-end; border-right: 4px solid var(--ink); }
   .pg-trait.down .pg-bar s { order: -1; border-left: 0; border-right: 20px solid var(--edge); }
   .pg-trait.unsure .pg-bar i { background: repeating-linear-gradient(135deg, var(--edge) 0 9px, var(--tint) 9px 18px); }
+  /* a guess: shorter dashed tile, hatched stub, smaller figure */
+  .pg-guess { display: flex; align-items: baseline; gap: 12px; margin-top: 4px; font-family: var(--font-display); font-size: 22px; font-weight: 900; color: var(--ink); }
+  .pg-guess small { font-size: 16px; font-weight: 700; color: var(--dim); }
+  .pg-trait.unsure { flex-basis: 96px; min-height: 96px; border-style: dashed; --l: var(--tile); --r: var(--tile); }
+  .pg-trait.unsure.up, .pg-trait.unsure.down { border-color: var(--edge); }
+  .pg-trait.unsure > b { align-self: stretch; display: grid; place-items: center; font-size: 34px; color: var(--ink);
+                         background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--edge) 55%, var(--tile)) 0 9px, var(--tint) 9px 18px);
+                         text-shadow: 0 0 6px var(--tint), 0 0 6px var(--tint), 0 0 2px var(--tint); }
+  .pg-trait.unsure .pg-trait-what { gap: 2px; padding-block: 6px 8px; }
+  .pg-trait.unsure .pg-trait-what span { font-size: 20px; }
+  .pg-trait.unsure .pg-scale { margin-top: 0; }
+  /* "nothing confirmed yet" over guesses is a slim line */
+  .pg-trait.none.slim { flex: 0 0 52px; min-height: 52px; }
   .pg-trait.none { --at: 0px; display: flex; justify-content: center; font-size: 20px; font-weight: 700; color: var(--dim); }
   /* what was counted and what the judgement pages say, in the banner */
   .pg-facts { flex: 1 1 0; min-width: 520px; font-size: 18px; line-height: 1.5; }

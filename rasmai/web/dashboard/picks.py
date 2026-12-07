@@ -69,7 +69,7 @@ def _practice_entry(cached: CachedAnalysis, trait: Dict[str, Any], limit: int = 
 
 
 def trait_practice(cached: CachedAnalysis, traits: int = 3) -> List[Dict[str, Any]]:
-    """For each pattern the player scores below their curve on, confirmed or leaning, a few charts in their band to practice it on.
+    """For each pattern the player scores below their curve on, confirmed or a guess, a few charts in their band to practice it on.
 
     :param cached: The player's analysis, held in memory.
     :type cached: CachedAnalysis

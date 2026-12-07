@@ -138,7 +138,7 @@ def _trait_confirmation():
     # the gate silently becomes "not one shuffle may beat it", and a trait measured over hundreds
     # of charts gets refused on the luck of a single shuffle rather than on the player's data.
     # This was true at 80 shuffles against p <= 0.02, where 1/81 was the only value that passed.
-    for name, threshold in (("TRAIT_P", T.TRAIT_P), ("TRAIT_LEAN_P", T.TRAIT_LEAN_P)):
+    for name, threshold in (("TRAIT_FAMILY_P", T.TRAIT_FAMILY_P), ("TRAIT_LEAN_P", T.TRAIT_LEAN_P)):
         room = math.floor(threshold * (T.TRAIT_PERMUTATIONS + 1))
         if room < 4:
             problems.append(f"{name} <= {threshold} over {T.TRAIT_PERMUTATIONS} shuffles lets only {room} of them "
@@ -147,7 +147,8 @@ def _trait_confirmation():
         problems.append("a trait cannot need fewer charts to be confirmed than to be measured at all")
     if T.TRAIT_LEAN_OFFSET >= T.TRAIT_THRESHOLD:
         problems.append("a leaning trait should be a weaker claim than a confirmed one, not a stronger one")
-    if T.TRAIT_LEAN_P < T.TRAIT_P:
+    # the confirm bar is held against the furthest of all a player's traits, so at the same figure it is already the stricter one
+    if T.TRAIT_LEAN_P < T.TRAIT_FAMILY_P:
         problems.append("a leaning trait should be a weaker claim than a confirmed one, not a rarer one")
 
     # the note types are judged on plays rather than on shuffled tags, but they end up in the same
@@ -172,6 +173,43 @@ def _trait_confirmation():
         if missing:
             problems.append(f"a note-type trait is missing {sorted(missing)}, which the trait lists expect")
         break
+    return problems
+
+
+@check("two dozen traits with nothing in them rarely confirm one by chance, and a real one still confirms")
+def _confirmed_across_all_traits():
+    import numpy as np
+    from rasmai.engine.insights import traits as T
+
+    # 27 traits a player, none real: each one's offset and its shuffles are draws from the same noise, wider for a trait on fewer charts
+    rng = np.random.default_rng(7)
+    players, traits = 400, 27
+    spread = rng.uniform(0.2, 0.6, traits)
+    family = np.ones(traits, dtype=bool)
+    new = 0
+    for _ in range(players):
+        full = rng.normal(0, spread)
+        shuffled = rng.normal(0, spread, (T.TRAIT_PERMUTATIONS, traits))
+        new += bool((T._family_p(full, shuffled, family) <= T.TRAIT_FAMILY_P).any())
+    problems = []
+    if new / players > T.TRAIT_FAMILY_P + 0.05:
+        problems.append(f"{new / players:.0%} of players with no real trait had one confirmed, against the {T.TRAIT_FAMILY_P:.0%} the bar is set for")
+
+    # one trait five spreads out among 26 of nothing is confirmed, and takes none of the others with it
+    full = rng.normal(0, spread)
+    full[3] = 5 * spread[3]
+    passed = T._family_p(full, rng.normal(0, spread, (T.TRAIT_PERMUTATIONS, traits)), family) <= T.TRAIT_FAMILY_P
+    if not passed[3]:
+        problems.append("a trait five spreads from the middle was not confirmed")
+    # with no trait in the family, nothing is confirmed
+    alone = np.zeros(traits, dtype=bool)
+    if (T._family_p(full, rng.normal(0, spread, (T.TRAIT_PERMUTATIONS, traits)), alone) < 1).any():
+        problems.append("with no trait that could be shown, something was still confirmed")
+    # one NaN column in the shuffles must not lower anyone's bar
+    nan = rng.normal(0, spread, (T.TRAIT_PERMUTATIONS, traits))
+    nan[:, 5] = np.nan
+    if (T._family_p(full, nan, family) <= T.TRAIT_FAMILY_P).any():
+        problems.append("one NaN column in the shuffles confirmed other traits")
     return problems
 
 
@@ -246,9 +284,9 @@ def _traits_are_skills():
             problems.append("the site would fill its lists with traits on too few charts to mean anything")
         if "verified" not in watch[0] or "isLean" not in watch[0]:
             problems.append("the site would show a confirmed or leaning trait twice, once per tier")
-    # and the page says how much of its own leaning list chance alone would produce
-    if "byChance" not in source:
-        problems.append("the site no longer says how many of its leans are what chance produces")
+    # chance alone leaves a player about three leans, so the page calls everything unconfirmed a guess rather than counting it
+    if "guessHead" not in source or "noneConfirmedYet" not in source:
+        problems.append("the site no longer puts unconfirmed traits under a heading that calls them guesses")
     if not re.search(r"const BASELINE = [1-9]", source):
         problems.append("the site no longer fills both sides out, so one can be empty while the other is not")
     if "t.verified).length" not in source:
@@ -458,6 +496,18 @@ def _families():
     if orphans:
         problems.append(f"no family takes {len(orphans)} of the traits the model can name: {orphans[:4]}")
 
+    # a slow song and a light chart are plain charts, not reading: with them in, reading was a player's best axis because they
+    # score well on easy charts. Reading rests on rhythm and tempo, and needs two of those to be drawn.
+    plain = [{"dimension": "tempo", "label": "slow songs (under 130 BPM)", "offset": 0.4, "count": 72, "plays": 9},
+             {"dimension": "density", "label": "light charts (under 620 notes)", "offset": 0.1, "count": 270, "plays": 9}]
+    if family_axes(plain):
+        problems.append(f"slow songs and light charts were drawn as {[f['key'] for f in family_axes(plain)]}; they ask for no skill")
+    rhythm = [{"dimension": "pattern", "label": "a bouncing rhythm", "offset": -0.9, "count": 50, "plays": 9},
+              {"dimension": "tempo", "label": "tempo changes", "offset": -0.1, "count": 50, "plays": 9}]
+    drawn = {f["key"]: f for f in family_axes(plain + rhythm)}
+    if "reading" not in drawn or drawn["reading"]["traits"] != 2 or drawn["reading"]["offset"] != -0.5:
+        problems.append(f"reading should be the two rhythm traits at -0.50, got {drawn.get('reading')}")
+
     # a family follows the charts behind it, so a tag measured on a handful cannot swing it
     axes = [
         {"dimension": "pattern", "label": "乱打 (streams)", "offset": -1.0, "count": 10, "plays": 2, "verified": False},
@@ -657,7 +707,7 @@ def _trait_bars_are_earned():
         problems.append(f"a lean at {T.TRAIT_LEAN_OFFSET} is under the {FLOOR} the split-half test can still see")
     if T.TRAIT_THRESHOLD <= T.TRAIT_LEAN_OFFSET:
         problems.append("a confirmed trait has to be a stronger claim than a lean, not an equal one")
-    if T.TRAIT_P > T.TRAIT_LEAN_P:
+    if T.TRAIT_FAMILY_P > T.TRAIT_LEAN_P:
         problems.append("a confirmed trait has to be rarer under shuffling than a lean, not commoner")
     # A lean is judged on replicating rather than on rarity, so this bar is looser than the confirm
     # one on purpose. It stops where the evidence stops: the slice from 0.05 to 0.15 was measured at
@@ -784,7 +834,7 @@ def _retag_reaches_catalogue():
     return problems
 
 
-@check("the traits picture and the dashboard pick the same lists: confirmed first then leaning then watching, three a side at least, never fewer than the confirmed, by size, and the wheel is drawn on the groups")
+@check("the traits picture and the dashboard pick the same lists: confirmed first then leaning then watching, three a side at least, never fewer than the confirmed, findings ahead of guesses, and the wheel is drawn on the groups without note types")
 def _same_lists():
     import pathlib
     import re
@@ -807,10 +857,29 @@ def _same_lists():
     weak, _ = insights.two_sides([everything[0]], [everything[0], dict(everything[0])])
     if len(weak) != 1:
         problems.append("the same trait listed twice appeared twice")
+    # a guess further out than a finding still comes after it, so the list never opens on a guess when something is confirmed
+    mixed = [axis("sure", -0.5, verified=True), axis("big guess", -1.4, leaning=True)]
+    weak, _ = insights.two_sides(insights.notable(mixed), mixed)
+    if [t["label"] for t in weak] != ["sure", "big guess"]:
+        problems.append(f"a guess was listed ahead of a confirmed trait: {[t['label'] for t in weak]}")
+    # the wheel's fallback is chart traits only: a note type is measured against the player's own rate, so the five sum to zero
+    notes = [axis(f"{kind} notes", off, verified=True, dimension="judgement") for kind, off in (("break", -0.9), ("tap", 0.5), ("hold", 0.4))]
+    if insights.radar_axes(notes):
+        problems.append("the wheel was drawn from note types alone")
+    if any(a["dimension"] == "judgement" for a in insights.radar_axes(notes + [axis(str(n), 0.5 + n / 10, verified=True) for n in range(4)])):
+        problems.append("a note type was drawn on the wheel beside chart traits")
     root = pathlib.Path(__file__).resolve().parents[2]
     rules = (root / "web" / "components" / "dash" / "traits" / "rules.ts").read_text(encoding="utf-8")
     if re.search(r"const BASELINE = (\d+)", rules).group(1) != str(insights.traits.TWO_SIDES_MIN):
         problems.append("the dashboard and the picture show a different number of traits a side")
+    if 'a.dimension !== "judgement"' not in rules or "foundFirst" not in rules:
+        problems.append("the dashboard no longer keeps note types off the wheel or lists findings ahead of guesses, as the picture does")
+    # a headline counts findings only, on every page that shows one
+    picture = (root / "rasmai" / "images" / "pages" / "traits.py").read_text(encoding="utf-8")
+    if '("Weak spots", _esc(len(weak)))' in picture or "GUESS_HEADING" not in picture:
+        problems.append("the traits picture counts guesses in its headline, or no longer puts them under their own heading")
+    if "two_sides" not in (root / "rasmai" / "images" / "posters.py").read_text(encoding="utf-8"):
+        problems.append("the profile poster picks its traits by a rule of its own, so it can contradict the traits page")
     page = (root / "rasmai" / "bot" / "builders" / "traits.py").read_text(encoding="utf-8")
     if "two_sides" not in page or "family_axes" not in page:
         problems.append("the traits picture is not picked with the dashboard's lists and families")

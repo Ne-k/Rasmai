@@ -7,30 +7,29 @@ from rasmai.engine.analysis.pools import Best50
 from rasmai.engine.analysis.picks.model import ScoredCandidate
 
 
-def _weak_trait(profile: PlayProfile, chart: Any) -> Optional[Tuple[str, float]]:
-    """The confirmed trait this chart carries that the player scores furthest below their own curve on.
+def _weak_trait(profile: PlayProfile, chart: Any) -> Optional[Tuple[str, float, bool]]:
+    """The confirmed or guessed trait this chart carries that the player scores furthest below their own curve on.
 
     :param profile: How the player plays, as measured from their scores.
     :type profile: PlayProfile
     :param chart: The chart being judged.
     :type chart: Any
-    :returns: ``(label, offset)`` for the worst of them, or None when the chart carries none.
-    :rtype: Optional[Tuple[str, float]]
+    :returns: ``(label, offset, confirmed)`` for the worst of them, or None when the chart carries none.
+    :rtype: Optional[Tuple[str, float, bool]]
     """
     from rasmai.engine.insights import chart_traits, leaning, notable
     axes = profile.trait_axes or []
-    # confirmed traits are rare, so the ones that only lean count here too: the Traits view already
-    # shows them, and "this chart is mostly the pattern you drop points on" is worth saying either way
+    # confirmed traits are rare, so guesses count too; the reason words them as a guess
     # only hand patterns: an era or a genre is something a chart is, not something you can go and drill
-    offsets = {trait["label"]: float(trait["offset"]) for trait in (notable(axes) + leaning(axes))
+    offsets = {trait["label"]: (float(trait["offset"]), bool(trait.get("verified"))) for trait in (notable(axes) + leaning(axes))
                if float(trait["offset"]) < 0 and trait["dimension"] == "pattern"}
-    worst: Optional[Tuple[str, float]] = None
+    worst: Optional[Tuple[str, float, bool]] = None
     for dimension, label in chart_traits(chart):
         if dimension != "pattern":
             continue
         value = offsets.get(label)
-        if value is not None and (worst is None or value < worst[1]):
-            worst = (label, value)
+        if value is not None and (worst is None or value[0] < worst[1]):
+            worst = (label, *value)
     return worst
 
 
@@ -87,7 +86,8 @@ def _charts_to_try(
         if gain > 0:
             reason = f"never played · a good first run adds +{gain}"
         elif weak is not None:
-            reason = f"never played · practice: {english_label(weak[0])} costs you {weak[1]:+.1f}"
+            verb = "costs you" if weak[2] else "may cost you"
+            reason = f"never played · practice: {english_label(weak[0])} {verb} {weak[1]:+.1f}{'' if weak[2] else ' (a guess)'}"
         else:
             cutoff = best50.pool_for(pick.is_new).cutoff
             needed = accuracy_for_rating(pick.constant, cutoff + 1)

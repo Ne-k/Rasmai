@@ -555,6 +555,13 @@ html[data-standalone] .dash .ident { margin-top: 16px; }
 .radar .ring.mid { stroke: var(--muted); stroke-width: 1.5; }
 .radar .spoke { stroke: var(--line); stroke-width: 1; }
 .trait-lean { display: inline-block; margin-left: 6px; padding: 0 5px; border: 1px solid var(--line); font-size: 10px; color: var(--muted); vertical-align: 1px; }
+/* a guess: faded figure, rows hatched down the side */
+.guess-head { margin: 12px 0 0; font-size: 12.5px; color: var(--muted); }
+.guess-head b { margin-right: 6px; color: var(--ink); }
+.guess-first { margin: 10px 0 0; padding: 6px 10px; border: 1px dashed var(--line); font-size: 13.5px; font-weight: 700; }
+.traits.guess { margin-top: 4px; padding-left: 12px; background: repeating-linear-gradient(135deg, var(--line) 0 4px, transparent 4px 8px) left / 4px 100% no-repeat; }
+.traits.guess li { border-bottom-style: dashed; }
+.traits.guess .trait-offset { font-weight: 400; opacity: .75; }
 .traits li .trait-when { grid-column: 2 / -1; margin-top: -2px; font-size: 11.5px; color: var(--muted); }
 .practice { list-style: none; margin: 8px 0 0; padding: 0; }
 .practice-pick { margin-top: 8px; max-width: 100%; }

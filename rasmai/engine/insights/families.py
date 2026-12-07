@@ -53,7 +53,7 @@ FAMILIES: Dict[str, Dict[str, Any]] = {
             "bursts", "a lot of notes (890+)", "very fast (over 210 BPM)",
             "long streams", "trills", "jacks",
             "trills on the spot", "trills across the screen",
-            "trills anchored on one button", "a bouncing rhythm",
+            "trills anchored on one button",
         ),
     },
     "touch": {
@@ -70,10 +70,13 @@ FAMILIES: Dict[str, Dict[str, Any]] = {
         "note": "knowing when to hit, when the chart will not tell you plainly",
         "members": (
             "リズム難", "ハネリズム", "ソフラン", "ホールド難",
-            "tempo changes", "slow songs (under 130 BPM)", "light charts (under 620 notes)",
+            "tempo changes", "a bouncing rhythm",
         ),
     },
 }
+
+# They describe what a chart lacks, not a skill, so no family holds them.
+NO_FAMILY = ("slow songs (under 130 BPM)", "light charts (under 620 notes)")
 
 ORDER = tuple(FAMILIES)
 
@@ -149,5 +152,5 @@ def unclaimed(axes: Sequence[Dict[str, Any]]) -> List[str]:
     from rasmai.engine.insights.tags import _is_technique
     return sorted({str(t.get("label") or "") for t in axes
                    if t.get("dimension") not in NOT_A_SKILL and t.get("dimension") != "judgement"
-                   and not _member_of(t)
+                   and not _member_of(t) and str(t.get("label") or "") not in NO_FAMILY
                    and _is_technique(str(t.get("dimension") or ""), str(t.get("label") or ""))})

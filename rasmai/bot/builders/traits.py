@@ -13,18 +13,19 @@ from rasmai.scraping.mai_notes import english_label
 
 PRACTICE_TRAITS = 2       # weak patterns that get a practice list in the embed
 PRACTICE_CHARTS = 3       # charts named for each
+GUESS_HEADING = f"{insights.GUESS_HEADING}: {insights.GUESS_NOTE}"
 
 
 def _lines(items: List[Dict[str, Any]]) -> str:
     # a chart trait is counted in charts; a note type is counted in the plays its judgements came from
     return _fit([f"`{float(t['offset']):+.2f}` **{english_label(str(t['label']))}** · {t['count']} "
-                 + ("plays" if t.get("dimension") == "judgement" else "charts")
-                 + ("" if t.get("verified") else (" · leaning" if t.get("leaning") else " · watching")) for t in items])
+                 + ("plays" if t.get("dimension") == "judgement" else "charts") for t in items])
 
 
 def _practice_lines(axis: Dict[str, Any], rows: List[Dict[str, Any]]) -> List[str]:
     tag = str(axis["label"]).split(" (")[0]
-    lines = [f"**{english_label(str(axis['label']))}** `{float(axis['offset']):+.2f}` · `/charts pattern:{tag}` for all of them"]
+    lines = [f"**{english_label(str(axis['label']))}** `{float(axis['offset']):+.2f}` · `/charts pattern:{tag}` for all of them"
+             + ("" if axis.get("verified") else " · a guess")]
     for r in rows:
         short = TIER_SHORT.get(r["difficulty"], r["difficulty"][:3].upper())
         if r.get("accuracy") is None:
@@ -41,11 +42,11 @@ def _practice_lines(axis: Dict[str, Any], rows: List[Dict[str, Any]]) -> List[st
 async def build_traits(cached: CachedAnalysis, text_only: bool = False) -> Tuple[discord.Embed, List[discord.File], None]:
     """Where the player loses points and where they shine, what to practice, and what they play like everything else.
 
-    Three tiers of trait are shown. Confirmed traits beat shuffled tags and keep their sign in
-    both halves of the player's charts, and are the only ones the model acts on. Leaning traits
-    point the same way on the player's data but have not passed that gate; they are shown as
-    hints and marked. Even traits sit inside the noise: knowing that streams are not a weakness
-    is information too.
+    Confirmed traits beat shuffled tags and keep their sign in both halves of the player's charts:
+    they are findings, the only ones counted in a headline and the only ones the model acts on.
+    The rest of what is listed has too little data behind it and is shown as a guess, under its
+    own heading, so a player always has something to work on and knows how far to trust it. Even
+    traits sit inside the noise: knowing that streams are not a weakness is information too.
 
     With the picture drawn, the embed leaves to it what it shows: the counts, the two lists and the judgements. Without one
     (`text_only`, or a render that failed) the embed carries every figure.
@@ -63,14 +64,16 @@ async def build_traits(cached: CachedAnalysis, text_only: bool = False) -> Tuple
     axes = list(getattr(profile, "trait_axes", []) or []) if profile else []
     sample = profile.sample_size if profile else 0
     confirmed = insights.notable(axes)
-    leaning = insights.leaning(axes)
+    unsure = len(insights.leaning(axes)) + len(insights.watching(axes))
     even = insights.even(axes)
     # the lists and the wheel are picked the way the dashboard picks them, so the picture and the page name the same traits
     weak, strong = insights.two_sides(confirmed, axes)
 
-    level = [english_label(str(t["label"])) for t in even[:2]]
-    among = f", {' and '.join(level)} among them" if level else ""
-    counts = [f"**{len(confirmed)}** confirmed", f"**{len(leaning)}** leaning", f"**{len(even)}** level with your usual score{among}",
+    # the bracketed band is dropped here: "light charts (under 620 notes) and tap notes" reads as one tangled name
+    level = [english_label(str(t["label"])).split(" (")[0] for t in even[:2]]
+    among = f", among them {' and '.join(level)}" if level else ""
+    counts = [f"**{len(confirmed)}** confirmed" if confirmed else "**Nothing confirmed yet**",
+              f"**{unsure}** not sure yet", f"**{len(even)}** where you score as usual{among}",
               f"from **{sample}** scored charts and every recorded play"] if weak or strong else []
     counted = " · ".join(counts)
     judged = judgement_profile(load_judgements(cached.user_id))
@@ -107,10 +110,15 @@ async def build_traits(cached: CachedAnalysis, text_only: bool = False) -> Tuple
                             value=_fit([_measured(t) for t in largest]), inline=False)
     elif not drawn:
         embed.description = counted
-        if weak:
-            embed.add_field(name="Where you lose points", value=_lines(weak), inline=True)
-        if strong:
-            embed.add_field(name="Where you're strong", value=_lines(strong), inline=True)
+        for name, side in (("Where you lose points", weak), ("Where you're strong", strong)):
+            found = [t for t in side if t.get("verified")]
+            if found:
+                embed.add_field(name=name, value=_lines(found), inline=True)
+        guesses = [t for t in weak + strong if not t.get("verified")]
+        if guesses:
+            embed.add_field(name=GUESS_HEADING, value=_lines(guesses), inline=False)
+    elif not confirmed:
+        embed.description = f"**Nothing confirmed yet.** Everything in the picture is under \"{GUESS_HEADING}\"."
 
     practice: List[str] = []
     for axis in [t for t in weak if t["dimension"] == "pattern"][:PRACTICE_TRAITS]:
@@ -121,7 +129,7 @@ async def build_traits(cached: CachedAnalysis, text_only: bool = False) -> Tuple
         embed.add_field(name="Work on", value=_fit(practice), inline=False)
     if judged and not drawn:
         embed.add_field(name="Judgements, measured", value=_judgement_lines(judged), inline=False)
-    footer = "against your own curve · confirmed beats shuffled tags, leaning is a hint · tags via maiノーツ"
+    footer = "against your own curve · confirmed holds up against shuffled tags, the rest is a guess · tags via maiノーツ"
     if any(t["dimension"] == "judgement" for t in weak + strong):
         footer += " · note types measured from your judgement pages"
     if judged and not drawn:

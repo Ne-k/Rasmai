@@ -1,9 +1,11 @@
 import re
 from typing import Any, Dict, List, Sequence
 
+from rasmai.engine.insights import GUESS_HEADING, GUESS_NOTE
 from rasmai.scraping.mai_notes import english_label
 from rasmai.images.posters import _esc, panel, rating_plate, stats
 from rasmai.images.pages.common import _image
+
 
 
 def _text_width(text: str) -> int:
@@ -145,7 +147,7 @@ def traits_image_html(axes: Sequence[Dict[str, Any]], weak: Sequence[Dict[str, A
     :type weak: Sequence[Dict[str, Any]]
     :param strong: The traits the player gains on.
     :type strong: Sequence[Dict[str, Any]]
-    :param summary: How many traits are confirmed, leaning and level: the embed's own clauses, one each.
+    :param summary: How many traits are confirmed, not sure yet and level: the embed's own clauses, one each.
     :type summary: Sequence[str]
     :param judgements: What the judgement pages say, a line each, as the embed words it.
     :type judgements: Sequence[str]
@@ -154,10 +156,19 @@ def traits_image_html(axes: Sequence[Dict[str, Any]], weak: Sequence[Dict[str, A
     scale = max([1.0] + [abs(float(item["offset"])) for item in [*weak, *strong]])
 
     def rows(items: Sequence[Dict[str, Any]], tone: str) -> str:
+        found = [item for item in items if item.get("verified")]
+        guesses = [item for item in items if not item.get("verified")]
+        if not items:
+            return '<div class="pg-trait pg-tk none">nothing stands out yet</div>'
+        # findings first; a guess goes under a heading that says it is one, so no number here reads as surer than it is
+        return ((cards(found, tone) or '<div class="pg-trait pg-tk none slim">nothing confirmed yet</div>')
+                + (f'<h4 class="pg-guess">{GUESS_HEADING}<small>{GUESS_NOTE}</small></h4>{cards(guesses, tone)}' if guesses else ""))
+
+    def cards(items: Sequence[Dict[str, Any]], tone: str) -> str:
         out = ""
         for item in items:
             label = _esc(english_label(str(item["label"])))
-            mark = "" if item.get("verified") else (", leaning" if item.get("leaning") else ", watching")
+            mark = "" if item.get("verified") else ", a guess"
             off = float(item["offset"])
             out += (f'<div class="pg-trait pg-tk {tone}{"" if item.get("verified") else " unsure"}"><b>{off:+.2f}</b>'
                     f'<div class="pg-trait-what"><span>{label}</span><small>{item["count"]} '
@@ -165,21 +176,22 @@ def traits_image_html(axes: Sequence[Dict[str, Any]], weak: Sequence[Dict[str, A
                     # a full-length fill shrinks (flex) to leave the arrowhead after it room on any bar width
                     f'<div class="pg-scale"><small>0</small><div class="pg-bar"><i style="width:{abs(off) / scale * 100:.0f}%"></i><s></s></div></div>'
                     f'</div></div>')
-        return out or '<div class="pg-trait pg-tk none">nothing stands out yet</div>'
+        return out
 
     def bold(text: str) -> str:
         # the embed's own wording, its bold kept: escaped first, so only our own marks become tags
         return re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", _esc(text))
 
-    counted = ", ".join(bold(piece) for piece in summary)
+    counted = " &middot; ".join(bold(piece) for piece in summary)
     judged = "".join(f"<p>{bold(text)}</p>" for text in judgements)
-    banner = ('<div class="banner pg-banner">' + stats([("Charts", _esc(charts)), ("Weak spots", _esc(len(weak))), ("Strengths", _esc(len(strong)))])
+    banner = ('<div class="banner pg-banner">' + stats([("Charts", _esc(charts)), ("Weak spots", _esc(sum(1 for t in weak if t.get("verified")))),
+                                                      ("Strengths", _esc(sum(1 for t in strong if t.get("verified"))))])
               + (f'<p class="pg-facts">{counted}</p>' if counted else "")
               + (f'<div class="pg-judged"><h3>Judgements, measured</h3>{judged}</div>' if judged else "") + "</div>")
     # one key for the wheel and both lists, under the wheel
     wheel = f"""<div class="pg-wheel">{_radar_svg(axes)}</div>
         <div class="pg-wheel-key"><p>Ring: your average. Further out: stronger. Hollow point: not sure yet.</p>
-          <p>Stub: points under or over your curve <i class="pg-bar"><i></i></i>confirmed <i class="pg-bar unsure"><i></i></i>not sure yet</p></div>"""
+          <p>Stub: points under or over your curve <i class="pg-bar"><i></i></i>confirmed <i class="pg-bar unsure"><i></i></i>not sure yet, a guess</p></div>"""
     lose = panel("cyan run pg-list", "Where you lose points", rows(weak, "down"), "below your curve")
     gain = panel("pink run pg-list", "Where you're strong", rows(strong, "up"), "above your curve")
     # a few traits in all stack both lists beside the wheel, so neither section is left mostly empty; more stand either side of it

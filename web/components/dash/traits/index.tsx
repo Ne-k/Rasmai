@@ -6,12 +6,12 @@ import { useLocale } from "@/components/I18n";
 import { traitName } from "@/lib/i18n/traits";
 import type { Trait, TraitFamily, TraitPractice } from "../api";
 import { Empty, Info, Label, type OpenChart } from "../bits";
-import { CONFIRM_CHARTS, LEAN_P, NOT_A_SKILL, RADAR_MIN, isEven, isLean, isWatch, radarAxes, twoSides, chance } from "./rules";
+import { CONFIRM_CHARTS, NOT_A_SKILL, RADAR_MIN, isEven, isLean, isWatch, radarAxes, twoSides, chance } from "./rules";
 import { Radar } from "./Radar";
 import { EvenLine, Families, List, Practice, PracticePicker } from "./panels";
 import { JudgementProfile } from "./JudgementProfile";
 
-export { Radar, radarAxes, twoSides, JudgementProfile };
+export { Radar, radarAxes, twoSides, JudgementProfile, List };
 
 export function Traits({ traits, axes, charts, families, practice, onOpen }: { traits: Trait[]; axes: Trait[]; charts: number; families?: TraitFamily[]; practice?: TraitPractice[]; onOpen?: OpenChart }) {
   const t = useTranslations("traitsTab");
@@ -29,19 +29,12 @@ export function Traits({ traits, axes, charts, families, practice, onOpen }: { t
     [families],
   );
   const confirmed = traits.filter((x) => x.verified !== false);
-  const leaning = all.filter(isLean);
-  const watch = all.filter(isWatch);
+  // leaning and worth watching are one thing to the reader: not confirmed, so a guess
+  const unsure = all.filter((a) => isLean(a) || isWatch(a)).length;
   const even = all.filter(isEven).sort((a, b) => b.count - a.count);
   // Both lists are filled from the same order - confirmed, then leaning, then worth watching - so
   // the strongest evidence always leads and the rest is there to give the tab a shape. A confirmed
   // trait is never dropped to make the two sides match: they are levelled up, never down.
-  // A lean is a trait shuffled tags matched less than one time in twenty. Over the couple of dozen
-  // groups a player has enough charts for, that alone produces about one, and the reader deserves
-  // to know how much of the list to discount. It is an upper estimate: a lean also has to sit a way
-  // out from the player's own middle, which chance clears less often than the odds alone suggest.
-  const byChance = Math.round(
-    (confirmed.length + leaning.length + watch.length + even.length) * LEAN_P,
-  );
   const { weak, strong } = twoSides(confirmed, all);
   const largest = [...all].filter((x) => x.count >= CONFIRM_CHARTS)
     .sort((a, b) => Math.abs(b.offset) - Math.abs(a.offset)).slice(0, 4);
@@ -87,11 +80,11 @@ export function Traits({ traits, axes, charts, families, practice, onOpen }: { t
         <div className="ledger-head">
           <Label info={t("info", { gate }) + t("tagsFrom")}>{t("how")}</Label>
           <span className="mono hint">
-            {t("counts", { confirmed: confirmed.length, leaning: leaning.length })}
-            {leaning.length && byChance ? t("byChance", { n: byChance }) : null}
-            {t("rest", { watch: watch.length, even: even.length, charts })}
+            {t("counts", { confirmed: confirmed.length, unsure })}
+            {t("rest", { even: even.length, charts })}
           </span>
         </div>
+        {confirmed.length ? null : <p className="guess-first">{t("noneConfirmedYet")}</p>}
         <div className="two-up radar-split">
           <div className="radar-wrap">
             <Info text={t("wheelInfo")} />

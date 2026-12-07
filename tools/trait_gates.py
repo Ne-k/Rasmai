@@ -39,18 +39,16 @@ def blocking(axis: Dict[str, Any]) -> List[str]:
     failed = []
     if abs(float(axis["offset"])) < T.TRAIT_THRESHOLD:
         failed.append("offset")
-    if float(axis["p"]) > T.TRAIT_P:
-        failed.append("p")
     if int(axis["count"]) < T.TRAIT_CONFIRM_CHARTS:
         failed.append("charts")
     if not axis.get("verified") and not failed:
-        failed.append("split")     # far enough, rare enough, common enough, and still not confirmed
+        failed.append("family or split")     # far enough and common enough: it failed the all-traits test or the half-split
     return failed
 
 
 def main() -> None:
     rows = []
-    only = {"offset": 0, "p": 0, "charts": 0, "split": 0}
+    only = {"offset": 0, "charts": 0, "family or split": 0}
     for name, profile in profiles():
         axes = [a for a in (profile.trait_axes or []) if a["dimension"] not in insights.NOT_A_SKILL]
         confirmed, leaning, even = insights.notable(axes), insights.leaning(axes), insights.even(axes)
@@ -67,11 +65,11 @@ def main() -> None:
         print(f"{name:16} {axes:>5} {confirmed:>10} {leaning:>8} {even:>6} {shown:>6}")
     print(f"\n{'total':16} {sum(r[1] for r in rows):>5} {sum(r[2] for r in rows):>10} "
           f"{sum(r[3] for r in rows):>8} {sum(r[4] for r in rows):>6} {sum(r[5] for r in rows):>6}")
-    print(f"\ngates in force: offset>={T.TRAIT_THRESHOLD} p<={T.TRAIT_P} charts>={T.TRAIT_CONFIRM_CHARTS} "
+    print(f"\ngates in force: offset>={T.TRAIT_THRESHOLD} p across all traits<={T.TRAIT_FAMILY_P} charts>={T.TRAIT_CONFIRM_CHARTS} "
           f"lean>={T.TRAIT_LEAN_OFFSET}/p<={T.TRAIT_LEAN_P} measured>={T.TRAIT_MIN_CHARTS}")
     print("axes held back by exactly one gate, so moving that one gate would admit them:")
     for gate, count in sorted(only.items(), key=lambda kv: -kv[1]):
-        print(f"   {gate:8} {count:>4}")
+        print(f"   {gate:16} {count:>4}")
 
 
 if __name__ == "__main__":

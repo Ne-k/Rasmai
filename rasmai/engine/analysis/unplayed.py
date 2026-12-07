@@ -49,7 +49,7 @@ def unplayed_window(profile: PlayProfile, challenge: str = "balanced") -> Tuple[
     return max(0.0, min(lower, upper)), upper
 
 def focus_traits(profile: PlayProfile) -> List[Dict[str, Any]]:
-    """The traits a "lean toward" filter may use: the confirmed ones, and the leanings, since most players have no confirmed one.
+    """The traits a "lean toward" filter may use: the confirmed ones, and the guesses, since most players have no confirmed one.
 
     :param profile: How the player plays, as measured from their scores.
     :type profile: PlayProfile

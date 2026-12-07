@@ -470,10 +470,10 @@ def profile_poster_html(summary: Dict[str, Any], profile: Any, songs: Sequence[A
     p = summary.get("profile", {})
     b = summary.get("best50", {})
 
-    def swing(label: str, count: str, value: float, width: float, figure: str) -> str:
-        """A bar out from the middle, its length against the longest of its set."""
+    def swing(label: str, count: str, value: float, width: float, figure: str, unsure: bool = False) -> str:
+        """A bar out from the middle, its length against the longest of its set; hatched when it is a guess."""
         side = "neg" if value < 0 else ""
-        return (f'<div class="rs-swing"><span>{label}{f"<small>{count}</small>" if count else ""}</span>'
+        return (f'<div class="rs-swing{" unsure" if unsure else ""}"><span>{label}{f"<small>{count}</small>" if count else ""}</span>'
                 f'<span class="rs-swing-bar"><i class="{side}" style="width:{min(100.0, width):.0f}%"></i></span><b class="{side}">{figure}</b></div>')
 
     def bars(bias: Dict[str, float], limit: int = 7) -> str:
@@ -483,16 +483,26 @@ def profile_poster_html(summary: Dict[str, Any], profile: Any, songs: Sequence[A
         most = max(abs(value - 1.0) for _key, value in items) or 1.0
         return "".join(swing(_esc(key), "", value - 1.0, abs(value - 1.0) / most * 100, f"{(value - 1.0) * 100:+.0f}%") for key, value in items)
 
-    def trait_bars(traits: Sequence[Dict[str, Any]]) -> str:
-        if not traits:
+    def trait_bars(traits: Sequence[Dict[str, Any]], axes: Sequence[Dict[str, Any]]) -> str:
+        from rasmai.engine import insights
+        # the traits page's own two lists, so this panel and that page never say different things; four a side is what fits
+        weak, strong = insights.two_sides(traits, axes)
+        ordered = weak[:4] + strong[:4]
+        if not ordered:
             return '<div class="rs-swing rs-none"><span>no trait stands out yet</span></div>'
-        # the four each way the reply's text names when there is no image, so neither says more than the other
-        ordered = ([t for t in traits if float(t["offset"]) < 0][:4]
-                   + [t for t in reversed(traits) if float(t["offset"]) > 0][:4])
-        ordered.sort(key=lambda t: float(t["offset"]), reverse=True)
-        most = max((abs(float(t["offset"])) for t in ordered), default=0.0) or 1.0
-        return "".join(swing(_esc(t["label"]), f"{t['count']} {'plays' if t.get('dimension') == 'judgement' else 'charts'}",
-                             float(t["offset"]), abs(float(t["offset"])) / most * 100, f"{float(t['offset']):+.1f}") for t in ordered)
+        most = max(abs(float(t["offset"])) for t in ordered) or 1.0
+
+        def drawn(items: Sequence[Dict[str, Any]]) -> str:
+            return "".join(swing(_esc(t["label"]), f"{t['count']} {'plays' if t.get('dimension') == 'judgement' else 'charts'}"
+                                 + ("" if t.get("verified") else ", a guess"),
+                                 float(t["offset"]), abs(float(t["offset"])) / most * 100, f"{float(t['offset']):+.1f}",
+                                 unsure=not t.get("verified"))
+                           for t in sorted(items, key=lambda t: float(t["offset"]), reverse=True))
+
+        found = [t for t in ordered if t.get("verified")]
+        guesses = [t for t in ordered if not t.get("verified")]
+        heading = f"{insights.GUESS_HEADING}: {insights.GUESS_NOTE}" if found else "Nothing confirmed yet. These are guesses from too little data"
+        return drawn(found) + (f'<div class="rs-swing rs-none rs-guess"><span>{heading}</span></div>{drawn(guesses)}' if guesses else "")
 
     def deep(name: str, figure: str, line: str) -> str:
         return f'<div><dt>{name}</dt><dd>{figure}</dd><dd class="rs-sub">{line}</dd></div>'
@@ -556,7 +566,7 @@ def profile_poster_html(summary: Dict[str, Any], profile: Any, songs: Sequence[A
                   "the constants you hold, and what you usually score")
     # the two sets of bars stand side by side, so eight traits and six genres keep the page to 16:9
     swings = ('<div class="rs-pair">'
-              + panel("purple run", "Points won and lost", f'<div class="rs-swings">{trait_bars(p.get("traits") or [])}</div>',
+              + panel("purple run", "Points won and lost", f'<div class="rs-swings">{trait_bars(p.get("traits") or [], p.get("traitAxes") or [])}</div>',
                       "vs your curve")
               + panel("gold run", "Genres", f'<div class="rs-swings">{bars(getattr(profile, "genre_bias", {}) or {})}</div>',
                       "vs your average") + "</div>")
