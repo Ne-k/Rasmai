@@ -114,7 +114,9 @@ def recent_payload(user_id: str, cached: Optional[CachedAnalysis], limit: int = 
             "dx": play["dx_score"], "max_dx": play["max_dx"], "track": play["track"],
             "fc": play["fc"], "fs": play["fs"],
             "time": played_at[11:16], "day": played_at[:10],
-            "chart_rating": analysis.calculate_rating(constant, achievement) if constant > 0 else 0,
+            # the chart's lamp stays once earned, so a later run without it is still worth the bonus
+            "chart_rating": analysis.calculate_rating(constant, achievement, analysis.has_ap_bonus(
+                song.fc_status if song else play["fc"])) if constant > 0 else 0,
             "pb": achievement > float(play["best_before"]) + 0.00005, "in_b50": in_b50,
             "cover": (song.cover_url if song else "") or (ref.cover if ref else ""),
         })

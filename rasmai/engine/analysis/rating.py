@@ -88,16 +88,21 @@ def rating_coefficient(accuracy: float) -> float:
             return coefficient
     return RANK_TABLE[-1][2]
 
-def calculate_rating(constant: float, accuracy: float) -> int:
+def has_ap_bonus(fc_status: Any) -> bool:
+    # since CiRCLE an ALL PERFECT lamp is worth +1 on the chart
+    # shortcut: China is still on PRiSM PLUS without it, gate by region here if Chinese accounts can ever link
+    return str(fc_status or "").upper() in ("AP", "AP+")
+
+def calculate_rating(constant: float, accuracy: float, ap: bool = False) -> int:
     if not (math.isfinite(constant) and math.isfinite(accuracy)):
         return 0      # a score that never parsed is worth nothing, not a crash
     if constant <= 0 or accuracy <= 0:
         return 0
     capped = min(accuracy, ACHIEVEMENT_CAP)
-    return int(math.floor(constant * (capped / 100.0) * rating_coefficient(capped)))
+    return int(math.floor(constant * (capped / 100.0) * rating_coefficient(capped))) + bool(ap)
 
 def accuracy_for_rating(constant: float, wanted_rating: int) -> Optional[float]:
-    """Lowest achievement that scores at least `wanted_rating` on this chart.
+    """Lowest achievement that scores at least `wanted_rating` on this chart, the ALL PERFECT bonus left out.
 
     :param constant: The chart's internal difficulty constant.
     :type constant: float

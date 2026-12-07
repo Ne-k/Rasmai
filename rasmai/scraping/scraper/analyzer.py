@@ -248,7 +248,8 @@ class MaimaiRatingAnalyzer(ScorePages, AreaPages, PlaylogPages, ProfilePages):
         cover_url = candidate.cover
         if cover_url:
             cover_url = cover_url.split("/")[-1].split("?")[0]
-        max_gain = analysis.calculate_rating(candidate.constant, 100.5) - candidate.current_rating
+        max_gain = (analysis.calculate_rating(candidate.constant, 100.5, analysis.has_ap_bonus(candidate.fc_status))
+                    - candidate.current_rating)
         accuracy_gap = max(0.01, candidate.target_accuracy - candidate.current_accuracy)
         effort = accuracy_gap * 20 + max(0.0, candidate.constant - 13.5) * 1.5
         if candidate.fc_status.upper() in ("FC", "FC+", "AP", "AP+"):

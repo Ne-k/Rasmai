@@ -5,7 +5,7 @@ import discord
 from rasmai.bot.ui import palette
 import asyncio
 
-from rasmai.engine.analysis import ChartRef, calculate_rating, rank_for
+from rasmai.engine.analysis import ChartRef, calculate_rating, has_ap_bonus, rank_for
 from rasmai.scraping import dxdata
 from rasmai.bot.state.cache import CachedAnalysis
 from rasmai.bot.ui.formatting import TIER_NAMES, stamp, today
@@ -52,8 +52,12 @@ def _history_points(cached: CachedAnalysis, ref: ChartRef) -> List[Dict[str, Any
         constant = dxdata.constant_at(ref.title, ref.chart_type, ref.difficulty, when, cached.region) or ref.constant
         points.append({"when": when, "achievement": float(row["achievement"]), "dx": int(row["dx_score"] or 0),
                        "fc": row["fc"], "fs": row["fs"], "source": row["source"],
-                       "constant": constant, "rating": calculate_rating(constant, float(row["achievement"]))})
+                       "constant": constant})
     points.sort(key=lambda p: p["when"])
+    ap = False
+    for point in points:
+        ap = ap or has_ap_bonus(point["fc"])      # the lamp stays from the run that earned it
+        point["rating"] = calculate_rating(point["constant"], point["achievement"], ap)
     return points
 
 

@@ -6,6 +6,7 @@ from rasmai.engine.analysis.rating import (  # noqa: F401
     accuracy_for_rating,
     calculate_rating,
     challenge_for,
+    has_ap_bonus,
     odds_of,
     rank_for,
 )

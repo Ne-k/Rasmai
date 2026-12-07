@@ -3,7 +3,7 @@ from typing import Any, Dict, List, Tuple
 import logging
 
 
-from rasmai.engine.analysis import calculate_rating, rank_for
+from rasmai.engine.analysis import calculate_rating, has_ap_bonus, rank_for
 from rasmai.bot.state.cache import CachedAnalysis
 from rasmai.bot.builders.charts import songs_by_key
 
@@ -35,7 +35,9 @@ def recent_plays(cached: CachedAnalysis) -> List[Dict[str, Any]]:
         raw = float(record.get("achievement") or 0) / 10000.0
         achievement = raw if 0 < raw <= 101.0 else None
         constant = float(song.difficulty or 0) if song else (ref.constant if ref else 0.0)
-        chart_rating = calculate_rating(constant, achievement) if achievement and constant > 0 else 0
+        # the chart's lamp stays once earned, so a later run without it is still worth the bonus
+        ap = has_ap_bonus(song.fc_status if song else record.get("fc"))
+        chart_rating = calculate_rating(constant, achievement, ap) if achievement and constant > 0 else 0
         is_new = bool(song.is_new) if song else bool(ref and a.current_version and ref.version == a.current_version)
         in_b50 = bool(a.best50) and key in a.best50.pool_for(is_new).in_pool
         pb = bool(song and achievement is not None and abs(float(song.accuracy or 0) - achievement) < 0.00005)

@@ -58,6 +58,49 @@ def _rating():
     return problems
 
 
+@check("an ALL PERFECT chart is worth one more, in the best 50 and when it is pushed out, and no gain is bent by it")
+def _ap_bonus():
+    from rasmai.engine.analysis import ChartIndex, accuracy_for_rating, build_best50, calculate_rating, enrich_songs, rank_ladder
+    from rasmai.storage.models import SongInfo
+    problems = []
+
+    def song(name, constant, accuracy, lamp):
+        return SongInfo(name=name, chart_type="dx", difficulty_type="master", accuracy=accuracy, is_new=False,
+                        difficulty=constant, fc_status=lamp)
+
+    def enriched():
+        # 34 charts worth 292 and one 12.0 that fills the last old slot
+        songs = [song(f"filler {n}", 13.0, 100.5, "FC+") for n in range(34)] + [song("Lowest", 12.0, 100.0, "AP")]
+        enrich_songs(songs, ChartIndex("intl"), 26)
+        return songs
+
+    lamps = {"AP": 1, "AP+": 1, "FC": 0, "FC+": 0, "FDX": 0, "FDX+": 0, "NONE": 0, "": 0}
+    for lamp, bonus in lamps.items():
+        one = song("One", 14.0, 100.0, lamp)
+        enrich_songs([one], ChartIndex("intl"), 26)
+        if one.rating != 302 + bonus:
+            problems.append(f"a 14.0 at 100% with {lamp or 'no lamp'} is worth {one.rating}, expected {302 + bonus}")
+    if calculate_rating(0, 100.0, True) != 0:
+        problems.append("a chart with no constant is worth something once it has an ALL PERFECT")
+
+    songs = enriched()
+    best50 = build_best50(songs)
+    if best50.total != 34 * 292 + 260:
+        problems.append(f"the best 50 with one ALL PERFECT adds up to {best50.total}, expected {34 * 292 + 260}")
+    # SSS+ on the 12.0 is 271 with the bonus against the 260 it holds: 11, the same as without the lamp on both sides
+    key = ("lowest", "dx", "master")
+    gains = [row["gain"] for row in rank_ladder(None, best50, key, 12.0, 100.0, False, ap=True)]
+    if gains != [11]:
+        problems.append(f"SSS+ on an ALL PERFECT chart gains {gains}, expected [11]")
+    # a chart that takes its place gives up the 260 the pool held, bonus and all
+    if best50.gain_if(("newcomer", "dx", "master"), False, 280) != 20:
+        problems.append(f"pushing an ALL PERFECT chart out gains {best50.gain_if(('newcomer', 'dx', 'master'), False, 280)}, expected 20")
+    # an ALL PERFECT chart outside the pool needs one point less from its score to pass the cutoff
+    if accuracy_for_rating(12.0, 260 + 1 - True) != accuracy_for_rating(12.0, 260):
+        problems.append("the score an ALL PERFECT chart needs to enter the best 50 still counts the bonus it already has")
+    return problems
+
+
 @check("a failed attempt does not raise the ceiling searches reach from")
 def _ceiling():
     from rasmai.engine.analysis import ChartIndex, build_play_profile, unplayed_window

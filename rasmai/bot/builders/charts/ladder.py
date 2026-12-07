@@ -31,7 +31,7 @@ def entry_note(cached: CachedAnalysis, ref: ChartRef, song: Any) -> str:
         return IN_BEST
     if pool.headroom() > 0:
         return "any score counts (open slot)"
-    need = accuracy_for_rating(ref.constant, pool.cutoff + 1)
+    need = accuracy_for_rating(ref.constant, pool.cutoff + 1 - analysis.has_ap_bonus(getattr(song, "fc_status", "")))
     if need is None or need > analysis.ACHIEVEMENT_CAP:
         return "can't enter your best 50"
     if song is not None and float(song.accuracy or 0) >= need:
@@ -73,7 +73,8 @@ def chart_ladder(cached: Optional[CachedAnalysis], ref: ChartRef, row: Dict[str,
     key = chart_key(song) if song is not None else ref.key
     is_new = bool(song.is_new) if song is not None else bool(a.current_version and ref.version == a.current_version)
     return rank_ladder(a.play_profile, a.best50, key, ref.constant,
-                       float(row["accuracy"]) if row.get("played") else 0.0, is_new, played=bool(row.get("played")))
+                       float(row["accuracy"]) if row.get("played") else 0.0, is_new, played=bool(row.get("played")),
+                       ap=analysis.has_ap_bonus(getattr(song, "fc_status", "")))
 
 
 def prediction_for(cached: Optional[CachedAnalysis], ref: ChartRef, row: Dict[str, Any]) -> Optional[Dict[str, Any]]:

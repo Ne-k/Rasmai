@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from typing import Any, Dict, Sequence
 
-from rasmai.engine.analysis.rating import calculate_rating, rank_for
+from rasmai.engine.analysis.rating import calculate_rating, has_ap_bonus, rank_for
 from rasmai.engine.analysis.charts import level_range, ChartIndex
 
 class RatingPool:
@@ -134,5 +134,6 @@ def enrich_songs(
             if not getattr(song, "level", ""):
                 song.level = chart.level
             song.is_new = bool(current_version) and chart.version == current_version
-        song.rating = calculate_rating(float(song.difficulty or 0), float(song.accuracy or 0))
+        song.rating = calculate_rating(float(song.difficulty or 0), float(song.accuracy or 0),
+                                       has_ap_bonus(getattr(song, "fc_status", "")))
         song.current_rank = rank_for(float(song.accuracy or 0))

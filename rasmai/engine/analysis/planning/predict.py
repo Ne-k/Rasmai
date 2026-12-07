@@ -45,7 +45,7 @@ def chart_prediction(profile: Optional[PlayProfile], key: Tuple[str, str, str], 
 
 
 def rank_ladder(profile: Optional[PlayProfile], best50: Optional[Best50], key: Tuple[str, str, str],
-                constant: float, accuracy: float, is_new: bool, played: bool = True) -> List[Dict[str, Any]]:
+                constant: float, accuracy: float, is_new: bool, played: bool = True, ap: bool = False) -> List[Dict[str, Any]]:
     """What each rank above the current score is worth on one chart, and the odds of it.
 
     The table other trackers print stops at the rating: this one adds what the rank
@@ -65,6 +65,8 @@ def rank_ladder(profile: Optional[PlayProfile], best50: Optional[Best50], key: T
     :type is_new: bool
     :param played: Whether the player has a score on the chart.
     :type played: bool
+    :param ap: Whether the chart holds an ALL PERFECT lamp that counts for rating.
+    :type ap: bool
     :returns: One row per rank above the current score.
     :rtype: List[Dict[str, Any]]
     """
@@ -77,7 +79,7 @@ def rank_ladder(profile: Optional[PlayProfile], best50: Optional[Best50], key: T
     for name, threshold in sorted(RANK_TARGETS, key=lambda pair: pair[1]):
         if threshold <= accuracy + 1e-9:
             continue
-        rating = calculate_rating(constant, threshold)
+        rating = calculate_rating(constant, threshold, ap)
         rows.append({
             "rank": name,
             "need": threshold,

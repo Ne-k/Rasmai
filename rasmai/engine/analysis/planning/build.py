@@ -1,6 +1,6 @@
 from typing import Any, List, Optional, Sequence
 
-from rasmai.engine.analysis.rating import calculate_rating, challenge_for, odds_of, rank_for
+from rasmai.engine.analysis.rating import calculate_rating, challenge_for, has_ap_bonus, odds_of, rank_for
 from rasmai.engine.analysis.charts import ChartIndex, level_floor
 from rasmai.engine.analysis.profile import PlayProfile
 from rasmai.engine.analysis.pools import Best50
@@ -76,7 +76,7 @@ def _plan_options(
                 is_new=bool(getattr(song, "is_new", False)), is_unplayed=False,
                 current_accuracy=accuracy, current_rank=rank_for(accuracy),
                 target_accuracy=threshold, target_rank=rank_name,
-                target_rating=calculate_rating(constant, threshold),
+                target_rating=calculate_rating(constant, threshold, has_ap_bonus(getattr(song, "fc_status", ""))),
                 feasibility=feasibility, affinity=affinity,
                 above_curve=threshold - expected, plays=plays, expected=expected,
             ))

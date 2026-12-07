@@ -1,6 +1,6 @@
 from typing import Any, Dict, List, Optional, Sequence
 
-from rasmai.engine.analysis.rating import ACHIEVEMENT_CAP, accuracy_for_rating, calculate_rating, challenge_for, rank_for
+from rasmai.engine.analysis.rating import ACHIEVEMENT_CAP, accuracy_for_rating, calculate_rating, challenge_for, has_ap_bonus, rank_for
 from rasmai.engine.analysis.charts import ChartIndex, constant_span
 from rasmai.engine.analysis.profile import PlayProfile
 from rasmai.engine.analysis.pools import Best50
@@ -56,7 +56,8 @@ def generate_recommendations(
         expected_here = profile.chart_expectation(key, constant, accuracy)[0]      # a chart with no expectation got no target above
 
         current_rating = int(getattr(song, "rating", 0) or 0)
-        target_rating = calculate_rating(constant, target_accuracy)
+        ap = has_ap_bonus(getattr(song, "fc_status", ""))      # the lamp stays, so the target carries it too
+        target_rating = calculate_rating(constant, target_accuracy, ap)
         chart_gain = target_rating - current_rating
         if chart_gain <= 0:
             continue
@@ -80,7 +81,7 @@ def generate_recommendations(
                 reason += f" · one run, well under the ~{expected_here:.1f}% you score at this level"
             score = rating_gain * feasibility * affinity * freshness
         else:
-            needed = accuracy_for_rating(constant, pool.cutoff + 1)
+            needed = accuracy_for_rating(constant, pool.cutoff + 1 - ap)
             if needed is None or needed <= accuracy:
                 continue
             if needed >= ACHIEVEMENT_CAP - 1e-9 and accuracy < 100.0:
