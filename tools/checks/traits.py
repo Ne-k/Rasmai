@@ -550,6 +550,32 @@ def _read_traits_practice():
     return problems
 
 
+@check("the chart named first to practice a pattern on is the one with the most of it")
+def _practice_strongest_first():
+    from rasmai.engine.insights.traits import practice_for
+    from rasmai.scraping import simai
+
+    index, songs, profile, held = _practice_fixture()
+    problems = []
+    try:
+        measured, levels = simai.cached()
+        measured["chart 30|dx|master"]["circles"] = 0.4
+        axis = {"dimension": "pattern", "label": "spinning round the ring", "offset": -0.5, "count": 20}
+        picks = practice_for(axis, index, profile, songs, limit=3)
+        if not picks or picks[0]["title"] != "chart 30":
+            problems.append(f"the chart carrying four times as much of the pattern did not lead: {[p['title'] for p in picks]}")
+        # a played chart still comes before an unplayed one, however much of the pattern that one has
+        measured["chart 30|dx|master"]["circles"] = 0.1
+        measured["chart 32|dx|master"]["circles"] = 0.4
+        fewer = [song for song in songs if song.name != "chart 32"]
+        picks = practice_for(axis, index, profile, fewer, limit=3)
+        if any(p["title"] == "chart 32" for p in picks):
+            problems.append("an unplayed chart was named ahead of charts the player holds a score on")
+    finally:
+        simai.cached = held
+    return problems
+
+
 @check("nothing is shown that cannot be confirmed: not a lean on too few charts, not a family of one")
 def _only_what_can_graduate():
     from rasmai.engine.insights.families import FAMILY_MIN_CHARTS, FAMILY_MIN_TRAITS, family_axes

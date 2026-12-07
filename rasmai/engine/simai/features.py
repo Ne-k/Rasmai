@@ -119,15 +119,26 @@ def features(chart: Chart) -> Dict[str, float]:
 # there: that is what "rises with level" is meant to catch. Level correlation, then the tag:
 #
 #   streams          +0.61  乱打 4.1x          circles          +0.60  速い回転 2.9x
-#   delayedSlides    +0.58  ウミユリ配置 5.0x   trills           +0.55  トリル 5.1x
-#   chainedSlides    +0.54  (no tag with a big enough sample)
-#   gallops          +0.51  ハネリズム 7.3x     wifiSlides       +0.48  (no tag; the fan slide is
-#   touchSweeps      +0.43  (see below)                                one letter and unmistakable)
-#   trillsOverSlides +0.41  混フレ 3.1x        stationaryTrills +0.40  トリル 5.3x
-#   touchClusters    +0.31  タッチ複合 3.2x     axisTrills       +0.27  軸押しトリル 20.0x
+#   delayedSlides    +0.58  ウミユリ配置 5.0x   chainedSlides    +0.54  (no tag with a big enough
+#   gallops          +0.51  ハネリズム 7.3x                                  sample)
+#   touchSweeps      +0.43  (see below)        wifiSlides       +0.48  (no tag; the fan slide is
+#   touchClusters    +0.31  タッチ複合 3.2x                             one letter and unmistakable)
 #   crossedLoops     +0.26  (魔法陣 is on five charts here, too few to judge on)
-#   scatterTrills    +0.18  トリル 6.2x        mixedSpeedSlides +0.17  スライド難 10.5x
-#   jacks            +0.03  縦連 1.9x
+#   mixedSpeedSlides +0.17  スライド難 10.5x    jacks            +0.03  縦連 1.9x
+#
+# A trill has to come at least as fast as a sixteenth at 120 BPM, and an axis trill's moving hand has
+# to change button twice: players found eighth-note zigzags read as trills, and a plain trill with one
+# stray note read as an axis trill. The trill measures' gates over 3,020 charts, the tag against
+# every other chart:
+#
+#   trills           +0.43  トリル 3.7x
+#   stationaryTrills +0.30  トリル 4.0x
+#   scatterTrills    +0.13  トリル 7.0x
+#   axisTrills       +0.14  軸押しトリル 24.9x
+#   trillsOverSlides +0.29  混フレ 1.3x
+#
+# trillsOverSlides is the weak one on its tag in this larger sample: 混フレ is the nearest tag there
+# is rather than a name for it, and among level 12 and above it runs lower on those charts (0.7x).
 #
 # jacks is the weak one: it barely rises with level, and it is kept because the tag it is checked
 # against is unambiguous and it ran 3.3x higher on those charts among level 12 and above.
@@ -168,25 +179,26 @@ DEMANDS: Tuple[Tuple[str, str, str, float], ...] = (
     ("tempoChanges", "tempo", "tempo changes", 1.0),
     ("streams", "pattern", "long streams", 0.0),
     ("trills", "pattern", "trills", 0.0),
-    ("jacks", "pattern", "jacks", 0.0),
+    # a quartile would be one three-note jack, which a quarter of untagged charts have; this is three or four
+    ("jacks", "pattern", "jacks", 0.015),
     ("touchSweeps", "touch", "touch sweeps", 0.0),
     ("circles", "pattern", "spinning round the ring", 0.0),
     ("delayedSlides", "slide", "delayed slides", 0.0),
     ("stationaryTrills", "pattern", "trills on the spot", 0.0),
-    # a tenth of charts have one at all, so three quarters of the game scores zero and a quartile
-    # would be zero with it. This bar is one full run in a chart of about a thousand notes, which is
-    # the point at which the chart is asking for the thing rather than happening to contain it.
-    ("scatterTrills", "pattern", "trills across the screen", 0.004),
-    ("axisTrills", "pattern", "trills against a held button", 0.0),
+    # a twentieth of hard charts have one at all, so the quartile is zero. One run is a chart that
+    # happens to contain the thing: this bar is two of them in the usual chart of 750 notes.
+    ("scatterTrills", "pattern", "trills across the screen", 0.01),
+    # tagged 軸押しトリル charts sit at 1%, a single run, or above 2%, so the bar goes between
+    ("axisTrills", "pattern", "trills anchored on one button", 0.02),
     ("wifiSlides", "slide", "fan slides", 0.0),
     ("gallops", "pattern", "a bouncing rhythm", 0.0),
     ("chainedSlides", "slide", "chained slides", 0.0),
     ("touchClusters", "touch", "touch clusters", 0.0),
     ("trillsOverSlides", "pattern", "a trill over a slide", 0.0),
     ("crossedLoops", "slide", "overlapping loop slides", 0.0),
-    # a fifth of hard charts have a mismatched pair at all, so the quartile of it is zero and the
-    # trait could never be named. One pair in a chart of about a thousand notes is the bar.
-    ("mixedSpeedSlides", "slide", "slides at different speeds", 0.001),
+    # a seventh of hard charts have a mismatched pair at all, so the quartile of it is zero and the
+    # trait could never be named. One pair is a coincidence; two in a chart of a thousand notes is the bar.
+    ("mixedSpeedSlides", "slide", "slides at different speeds", 0.002),
     ("repeatedHeads", "slide", "slides fired from one spot", 0.0),
     ("returnSlides", "slide", "a slide traced straight back", 0.0),
 )
@@ -205,7 +217,7 @@ BOOKKEEPING = ("lv", "off")
 # bumped whenever a measure changes meaning, so stored readings taken by older code are dropped
 # rather than compared against levels they were never measured for. The charts themselves are kept,
 # so a bump costs a re-read of what is already held and not another crawl.
-VERSION = 6
+VERSION = 7
 
 
 def thresholds(rows: Iterable[Dict[str, float]]) -> Dict[str, float]:

@@ -1,7 +1,7 @@
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from rasmai.engine.analysis import ChartIndex, ChartRef, PlayProfile
-from rasmai.engine.insights.tags import NOT_A_SKILL, _is_technique, _read_traits, chart_traits
+from rasmai.engine.insights.tags import NOT_A_SKILL, _is_technique, _read_traits, chart_traits, trait_share
 
 
 TRAIT_MIN_CHARTS = 8         # a group needs this many distinct charts before it is measured at all
@@ -420,8 +420,9 @@ def practice_for(axis: Dict[str, Any], chart_index: ChartIndex, profile: PlayPro
                  limit: int = 3) -> List[Dict[str, Any]]:
     """Charts to practice a pattern trait on, inside the player's own working band.
 
-    Charts the player already holds a score on come first, so a rerun shows the change; the
-    rest fill in from the hardest down.
+    Charts the player already holds a score on come first, so a rerun shows the change. Among
+    those, the chart with the most of the pattern in it leads, so the example is one a player
+    would recognise it by; a trait not measured from the notes falls back on the nearest constant.
 
     :param axis: The trait, as `trait_residuals` returns it; only a pattern trait has charts to name.
     :type axis: Dict[str, Any]
@@ -438,7 +439,8 @@ def practice_for(axis: Dict[str, Any], chart_index: ChartIndex, profile: PlayPro
     if axis.get("dimension") not in ("pattern", "slide", "touch", "density", "tempo", "hold"):
         return []
     from rasmai.engine import patterns
-    tag = str(axis["label"]).split(" (")[0]
+    label = str(axis["label"])
+    tag = label if label[:1].isascii() else label.split(" (")[0]      # keyed as tags_for keys it: an editor tag by its Japanese name
     low = profile.comfort_constant - 0.5
     high = max(profile.reach_constant, profile.comfort_constant + 0.3) + 0.2
     mine: Dict[Any, Any] = {}
@@ -451,10 +453,11 @@ def practice_for(axis: Dict[str, Any], chart_index: ChartIndex, profile: PlayPro
         if not (low - 1e-9 <= chart.constant <= high + 1e-9):
             continue
         song = mine.get(chart.key)
-        rows.append((0 if song is not None else 1, abs(chart.constant - profile.comfort_constant), chart.title.casefold(), chart, song))
-    rows.sort(key=lambda row: row[:3])
+        rows.append((0 if song is not None else 1, -trait_share(chart, str(axis["label"])),
+                     abs(chart.constant - profile.comfort_constant), chart.title.casefold(), chart, song))
+    rows.sort(key=lambda row: row[:4])
     out = []
-    for _played, _constant, _title, chart, song in rows[:limit]:
+    for _played, _share, _constant, _title, chart, song in rows[:limit]:
         accuracy = float(song.accuracy or 0) if song is not None else None
         # a chart worth practicing is often one they last played badly a long time ago. Saying so
         # beats printing an old number beside today's, which reads as if the model believes it.

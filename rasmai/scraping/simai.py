@@ -321,28 +321,49 @@ def _loosely(rows: Dict[str, Any]) -> Dict[str, Any]:
     return index
 
 
-def chart_traits(key: Tuple[str, str, str]) -> List[Tuple[str, str]]:
-    """What the notes themselves say a chart asks for, or nothing when it has not been read.
+def _row(rows: Dict[str, Any], key: Tuple[str, str, str]) -> Optional[Dict[str, float]]:
+    """One chart's reading: the exact title first, then the same match the chart table falls back on.
 
-    The exact title first, then the same match the chart table already falls back on. maimai writes
-    a title with different spacing and width from the sites that catalogue it, and matching those
-    exactly reached 62% of what a player has played where the looser match reaches 95%.
-
-    :param key: The chart, as ``(title, type, difficulty)``.
-    :type key: Tuple[str, str, str]
-    :rtype: List[Tuple[str, str]]
+    maimai writes a title with different spacing and width from the sites that catalogue it, and
+    matching those exactly reached 62% of what a player has played where the looser match reaches 95%.
     """
     from rasmai.engine.analysis.charts import loose_title
-    from rasmai.engine.simai import traits
-    rows, levels = cached()
-    if not levels:
-        return []
     title, chart_type, difficulty = key
     row = rows.get(f"{str(title).casefold()}|{chart_type}|{difficulty}")
     if row is None:
         folded = loose_title(str(title))
         row = _loosely(rows).get(f"{folded}|{chart_type}|{difficulty}") if folded else None
+    return row
+
+
+def chart_traits(key: Tuple[str, str, str]) -> List[Tuple[str, str]]:
+    """What the notes themselves say a chart asks for, or nothing when it has not been read.
+
+    :param key: The chart, as ``(title, type, difficulty)``.
+    :type key: Tuple[str, str, str]
+    :rtype: List[Tuple[str, str]]
+    """
+    from rasmai.engine.simai import traits
+    rows, levels = cached()
+    if not levels:
+        return []
+    row = _row(rows, key)
     return traits(row, levels) if row else []
+
+
+def chart_measure(key: Tuple[str, str, str], label: str) -> float:
+    """How much of a chart is the measure a trait is named from; 0 for an unread chart or a trait not read from the notes.
+
+    :param key: The chart, as ``(title, type, difficulty)``.
+    :type key: Tuple[str, str, str]
+    :param label: The trait's label, as `chart_traits` returns it.
+    :type label: str
+    :rtype: float
+    """
+    from rasmai.engine.simai.features import DEMANDS
+    measure = next((name for name, _dimension, wording, _bar in DEMANDS if wording == label), "")
+    row = _row(cached()[0], key) if measure else None
+    return float(row.get(measure) or 0) if row else 0.0
 
 
 def progress() -> Dict[str, int]:

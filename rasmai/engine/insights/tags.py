@@ -58,6 +58,15 @@ def _read_traits(chart: ChartRef) -> List[Tuple[str, str]]:
         return []
 
 
+def trait_share(chart: ChartRef, label: str) -> float:
+    """How much of a chart a measured trait takes up; 0 when the chart was not read or the trait is not a measured one."""
+    try:
+        from rasmai.scraping import simai
+        return simai.chart_measure(chart.key, label)
+    except Exception:
+        return 0.0
+
+
 def _editor_tags(chart: ChartRef) -> List[str]:
     """The pattern tags mai-notes' editors put on a chart, with their English gloss; empty when it has none or was never read."""
     try:

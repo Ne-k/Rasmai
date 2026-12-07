@@ -544,9 +544,9 @@ def _techniques():
     # one hand pinned to a button while the other moves about
     axis = of("(180){16}1,3,1,4,1,5,1,6,E")
     if axis["axisTrills"] <= 0:
-        problems.append("a trill against a held button was not read as one")
+        problems.append("a trill anchored on one button was not read as one")
     if of("(180){16}1,2,1,2,1,2,1,2,E")["axisTrills"] > 0:
-        problems.append("a trill between two buttons was read as one against a held button")
+        problems.append("a trill between two buttons was read as one anchored on a button")
 
     # a star struck, notes played over the top of it, and only then the slide setting off
     if of("(120){4}1-5[2##1.5],2,3,4,E")["delayedSlides"] <= 0:
@@ -597,6 +597,72 @@ def _techniques():
     for key, value in trill.items():
         if not 0.0 <= value <= 1.0:
             problems.append(f"{key} came out at {value}, which is not a share of anything")
+    return problems
+
+
+@check("a trill has to be fast: eighth notes swapping between two buttons are not one")
+def _trill_speed():
+    from rasmai.engine.simai.parse import parse
+    from rasmai.engine.simai.techniques import TOGETHER, TRILL_GAP, techniques
+
+    def of(chart):
+        return techniques(parse(chart).notes)
+
+    problems = []
+    # eighths at 180 BPM are 0.167s apart: close enough to be one run, too slow to be a trill
+    slow = of("(180){8}7,5,3,5,7,5,3,5,E")
+    named = [key for key in ("trills", "stationaryTrills", "scatterTrills", "axisTrills", "trillsOverSlides") if slow[key] > 0]
+    if named:
+        problems.append(f"eighth notes at 180 BPM were read as {named}")
+    if of("(180){8}1,2,1,2,1,2,1,2,E")["streams"] > 0:
+        problems.append("a slow alternation was moved into streams, which the trill limit was not meant to change")
+    # sixteenths at 120 BPM sit exactly on the limit and are a trill
+    if of("(120){16}1,2,1,2,1,2,1,2,E")["trills"] <= 0:
+        problems.append("sixteenths at 120 BPM were not read as a trill")
+    if of("(180){8}3,3,3,3,E")["jacks"] <= 0:
+        problems.append("the trill limit was applied to jacks")
+    if not TRILL_GAP < TOGETHER:
+        problems.append("the trill limit is no tighter than the limit on any run")
+    return problems
+
+
+@check("an axis trill needs its other hand to move: a trill with one stray note is not one")
+def _axis_moves():
+    from rasmai.engine.simai.parse import parse
+    from rasmai.engine.simai.techniques import techniques
+
+    def of(chart):
+        return techniques(parse(chart).notes)
+
+    problems = []
+    stray = of("(180){16}7,1,7,1,7,1,7,1,6,E")
+    if stray["axisTrills"] > 0:
+        problems.append("a two-button trill ending on a stray note was read as an axis trill")
+    if stray["trills"] > 0 and stray["stationaryTrills"] > 0:
+        problems.append("that run is three buttons, so it is not a trill on the spot either")
+    if of("(180){16}1,3,1,3,1,3,1,4,1,4,E")["axisTrills"] > 0:
+        problems.append("the moving hand changed button once and it was read as an axis trill")
+    if of("(180){16}2,4,2,4,3,4,3,4,5,4,5,4,E")["axisTrills"] <= 0:
+        problems.append("one button repeated while the other hand walked 2, 3, 5 was not read as an axis trill")
+    return problems
+
+
+@check("one run of a rare pattern does not name a chart for it; a chart asking for it is named")
+def _incidental_run():
+    from rasmai.engine.simai.features import DEMANDS, traits
+
+    problems = []
+    bars = {key: (label, fixed) for key, _d, label, fixed in DEMANDS}
+    # the least each can be in a chart of 750 notes, the usual length at level 12 and above
+    for key, notes in (("axisTrills", 7), ("scatterTrills", 4), ("jacks", 3), ("mixedSpeedSlides", 1)):
+        label, fixed = bars[key]
+        if not fixed:
+            problems.append(f"{key} is left to a quartile, which for a rare pattern is a single run")
+            continue
+        if label in [name for _, name in traits({key: round(notes / 750, 4)}, {})]:
+            problems.append(f"one run of {notes} notes in 750 named a chart for {label}")
+        if label not in [name for _, name in traits({key: fixed}, {})]:
+            problems.append(f"a chart at the bar for {label} was not named for it")
     return problems
 
 

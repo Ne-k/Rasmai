@@ -53,7 +53,7 @@ FAMILIES: Dict[str, Dict[str, Any]] = {
             "bursts", "a lot of notes (890+)", "very fast (over 210 BPM)",
             "long streams", "trills", "jacks",
             "trills on the spot", "trills across the screen",
-            "trills against a held button", "a bouncing rhythm",
+            "trills anchored on one button", "a bouncing rhythm",
         ),
     },
     "touch": {

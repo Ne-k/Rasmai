@@ -18,13 +18,20 @@ TOGETHER = 0.18
 # and a run holds together while its gaps stay this even
 EVEN = 0.35
 
+# a trill is faster than that: a sixteenth at 120 BPM. On the charts the editors tag トリル, 92% of the
+# alternating notes come at least this fast, and slower ones are no commoner there than elsewhere
+TRILL_GAP = 0.125
+
 # how many notes a run needs before it is that technique rather than a coincidence
 TRILL_RUN = 4
 JACK_RUN = 3
 STREAM_RUN = 8
 
-# and an axis trill needs this many before the button being held can be told from a coincidence
+# and an axis trill needs this many before the button being repeated can be told from a coincidence
 AXIS_RUN = 5
+
+# and its other hand has to change button this many times: once is a trill with a stray note on the end
+AXIS_MOVES = 2
 
 # two buttons this far apart are not a rocking motion but a reach across the machine
 SCATTER_APART = 3
@@ -77,12 +84,17 @@ def _runs(notes: Sequence[Note]) -> List[List[Note]]:
     return out
 
 
+def _fast(run: Sequence[Note]) -> bool:
+    """Whether a run comes quickly enough to be a trill rather than a zigzag of eighth notes."""
+    return (run[-1].time - run[0].time) / (len(run) - 1) <= TRILL_GAP + 1e-6
+
+
 def _same_spot(run: Sequence[Note]) -> bool:
     return len({n.position for n in run}) == 1
 
 
 def _axis(run: Sequence[Note]) -> bool:
-    """One hand pinned to a button while the other moves about: 1 3 1 4 1 5.
+    """One hand striking the same button again and again while the other moves about: 1 3 1 4 1 5.
 
     It reads as a trill, and it is one, but the hand that stays put is doing something different
     from the hand that travels, which is why the editors give it a name of its own.
@@ -92,7 +104,8 @@ def _axis(run: Sequence[Note]) -> bool:
         return False
     for offset in (0, 1):
         held, other = spots[offset::2], spots[1 - offset::2]
-        if len(held) >= 3 and len(set(held)) == 1 and len(set(other)) > 1 and held[0] not in other:
+        moves = sum(1 for a, b in zip(other, other[1:]) if a != b)
+        if len(held) >= 3 and len(set(held)) == 1 and moves >= AXIS_MOVES and held[0] not in other:
             return True
     return False
 
@@ -279,12 +292,15 @@ def techniques(notes: Sequence[Note]) -> Dict[str, float]:
     runs = _runs(struck)
     trill = jack = stream = stationary = scatter = axis = 0
     for run in runs:
-        if _axis(run):
+        fast = _fast(run)
+        if fast and _axis(run):
             axis += len(run)
         if _same_spot(run) and len(run) >= JACK_RUN:
             jack += len(run)
             continue
         kind = _trill_kind(run)
+        if kind and not fast:
+            continue            # an alternation too slow to be a trill, and never counted as a stream
         if kind:
             trill += len(run)
             if kind == "stationary":
@@ -335,7 +351,7 @@ def techniques(notes: Sequence[Note]) -> Dict[str, float]:
         "scatterTrills": scatter / total,
         "touchClusters": cluster / total,
         "wifiSlides": wifi / total,
-        "trillsOverSlides": _over_slides(runs, slides) / total,
+        "trillsOverSlides": _over_slides([run for run in runs if _fast(run)], slides) / total,
         "crossedLoops": _crossed(slides) / total,
         "mixedSpeedSlides": _mixed_speed(slides) / total,
         "repeatedHeads": same / total,
