@@ -166,7 +166,7 @@ def _build_search(songs_data: Dict[str, Dict[str, Any]], index: Optional[ChartIn
             keys.add(loose_title(reading))
             keys.add(skeleton(reading))
             bones.add(loanword(reading))
-        alias = alias_index.find(title, reading) if alias_index else None
+        alias = alias_index.find(title) if alias_index else None
         if alias and loose_title(alias) != loose_title(title):
             aliases[title] = alias
             keys.update({loose_title(alias), skeleton(alias)})

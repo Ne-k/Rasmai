@@ -96,7 +96,7 @@ def _song_page_now(title: str, reading: str, refs: List[Any]) -> Dict[str, Any]:
     if not WIKI_VIDEOS or not refs:
         return empty
     from rasmai.scraping import wiki
-    future = _video_pool.submit(wiki.lookup_page, title, reading, [ref.chart_type for ref in refs])
+    future = _video_pool.submit(wiki.lookup_page, title, reading, refs[0].artist, [ref.chart_type for ref in refs])
     try:
         return future.result(timeout=6.0)
     except FutureTimeout:

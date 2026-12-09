@@ -1,12 +1,13 @@
 from datetime import datetime
 from html.parser import HTMLParser
-from typing import Any, Dict, List, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 import html
 import re
 
 
+from rasmai.engine.analysis import loose_title
 from rasmai.storage.db import chart_videos_get, chart_videos_set
-from rasmai.scraping.wiki.client import DIFFICULTIES, FOUND_TTL, MISSING_TTL, _get, match_title, page_url, wiki_titles
+from rasmai.scraping.wiki.client import DIFFICULTIES, FOUND_TTL, MISSING_TTL, AliasIndex, _get, page_url, wiki_titles
 
 
 def parse_videos(page: str) -> Dict[Tuple[str, str], str]:
@@ -158,7 +159,36 @@ def parse_unlock(page: str) -> List[str]:
     return out
 
 
-def lookup_page(title: str, reading: str, chart_types: Sequence[str]) -> Dict[str, Any]:
+_index_memo: Optional[AliasIndex] = None
+
+
+def _index(titles: Dict[str, str]) -> AliasIndex:
+    """The alias index for this title map, rebuilt only when the map object changes."""
+    global _index_memo
+    if _index_memo is None or _index_memo.titles is not titles:
+        _index_memo = AliasIndex(titles)
+    return _index_memo
+
+
+def _artist_agrees(artist: str, page: str) -> bool:
+    """Whether the page's Artist line and the song's artist contain one another.
+
+    :param artist: The song's artist in the database.
+    :type artist: str
+    :param page: The song page's HTML.
+    :type page: str
+    :rtype: bool
+    """
+    line = re.search(r"Artist:\s*(.*?)<br", page)
+    ours, theirs = loose_title(artist), loose_title(html.unescape(re.sub(r"<[^>]+>", "", line.group(1)))) if line else ""
+    if not (ours and theirs):
+        return False
+    if min(len(ours), len(theirs)) < 3:
+        return ours == theirs      # a short artist like "x" sits inside too many names
+    return ours in theirs or theirs in ours
+
+
+def lookup_page(title: str, reading: str, artist: str, chart_types: Sequence[str]) -> Dict[str, Any]:
     """What the wiki holds for a song: {"page": page title or "", "videos": {(type, difficulty): id}, "unlock": [lines]}.
 
     From the cache when fresh, else from the wiki. Blocking; run in a thread.
@@ -167,27 +197,40 @@ def lookup_page(title: str, reading: str, chart_types: Sequence[str]) -> Dict[st
     :type title: str
     :param reading: The song's title as it is read.
     :type reading: str
+    :param artist: The song's artist, which a page found by romanisation must agree with.
+    :type artist: str
     :param chart_types: Which chart types the song has.
     :type chart_types: Sequence[str]
     :rtype: Dict[str, Any]
     """
     cached = chart_videos_get(title)
+    titles = wiki_titles()
     if cached is not None and cached.get("unlock") is not None:
         fetched = datetime.fromisoformat(cached["fetched_at"])
         ttl = FOUND_TTL if cached["page"] else MISSING_TTL
-        if datetime.now() - fetched < ttl:
+        exact = _index(titles).find(title) if titles else None
+        wrong = exact is not None and exact != cached["page"]      # an old row may link a page the title never matched
+        if not wrong and datetime.now() - fetched < ttl:
             return {"page": cached["page"], "unlock": cached["unlock"],
                     "videos": {tuple(k.split("|", 1)): v for k, v in cached["videos"].items()}}
-    titles = wiki_titles()
-    page_title = match_title(title, reading, titles) if titles else None
+    if not titles:
+        return {"page": "", "videos": {}, "unlock": []}      # no title list: nothing cached, so a stored row is not overwritten
+    index = _index(titles)
+    page_title = index.find(title)
+    guessed = not page_title
+    if guessed:
+        page_title = index.guess(title, reading)
     videos: Dict[Tuple[str, str], str] = {}
     unlock: List[str] = []
     if page_title:
         text = _get(page_url(page_title))
         if text is None:
             return {"page": "", "videos": {}, "unlock": []}      # transient: try again next time, nothing cached
-        videos = _resolve_untyped(parse_videos(text), chart_types)
-        unlock = parse_unlock(text)
+        if guessed and not _artist_agrees(artist, text):
+            page_title = None            # a romanised name can belong to another song: no page beats a wrong one
+        else:
+            videos = _resolve_untyped(parse_videos(text), chart_types)
+            unlock = parse_unlock(text)
     chart_videos_set(title, page_title or "", {f"{ct}|{diff}": vid for (ct, diff), vid in videos.items()}, unlock)
     return {"page": page_title or "", "videos": videos, "unlock": unlock}
 

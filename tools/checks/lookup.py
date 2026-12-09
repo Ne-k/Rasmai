@@ -363,3 +363,100 @@ def _unlisted_charts():
     if '"unlisted"' not in source or "stored_unlisted" not in source:
         problems.append("the locked charts are not kept with the stored copy, so a restart would offer them again")
     return problems
+
+
+@check("wiki matching: a song meets its page by the title the page displays, a romanised guess needs the artist, stale cache rows")
+def _wiki_match():
+    import json
+    from datetime import timedelta
+    from unittest import mock
+    from rasmai.scraping.wiki import client, videos
+
+    problems = []
+    api = [{"query": {"pages": [
+        {"ns": 0, "title": "GO!!!", "pageprops": {"displaytitle": "GO!!!"}},
+        {"ns": 0, "title": "Dono!? Goranshin!?", "pageprops": {"displaytitle": '<span lang="ja">殿ッ！？ご乱心！？</span>'}},
+        {"ns": 0, "title": "Telepathy", "pageprops": {"displaytitle": "テレパシ"}},
+        {"ns": 0, "title": "Komplexe", "pageprops": {"displaytitle": "Komplexe"}},
+        {"ns": 0, "title": "Black Lair", "pageprops": {"displaytitle": "Black Lair"}},
+        {"ns": 14, "title": "Category:maimai Removed Songs"}]}, "continue": {"gcmcontinue": "page|2", "continue": "gcmcontinue||"}},
+        {"query": {"pages": [
+            {"ns": 0, "title": "Random", "pageprops": {"displaytitle": "Random"}},
+            {"ns": 0, "title": "Rock and roll", "pageprops": {"displaytitle": "ROCK&amp;ROLL"}},
+            {"ns": 0, "title": "Plus danshi", "pageprops": {"displaytitle": "＋♂"}},
+            {"ns": 0, "title": "ECHO", "pageprops": {"displaytitle": "ECHO"}},
+            {"ns": 0, "title": "ECHO,", "pageprops": {"displaytitle": "ECHO,"}},
+            {"ns": 0, "title": "AFTER PANDORA"},
+            {"ns": 0, "title": "Tsukiyomi"}]}}]
+    asked = []
+
+    def answer(url):
+        asked.append(url)
+        return json.dumps(api[len(asked) - 1])
+    with mock.patch.object(client, "_get", side_effect=answer):
+        titles = client.crawl_display_titles()
+    if len(asked) != 2 or "gcmcontinue=page%7C2" not in asked[1]:
+        problems.append(f"the crawl should follow the API's continue, it asked {asked}")
+    if "Category:maimai Removed Songs" in titles or titles.get("AFTER PANDORA") != "AFTER PANDORA":
+        problems.append("the crawl should skip categories and give a page with no display title its own name")
+    if titles.get("Dono!? Goranshin!?") != "殿ッ！？ご乱心！？" or titles.get("Rock and roll") != "ROCK&ROLL":
+        problems.append(f"a display title should lose its tags and entities: {titles}")
+    with mock.patch.object(client, "_get", return_value="<html>Just a moment</html>"):
+        if client.crawl_display_titles() != {}:
+            problems.append("an API answer that is not JSON should give no titles, so the listing crawl takes over")
+
+    index = client.AliasIndex(titles)
+    song, reading = "殿ッ！？ご乱心！？", "トノツコランシン"
+    for title, page in ((song, "Dono!? Goranshin!?"), ("テレパシ", "Telepathy"), ("[破]テレパシ", "Telepathy"), ("ROCK＆ROLL", "Rock and roll"),
+                        ("+♂", "Plus danshi"), ("ECHO", "ECHO"), ("ECHO,", "ECHO,"), ("after pandora", "AFTER PANDORA"),
+                        # these met a wrong page on their loanword skeleton: with no page of their own they get none
+                        ("相性×優勝ドロップス", None), ("青春コンプレックス", None), ("イーヴィルガール", None), ("怪盗Rのテーマ", None),
+                        ("つきよみ", None)):
+        if index.find(title) != page:
+            problems.append(f"{title} should find {page}, found {index.find(title)}")
+    if index.guess("つきよみ", "ツキヨミ") != "Tsukiyomi":
+        problems.append("a page that displays no title should still be guessed from the romanised reading")
+
+    def lookup(title, reading, artist, page_artist):
+        html_page = f"<p>Artist: <a href='/x'>{page_artist}</a><br />\nBPM: 150<br /></p>"
+        with mock.patch.object(videos, "chart_videos_get", return_value=None), mock.patch.object(videos, "chart_videos_set"), \
+                mock.patch.object(videos, "wiki_titles", return_value=titles), mock.patch.object(videos, "_get", return_value=html_page):
+            return videos.lookup_page(title, reading, artist, [])["page"]
+    if lookup("つきよみ", "ツキヨミ", "DECO*27", "DECO*27 feat. 初音ミク") != "Tsukiyomi":
+        problems.append("a guessed page whose artist holds the song's artist should be accepted")
+    if lookup("つきよみ", "ツキヨミ", "Shu feat. 天羽しろっぷ", "FLOW「NARUTO」[cover]") != "":
+        problems.append("a guessed page by another artist must be treated as no page")
+    if lookup(song, reading, "Shu feat. 天羽しろっぷ", "someone else") != "Dono!? Goranshin!?":
+        problems.append("a page found by its displayed title needs no artist check")
+
+    from datetime import datetime
+    if lookup("つきよみ", "ツキヨミ", "", "DECO*27") != "" or lookup("つきよみ", "ツキヨミ", "DECO*27", "") != "":
+        problems.append("a guessed page with a blank artist on either side must be rejected")
+    if lookup("つきよみ", "ツキヨミ", "x", "Maximum the Hormone") != "":
+        problems.append("a one-letter artist must not match by containment")
+
+    def stale(row_page, titles_map=titles, title=song):
+        row = {"page": row_page, "unlock": [], "videos": {}, "fetched_at": datetime.now().isoformat()}
+        with mock.patch.object(videos, "chart_videos_get", return_value=row), mock.patch.object(videos, "wiki_titles", return_value=titles_map), \
+                mock.patch.object(videos, "chart_videos_set"), mock.patch.object(videos, "_get", return_value="<br />") as fetch:
+            videos.lookup_page(title, reading, "", [])
+        return fetch.called
+    if not stale("GO!!!"):
+        problems.append("a cached page that differs from the exact match should be refetched")
+    if stale("Dono!? Goranshin!?"):
+        problems.append("a cached page equal to the exact match should not be refetched")
+    if stale("Tsukiyomi", title="つきよみ"):
+        problems.append("a cached verified guess with no exact match should keep its TTL")
+    if stale("GO!!!", titles_map={}):
+        problems.append("with no title map the cached row should be used")
+
+    old = {"payload": json.dumps({"A": "A"}), "checked_at": (datetime.now() - timedelta(days=30)).isoformat()}
+    with mock.patch.object(client, "source_state_get", return_value=old), mock.patch.object(client, "source_state_set") as store, \
+            mock.patch.object(client, "crawl_display_titles", return_value={}) as crawl:
+        if client.wiki_titles() != {"A": "A"} or not store.called:
+            problems.append("a failed crawl should keep the stale map and store it again so its age restarts")
+        old["checked_at"] = datetime.now().isoformat()
+        client.wiki_titles()
+        if crawl.call_count != 1:
+            problems.append("a failed crawl should not be retried on the next call")
+    return problems

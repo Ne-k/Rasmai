@@ -177,7 +177,8 @@ async def song_page(title: str, refs: List[ChartRef]) -> Dict[str, Any]:
     record = song_record(title)
     reading = str(record.get("alt_title", "") or "")
     types = [ref.chart_type for ref in refs]
-    task = asyncio.ensure_future(asyncio.to_thread(wiki.lookup_page, title, reading, types))
+    artist = str(record.get("artist", "") or "")
+    task = asyncio.ensure_future(asyncio.to_thread(wiki.lookup_page, title, reading, artist, types))
     try:
         return await asyncio.wait_for(asyncio.shield(task), timeout=8.0)
     except asyncio.TimeoutError:

@@ -1,26 +1,27 @@
 from datetime import datetime, timedelta
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Dict, List, Mapping, Optional, Tuple
 import html
 import json
 import logging
 import re
 import threading
 import time
+import unicodedata
 import urllib.parse
 
 import requests
 
 from rasmai.config import USER_AGENT
 from rasmai.engine.analysis import loose_title
-from rasmai.romaji import has_kana, loanword, romanize, skeleton
+from rasmai.romaji import has_kana, romanize, skeleton
 from rasmai.storage.db import source_state_get, source_state_set
 
 logger = logging.getLogger(__name__)
 
 
-# SilentBlue is the RemyWiki sister site for SEGA's rhythm games. Its API and index.php
-# sit behind a bot challenge, but plain page views and category listings are served, and
-# every song page ends with a Videos section of YouTube embeds, one per chart.
+# SilentBlue is the RemyWiki sister site for SEGA's rhythm games. Pages are named in English
+# or romaji, but each song page displays the song's real title, which the API lists for the
+# whole category, and ends with a Videos section of YouTube embeds, one per chart.
 WIKI = "https://silentblue.remywiki.com"
 
 
@@ -30,7 +31,7 @@ CATEGORY = "Category:maimai_Songs"
 TIMEOUT = 12
 
 
-TITLES_SOURCE = "silentblue_titles"
+TITLES_SOURCE = "silentblue_display_titles"    # payload is page -> displayed title
 
 
 TITLES_TTL = timedelta(days=7)        # the song list changes with each version
@@ -49,6 +50,10 @@ _next_request = 0.0                   # one request a second, across threads
 
 
 _pace = threading.Lock()
+
+
+_TITLES_API = (f"{WIKI}/api.php?action=query&generator=categorymembers&gcmtitle={CATEGORY}&gcmlimit=500"
+               "&prop=pageprops&ppprop=displaytitle&format=json&formatversion=2")
 
 
 _CATEGORY_LINK = re.compile(r'<li><a href="/[^"]*" title="([^"]*)"')
@@ -89,8 +94,34 @@ def page_url(title: str) -> str:
     return f"{WIKI}/{urllib.parse.quote(title.replace(' ', '_'), safe='!()~*:,')}"
 
 
+def crawl_display_titles() -> Dict[str, str]:
+    """Every page in the maimai songs category with the song title it displays, from the API.
+
+    :returns: Page title to song title; empty unless the API answered in full.
+    :rtype: Dict[str, str]
+    """
+    found: Dict[str, str] = {}
+    more = ""
+    for _page in range(40):      # at most 40 pages, 500 each
+        try:
+            data = json.loads(_get(_TITLES_API + more) or "")
+            for page in data["query"]["pages"]:
+                if page.get("ns") != 0:
+                    continue
+                shown = html.unescape(re.sub(r"<[^>]+>", "", page.get("pageprops", {}).get("displaytitle", ""))).strip()
+                # a page with no display title is named with the song's real title already
+                found[page["title"]] = shown or found.get(page["title"]) or page["title"]
+            if "continue" not in data:
+                return found
+            more = "&" + urllib.parse.urlencode(data["continue"])
+        except (ValueError, KeyError, TypeError, AttributeError) as error:
+            logger.info("wiki title API gave no usable answer: %r", error)
+            return {}
+    return {}
+
+
 def crawl_titles() -> List[str]:
-    """Every page in the maimai songs category, walking the listing 200 at a time.
+    """Every page in the maimai songs category, walking the listing 200 at a time; the fallback when the API fails.
 
     :rtype: List[str]
     """
@@ -110,19 +141,25 @@ def crawl_titles() -> List[str]:
     return sorted(set(titles))
 
 
-def wiki_titles(refresh: bool = False) -> List[str]:
-    """The cached title list, crawled when missing or older than a week.
+_loaded: Tuple[str, Dict[str, str]] = ("", {})
 
-    :param refresh: Whether to fetch again rather than use the stored copy.
-    :type refresh: bool
-    :rtype: List[str]
-    """
+
+def _load(payload: str) -> Dict[str, str]:
+    """The same dict for the same payload, so callers can memoize on it."""
+    global _loaded
+    if _loaded[0] != payload:
+        _loaded = (payload, json.loads(payload))
+    return _loaded[1]
+
+
+def wiki_titles(refresh: bool = False) -> Dict[str, str]:
+    """The map of wiki page to the song title it displays, crawled when missing or older than a week."""
     state = source_state_get(TITLES_SOURCE)
     if state and state.get("payload") and not refresh:
         try:
             checked = datetime.fromisoformat(state["checked_at"])
             if datetime.now() - checked < TITLES_TTL:
-                return json.loads(state["payload"])
+                return _load(state["payload"])
         except (ValueError, KeyError, json.JSONDecodeError):
             pass
     with _lock:
@@ -130,99 +167,86 @@ def wiki_titles(refresh: bool = False) -> List[str]:
         if state and state.get("payload") and not refresh:
             try:
                 if datetime.now() - datetime.fromisoformat(state["checked_at"]) < TITLES_TTL:
-                    return json.loads(state["payload"])
+                    return _load(state["payload"])
             except (ValueError, KeyError, json.JSONDecodeError):
                 pass
-        titles = crawl_titles()
+        titles = crawl_display_titles()
+        if not titles and state and state.get("payload"):
+            source_state_set(TITLES_SOURCE, payload=state["payload"])   # keep the stale map and wait out a TTL before crawling again
+            return _load(state["payload"])
+        # with no API and nothing stored, the listing's page names still match the songs titled in English
+        titles = titles or {title: title for title in crawl_titles()}
         if titles:
             source_state_set(TITLES_SOURCE, payload=json.dumps(titles, ensure_ascii=False))
             logger.info("wiki title list: %d maimai songs", len(titles))
-        elif state and state.get("payload"):
-            return json.loads(state["payload"])   # a failed crawl keeps the stale list
         return titles
 
 
-_titles_memo: Tuple[float, List[str]] = (0.0, [])
+_titles_memo: Tuple[float, Dict[str, str]] = (0.0, {})
 
 
-def cached_titles() -> List[str]:
-    """The wiki's song list if a crawl has already stored it; never crawls. Re-read from the database at most every five minutes.
-
-    :rtype: List[str]
-    """
+def cached_titles() -> Dict[str, str]:
+    """The stored page-to-song-title map, never crawling; re-read at most every five minutes."""
     global _titles_memo
     checked, titles = _titles_memo
     if titles or time.monotonic() - checked < 300:
         return titles
     state = source_state_get(TITLES_SOURCE)
-    found: List[str] = []
+    found: Dict[str, str] = {}
     if state and state.get("payload"):
         try:
-            found = list(json.loads(state["payload"]))
-        except (ValueError, json.JSONDecodeError):
-            found = []
+            found = dict(json.loads(state["payload"]))
+        except (ValueError, TypeError, json.JSONDecodeError):
+            found = {}
     _titles_memo = (time.monotonic(), found)
     return found
 
 
+def _key(title: str) -> str:
+    """`loose_title`, or the title itself when it is nothing but symbols (+♂, ∀)."""
+    return loose_title(title) or unicodedata.normalize("NFKC", title).strip()
+
+
 class AliasIndex:
-    """Wiki page titles keyed the way `match_title` matches them, for finding thousands of aliases at once."""
+    """The wiki's pages keyed by the song title each one displays, so a song meets its page by its own title."""
 
-    def __init__(self, titles: Sequence[str]):
-        self.by_loose: Dict[str, List[str]] = {}
+    def __init__(self, titles: Mapping[str, str]):
+        self.titles = titles
+        self.by_title: Dict[str, List[str]] = {}
+        for page, shown in titles.items():
+            self.by_title.setdefault(_key(shown), []).append(page)
         self.by_skeleton: Dict[str, List[str]] = {}
-        self.by_loanword: Dict[str, List[str]] = {}
-        for title in titles:
-            self.by_loose.setdefault(loose_title(title), []).append(title)
-            self.by_skeleton.setdefault(skeleton(title), []).append(title)
-            bones = loanword(title)
-            if len(bones) >= 4:
-                self.by_loanword.setdefault(bones, []).append(title)
+        for page in titles:
+            self.by_skeleton.setdefault(skeleton(page), []).append(page)
 
-    def find(self, title: str, reading: str) -> Optional[str]:
-        exact = self.by_loose.get(loose_title(title), [])
-        if len(exact) == 1:
-            return exact[0]
-        japanese = has_kana(title) or bool(re.search(r"[一-鿿]", title))
-        keys = {skeleton(romanize(title))} if japanese else set()
-        if reading:
-            keys.add(skeleton(romanize(reading)))
+    def find(self, title: str) -> Optional[str]:
+        """The page that displays this song's title; a utage chart ([宴]...) is on its song's page.
+
+        :param title: The song title.
+        :type title: str
+        :rtype: Optional[str]
+        """
+        for wanted in dict.fromkeys((title, re.sub(r"^\[.\]", "", title))):
+            pages = self.by_title.get(_key(wanted), [])
+            pages = [page for page in pages if self.titles[page] == wanted] or pages    # ECHO and ECHO, differ only by a comma
+            if len(pages) == 1:
+                return pages[0]
+            if wanted in pages:          # two songs are titled Link: take the page named just that
+                return wanted
+        return None
+
+    def guess(self, title: str, reading: str) -> Optional[str]:
+        """A page named by the romanised title or reading, for a page that displays no title; the caller must verify it.
+
+        :param title: The song title.
+        :type title: str
+        :param reading: The song's title as it is read.
+        :type reading: str
+        :rtype: Optional[str]
+        """
+        keys = {skeleton(romanize(reading))} if reading else set()
+        if has_kana(title) and not re.search(r"[一-鿿]", title):   # romanize cannot read kanji
+            keys.add(skeleton(romanize(title)))
         keys.discard("")
-        hits = {t for key in keys for t in self.by_skeleton.get(key, [])}
-        if len(hits) == 1:
-            return hits.pop()
-        # the wiki writes katakana loanwords as the English word (モニタリング is "Monitoring"): meet on the loanword skeleton
-        if japanese:
-            bones = {loanword(title)} | ({loanword(reading)} if reading else set())
-            hits = {t for key in bones if len(key) >= 4 for t in self.by_loanword.get(key, [])}
-            if len(hits) == 1:
-                return hits.pop()
-        return None
-
-
-def match_title(title: str, reading: str, titles: Sequence[str]) -> Optional[str]:
-    """The wiki page for a database title: exact first, then the romanised skeleton of the title or its reading.
-
-    The wiki names Japanese songs in Hepburn romaji; the database carries a katakana
-    reading for sorting, which `skeleton` folds onto the same letters.
-
-    :param title: The song title.
-    :type title: str
-    :param reading: The song's title as it is read.
-    :type reading: str
-    :param titles: The wiki's page titles.
-    :type titles: Sequence[str]
-    :rtype: Optional[str]
-    """
-    wanted = loose_title(title)
-    exact = [t for t in titles if loose_title(t) == wanted]
-    if len(exact) == 1:
-        return exact[0]
-    keys = {skeleton(romanize(title))} if has_kana(title) or re.search(r"[一-鿿]", title) else set()
-    if reading:
-        keys.add(skeleton(romanize(reading)))
-    keys.discard("")
-    if not keys:
-        return None
-    hits = [t for t in titles if skeleton(t) in keys]
-    return hits[0] if len(hits) == 1 else None
+        pages = [page for key in keys for page in self.by_skeleton.get(key, [])]
+        return pages[0] if len(pages) == 1 else None
