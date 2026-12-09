@@ -7,7 +7,7 @@ import re
 
 from rasmai.engine.analysis import loose_title
 from rasmai.storage.db import chart_videos_get, chart_videos_set
-from rasmai.scraping.wiki.client import DIFFICULTIES, FOUND_TTL, MISSING_TTL, AliasIndex, _get, page_url, wiki_titles
+from rasmai.scraping.wiki.client import DIFFICULTIES, FOUND_TTL, MISSING_TTL, AliasIndex, _get, cached_titles, page_url, wiki_titles
 
 
 def parse_videos(page: str) -> Dict[Tuple[str, str], str]:
@@ -204,15 +204,16 @@ def lookup_page(title: str, reading: str, artist: str, chart_types: Sequence[str
     :rtype: Dict[str, Any]
     """
     cached = chart_videos_get(title)
-    titles = wiki_titles()
     if cached is not None and cached.get("unlock") is not None:
         fetched = datetime.fromisoformat(cached["fetched_at"])
         ttl = FOUND_TTL if cached["page"] else MISSING_TTL
-        exact = _index(titles).find(title) if titles else None
+        stored = cached_titles()      # never crawls, so a cached song does not wait on the wiki
+        exact = _index(stored).find(title) if stored else None
         wrong = exact is not None and exact != cached["page"]      # an old row may link a page the title never matched
         if not wrong and datetime.now() - fetched < ttl:
             return {"page": cached["page"], "unlock": cached["unlock"],
                     "videos": {tuple(k.split("|", 1)): v for k, v in cached["videos"].items()}}
+    titles = wiki_titles()
     if not titles:
         return {"page": "", "videos": {}, "unlock": []}      # no title list: nothing cached, so a stored row is not overwritten
     index = _index(titles)

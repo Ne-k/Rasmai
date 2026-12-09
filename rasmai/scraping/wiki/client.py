@@ -170,16 +170,29 @@ def wiki_titles(refresh: bool = False) -> Dict[str, str]:
                     return _load(state["payload"])
             except (ValueError, KeyError, json.JSONDecodeError):
                 pass
+        if not (state and state.get("payload")) and _fresh_fallback():
+            return _fresh_fallback()
         titles = crawl_display_titles()
         if not titles and state and state.get("payload"):
             source_state_set(TITLES_SOURCE, payload=state["payload"])   # keep the stale map and wait out a TTL before crawling again
             return _load(state["payload"])
-        # with no API and nothing stored, the listing's page names still match the songs titled in English
-        titles = titles or {title: title for title in crawl_titles()}
-        if titles:
-            source_state_set(TITLES_SOURCE, payload=json.dumps(titles, ensure_ascii=False))
-            logger.info("wiki title list: %d maimai songs", len(titles))
+        if not titles:
+            global _fallback
+            # with no API and nothing stored, the listing's page names still match the songs titled in English
+            _fallback = (time.monotonic(), {title: title for title in crawl_titles()})      # in memory only, so one failed API call does not stand for a week
+            return _fallback[1]
+        source_state_set(TITLES_SOURCE, payload=json.dumps(titles, ensure_ascii=False))
+        logger.info("wiki title list: %d maimai songs", len(titles))
         return titles
+
+
+_fallback: Tuple[float, Dict[str, str]] = (0.0, {})
+_FALLBACK_TTL = 3600
+
+
+def _fresh_fallback() -> Dict[str, str]:
+    checked, titles = _fallback
+    return titles if titles and time.monotonic() - checked < _FALLBACK_TTL else {}
 
 
 _titles_memo: Tuple[float, Dict[str, str]] = (0.0, {})
@@ -189,22 +202,28 @@ def cached_titles() -> Dict[str, str]:
     """The stored page-to-song-title map, never crawling; re-read at most every five minutes."""
     global _titles_memo
     checked, titles = _titles_memo
-    if titles or time.monotonic() - checked < 300:
+    if titles:
         return titles
+    if time.monotonic() - checked < 300:
+        return _fresh_fallback()
     state = source_state_get(TITLES_SOURCE)
     found: Dict[str, str] = {}
     if state and state.get("payload"):
         try:
-            found = dict(json.loads(state["payload"]))
+            found = _load(state["payload"])
         except (ValueError, TypeError, json.JSONDecodeError):
             found = {}
     _titles_memo = (time.monotonic(), found)
-    return found
+    return found or _fresh_fallback()
 
 
 def _key(title: str) -> str:
     """`loose_title`, or the title itself when it is nothing but symbols (+♂, ∀)."""
     return loose_title(title) or unicodedata.normalize("NFKC", title).strip()
+
+
+# the wiki has one page for this song and its edit, so no title matches exactly
+PAGE_OVERRIDES = {"Scream out! -maimai SONIC WASHER Edit-": "Scream out!"}
 
 
 class AliasIndex:
@@ -226,6 +245,8 @@ class AliasIndex:
         :type title: str
         :rtype: Optional[str]
         """
+        if PAGE_OVERRIDES.get(title) in self.titles:
+            return PAGE_OVERRIDES[title]
         for wanted in dict.fromkeys((title, re.sub(r"^\[.\]", "", title))):
             pages = self.by_title.get(_key(wanted), [])
             pages = [page for page in pages if self.titles[page] == wanted] or pages    # ECHO and ECHO, differ only by a comma

@@ -378,6 +378,7 @@ def _wiki_match():
         {"ns": 0, "title": "Dono!? Goranshin!?", "pageprops": {"displaytitle": '<span lang="ja">殿ッ！？ご乱心！？</span>'}},
         {"ns": 0, "title": "Telepathy", "pageprops": {"displaytitle": "テレパシ"}},
         {"ns": 0, "title": "Komplexe", "pageprops": {"displaytitle": "Komplexe"}},
+        {"ns": 0, "title": "Scream out!", "pageprops": {"displaytitle": "Scream out!"}},
         {"ns": 0, "title": "Black Lair", "pageprops": {"displaytitle": "Black Lair"}},
         {"ns": 14, "title": "Category:maimai Removed Songs"}]}, "continue": {"gcmcontinue": "page|2", "continue": "gcmcontinue||"}},
         {"query": {"pages": [
@@ -414,6 +415,8 @@ def _wiki_match():
                         ("つきよみ", None)):
         if index.find(title) != page:
             problems.append(f"{title} should find {page}, found {index.find(title)}")
+    if index.find("Scream out! -maimai SONIC WASHER Edit-") != "Scream out!":
+        problems.append("the SONIC WASHER edit should find the Scream out! page by override")
     if index.guess("つきよみ", "ツキヨミ") != "Tsukiyomi":
         problems.append("a page that displays no title should still be guessed from the romanised reading")
 
@@ -437,8 +440,8 @@ def _wiki_match():
 
     def stale(row_page, titles_map=titles, title=song):
         row = {"page": row_page, "unlock": [], "videos": {}, "fetched_at": datetime.now().isoformat()}
-        with mock.patch.object(videos, "chart_videos_get", return_value=row), mock.patch.object(videos, "wiki_titles", return_value=titles_map), \
-                mock.patch.object(videos, "chart_videos_set"), mock.patch.object(videos, "_get", return_value="<br />") as fetch:
+        with mock.patch.object(videos, "chart_videos_get", return_value=row), mock.patch.object(videos, "cached_titles", return_value=titles_map), \
+                mock.patch.object(videos, "wiki_titles", return_value=titles_map), mock.patch.object(videos, "chart_videos_set"), mock.patch.object(videos, "_get", return_value="<br />") as fetch:
             videos.lookup_page(title, reading, "", [])
         return fetch.called
     if not stale("GO!!!"):
@@ -459,4 +462,30 @@ def _wiki_match():
         client.wiki_titles()
         if crawl.call_count != 1:
             problems.append("a failed crawl should not be retried on the next call")
+
+    row = {"page": "GO!!!", "unlock": [], "videos": {}, "fetched_at": datetime.now().isoformat()}
+    client._titles_memo = (0.0, {})
+    with mock.patch.object(client, "source_state_get", return_value=None), mock.patch.object(client, "_get", return_value=None) as wire, \
+            mock.patch.object(videos, "chart_videos_get", return_value=row), mock.patch.object(videos, "_get", wire):
+        if videos.lookup_page("GO!!!", "", "", [])["page"] != "GO!!!" or wire.called:
+            problems.append("a cached song must be answered from its row with no wiki request when no title map is stored")
+
+    listing, steps = {"A": "A"}, []
+    client._fallback = (0.0, {})
+    client._titles_memo = (0.0, {})
+    clock = [1000.0]
+    with mock.patch.object(client, "source_state_get", return_value=None), mock.patch.object(client, "source_state_set") as store, \
+            mock.patch.object(client, "crawl_display_titles", side_effect=lambda: steps.append("api") or {}), \
+            mock.patch.object(client, "crawl_titles", return_value=["A"]), mock.patch.object(client.time, "monotonic", lambda: clock[0]):
+        if client.wiki_titles() != listing or store.called:
+            problems.append("the listing fallback must be returned but not stored")
+        clock[0] += 60
+        if client.wiki_titles() != listing or client.cached_titles() != listing or steps != ["api"]:
+            problems.append("within the hour the fallback should serve both callers with no new API call")
+        clock[0] += 3600
+        client.wiki_titles()
+        if steps != ["api", "api"]:
+            problems.append("the API should be retried after the fallback's hour")
+    client._fallback = (0.0, {})
+    client._titles_memo = (0.0, {})
     return problems
