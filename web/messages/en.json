@@ -750,7 +750,7 @@
     "gaps": "biggest gaps, none confirmed",
     "counts": "{confirmed, plural, =0 {nothing confirmed yet} other {# confirmed}} · {unsure} not sure yet",
     "rest": " · {even} about even · {charts} scored charts",
-    "noneConfirmedYet": "Nothing confirmed yet. What's listed below is a guess from too little data: something to work on, not a finding.",
+    "noneConfirmedYet": "Nothing confirmed yet. Everything below is a guess from too little data, but it's still something to work on.",
     "noneConfirmed": "Nothing confirmed yet.",
     "guessHead": "Not sure yet",
     "guessNote": "a guess from too little data",

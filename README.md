@@ -202,11 +202,11 @@ The model is loaded for a post and dropped two minutes later, so it only holds m
 
 All local, in `data/`:
 
-- linked accounts: Discord id, region, and the maimai session cookie (not a password), encrypted
+- linked accounts: Discord id and region, plus what signs in for you, encrypted: the maimai session cookie for an international account (no password), the SEGA ID, password and Aime card number for a Japan account, or the API key Kamaitachi gave for a Kamaitachi link
 - your scores, play history, rating history, area readings and play counts
 - your `/settings`, including the compare and leaderboard opt-ins (off by default)
 
-`/logout` deletes all of it. Nothing is sent anywhere except SEGA's site. Privacy policy and terms are at `/privacy/` and `/terms/`.
+`/logout` deletes all of it. Your data goes only to SEGA's maimai DX NET sites and, for accounts linked through it, Kamaitachi. Privacy policy and terms are at `/privacy/` and `/terms/`.
 
 ## Code layout
 

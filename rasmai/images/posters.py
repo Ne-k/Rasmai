@@ -501,7 +501,7 @@ def profile_poster_html(summary: Dict[str, Any], profile: Any, songs: Sequence[A
 
         found = [t for t in ordered if t.get("verified")]
         guesses = [t for t in ordered if not t.get("verified")]
-        heading = f"{insights.GUESS_HEADING}: {insights.GUESS_NOTE}" if found else "Nothing confirmed yet. These are guesses from too little data"
+        heading = f"{insights.GUESS_HEADING}: {insights.GUESS_NOTE}" if found else "Nothing confirmed yet: each one below is a guess from too little data"
         return drawn(found) + (f'<div class="rs-swing rs-none rs-guess"><span>{heading}</span></div>{drawn(guesses)}' if guesses else "")
 
     def deep(name: str, figure: str, line: str) -> str:

@@ -330,7 +330,7 @@ async def build_profile(cached: CachedAnalysis, text_only: bool = False) -> Tupl
         embed.add_field(name="Where you shine",
                         value="\n".join(f"- **{float(tr['offset']):+.1f}** on {tr['label']} · {tr['count']} charts" for tr in strong), inline=False)
     if not traits and not drawn:
-        embed.add_field(name="Traits", value="Nothing confirmed yet · the Traits button shows the guesses, marked as guesses", inline=False)
+        embed.add_field(name="Traits", value="Nothing confirmed yet · the Traits button shows what's still a guess", inline=False)
     if judged and not drawn:
         embed.add_field(name="Judgements, measured", value=judgement_summary(judged), inline=False)
     calibration = (summary.get("profile") or {}).get("calibration") or {}
