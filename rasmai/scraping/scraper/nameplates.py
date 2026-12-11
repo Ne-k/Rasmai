@@ -6,11 +6,8 @@ import logging
 import re
 import threading
 
-import requests
-
-from rasmai.config import BROWSER_USER_AGENT, DATABASE_PATH, MAIMAI_BASE_URLS
-from rasmai.scraping.scraper.area_images import _image_suffix
-from rasmai.scraping.tls import verify_for
+from rasmai.config import DATABASE_PATH, MAIMAI_BASE_URLS
+from rasmai.scraping.scraper.session import _image_suffix, fetch_maimai_image
 
 logger = logging.getLogger(__name__)
 
@@ -82,26 +79,16 @@ def cache_nameplate(image_url: str, cookies: str = "") -> str:
             return key
         if key in _failed and not cookies:
             return ""
-        for attempt in ({}, {"Cookie": cookies}) if cookies else ({},):
-            try:
-                response = requests.get(image_url, headers={"User-Agent": BROWSER_USER_AGENT, **attempt},
-                                        timeout=15, allow_redirects=False, stream=True, verify=verify_for(image_url))
-                body = response.raw.read(_MAX_BYTES + 1, decode_content=True) if response.status_code == 200 else b""
-                response.close()
-            except Exception as error:
-                logger.info(f"Name plate fetch failed: {error}")
-                break
-            kind = response.headers.get("Content-Type", "").split(";")[0].strip().lower()
-            suffix = _image_suffix(body, kind) if 0 < len(body) <= _MAX_BYTES else ""
-            if suffix:
+        for attempt in ("", cookies) if cookies else ("",):
+            body = fetch_maimai_image(image_url, attempt, max_bytes=_MAX_BYTES, timeout=15)
+            if body:
                 try:
                     NAMEPLATE_DIR.mkdir(parents=True, exist_ok=True)
-                    (NAMEPLATE_DIR / f"{key}{suffix}").write_bytes(body)
+                    (NAMEPLATE_DIR / f"{key}{_image_suffix(body)}").write_bytes(body)
                 except OSError as error:
                     logger.info(f"Name plate could not be saved: {error}")
                     break
                 _failed.discard(key)
                 return key
-            logger.info(f"Name plate {image_url} answered {response.status_code} {kind or '?'} ({len(body)} bytes)")
         _failed.add(key)
         return ""

@@ -5,7 +5,7 @@ from rasmai.bot.builders import favorites
 from rasmai.bot.builders.charts.index import shared_index
 from rasmai.scraping.scraper import SessionRejected, SignedOutMidRead
 from rasmai.scraping.scraper.favorites import FAVORITES_LIMIT, Favorite, FavoritesPageChanged, FavoritesUnconfirmed
-from rasmai.security import public_reason
+from rasmai.security import RateLimiter, public_reason
 from rasmai.storage.db import favorites_added, favorites_agreed, get_connected_account
 from rasmai.web.dashboard.analysis import StillBuilding, analysis_for_user
 
@@ -13,6 +13,9 @@ logger = logging.getLogger(__name__)
 
 ACTIONS = ("read", "toggle", "add", "remove_added")
 MOST_TITLES = 25
+# presses per account that reach maimai DX NET: each is a live request there with the player's sign-in, and the site's own
+# limit is per visitor and far wider. Twenty a minute is more than a person ticking songs one by one gets to
+presses = RateLimiter(20, 60)
 
 
 def _refused(status: int, code: str, message: str, **more: Any) -> Tuple[int, Dict[str, Any]]:
@@ -57,6 +60,8 @@ def favorites_change(user_id: str, body: Dict[str, Any]) -> Tuple[int, Dict[str,
         choose = favorites.choose_added(user_id) if action == "remove_added" else lambda page: ((), ())
     if not (get_connected_account(user_id, False) or {}).get("token"):
         return _refused(409, "relink", "Favorites need a maimai DX NET sign-in. Link your maimai account, then try again.")
+    if not presses.allow(user_id):
+        return _refused(429, "rate_limited", "That's a lot of presses at once. Give it a minute, then try again.")
     try:
         # in this thread: `save` holds the player's lock, so this and a save from Discord cannot overlap
         done = favorites.save(user_id, choose)

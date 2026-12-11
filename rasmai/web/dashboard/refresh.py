@@ -6,6 +6,7 @@ import time
 
 from rasmai.bot.state import reads
 from rasmai.bot.state.cache import CachedAnalysis, cache_get
+from rasmai.bot.state.forget import swept_if_deleted
 from rasmai.bot.state.snapshots import collect_judgements, persist_progress
 from rasmai.bot.tasks.chart_db import resolve_unknown
 from rasmai.config import MAIMAI_BASE_URLS, MAX_CONCURRENT_SCRAPES
@@ -15,7 +16,8 @@ from rasmai.scraping.scraper import MaimaiRatingAnalyzer, SessionRejected
 from rasmai.errors import expected
 from rasmai.security import public_reason
 from rasmai.storage.db import (
-    judgement_pages, load_judgements, load_play_counts, load_recorded_plays, mark_session_expired, save_play_counts,
+    judgement_pages, load_judgements, load_play_counts, load_recorded_plays,
+    mark_session_expired, save_play_counts,
 )
 
 logger = logging.getLogger(__name__)
@@ -157,6 +159,8 @@ class RefreshJobs:
                 from rasmai.bot.state.cache import cache_put
                 cache_put(CachedAnalysis(user_id=user_id, region=region, analyzer=analyzer,
                                          recommendations=recommendations, value_charts=value_charts))
+            if swept_if_deleted(user_id):
+                return
             with self._lock:
                 job.update({"running": False, "stage": "done", "finishedAt": datetime.now().isoformat(timespec="seconds")})
             if account.get("kamaitachi"):
@@ -164,6 +168,7 @@ class RefreshJobs:
                 merge_followed(user_id)
             # the judgement pages of the plays just read, after the page has been told the read is done
             collect_judgements(user_id, analyzer, analyzer.recent_songs, region)
+            swept_if_deleted(user_id)
         except Exception as error:
             if isinstance(error, SessionRejected):
                 # the player's sign-in ended, not a bug: the relink band tells them, so it stays out of the error channel

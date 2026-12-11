@@ -128,3 +128,56 @@ def _borrowed_charts():
     if any(changes.diff(before, abroad).values()):
         problems.append(f"borrowing showed up as news in the international report: {changes.diff(before, abroad)}")
     return problems
+
+
+@check("a link in otoge-db is checked out as a small text file, so no file of this machine's is copied into the jacket folder the site serves")
+def _jacket_links_left():
+    import os
+    import subprocess
+    from unittest import mock
+
+    from rasmai.scraping.otoge.db import CachedOtogeDB
+
+    root = pathlib.Path(tempfile.mkdtemp())
+    (root / "secret.key").write_text("the-key")
+    who = {**os.environ, "GIT_AUTHOR_NAME": "c", "GIT_AUTHOR_EMAIL": "c@c.invalid", "GIT_COMMITTER_NAME": "c", "GIT_COMMITTER_EMAIL": "c@c.invalid"}
+
+    def git(folder, *args, text=None):
+        return subprocess.run(["git", "-C", str(folder), *args], input=text, check=True, capture_output=True, text=True, env=who).stdout.strip()
+
+    def origin(name, entries):
+        """A repository whose files are ``entries``: path to (mode, content), where mode 120000 is a link to the content."""
+        folder = root / name
+        folder.mkdir()
+        git(folder, "init", "-q")
+        for path, (mode, content) in entries.items():
+            git(folder, "update-index", "--add", "--cacheinfo", f"{mode},{git(folder, 'hash-object', '-w', '--stdin', text=content)},{path}")
+        git(folder, "update-ref", "HEAD", git(folder, "commit-tree", git(folder, "write-tree"), "-m", "x"))
+        return folder
+
+    secret, run, commands = (root / "secret.key").as_posix(), subprocess.run, []
+    inside = origin("inside", {"maimai/data/x.json": ("100644", "{}"), "maimai/jacket/real.png": ("100644", "x"),
+                               "maimai/jacket/zz.png": ("120000", secret), "maimai/jacket/folder": ("120000", root.as_posix())})
+    whole = origin("whole", {"maimai/data/x.json": ("100644", "{}"), "maimai/jacket": ("120000", root.as_posix())})
+    problems = []
+    for source, expected in ((inside, ["folder", "real.png", "zz.png"]), (whole, [])):
+        def local(command, **kwargs):
+            commands.append(command)
+            return run([source.as_uri() if part.startswith("https://") else part for part in command], **kwargs)
+
+        db = CachedOtogeDB.__new__(CachedOtogeDB)
+        db.repo_path, db.jacket_dir = root / f"repo-{source.name}", root / f"jackets-{source.name}"
+        db.jacket_dir.mkdir()
+        with mock.patch.object(subprocess, "run", local):
+            fetched = db._clone_or_update_repo()
+        # git may refuse a jacket folder that is itself a link, which copies nothing either
+        if fetched:
+            db._keep_jackets()
+        elif source is inside:
+            return ["the fetch of a local stand-in for otoge-db failed, so nothing was checked"]
+        kept = sorted(path.relative_to(db.jacket_dir).as_posix() for path in db.jacket_dir.rglob("*"))
+        if kept != expected or any("the-key" in path.read_text(errors="replace") for path in db.jacket_dir.rglob("*") if path.is_file()):
+            problems.append(f"{source.name}: the jackets copied were {kept}; a link was followed to a file of this machine's, and /api/jacket/ serves the folder to anyone")
+    if any(command[1:3] != ["-c", "core.symlinks=false"] for command in commands):
+        problems.append("a git command of the fetch ran without core.symlinks=false, so on a machine that makes links the checkout holds real ones")
+    return problems

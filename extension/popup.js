@@ -7,6 +7,7 @@ const card = document.getElementById("card");
 const goes = document.getElementById("goes");
 const spin = document.getElementById("spin");
 const who = document.getElementById("who");
+const forWho = document.getElementById("for");
 let tab = null;
 const linkField = document.getElementById("link");
 let way = "copy";
@@ -105,6 +106,7 @@ async function look() {
   }
   way = found?.way || "copy";
   showWho(way === "copy" ? "" : await bot(found.grant, origin));
+  forWho.textContent = "";
   lead.textContent = "";
   delete button.dataset.done;
   dest.textContent = way === "copy" ? "" : host;
@@ -128,6 +130,7 @@ async function readLink() {
   dest.textContent = url ? url.host : "";
   showWho("");
   who.textContent = "";
+  forWho.textContent = "";
   if (!url) {
     lead.textContent = "Not a link. It has to start with https://";
     return;
@@ -143,6 +146,7 @@ async function readLink() {
     showWho(await bot(data.grant, url.origin));
     if (url.href !== linkUrl(linkField.value)?.href) return;
     link = { url };
+    forWho.textContent = known && typeof data.for === "string" && data.for ? `For ${data.for.slice(0, 48)}` : "";
     lead.textContent = "";
     button.disabled = false;
   } catch {

@@ -1,6 +1,7 @@
 import { clientKey, redirect } from "@/lib/http";
 import { internal } from "@/lib/internal";
 import { oauthLimiter } from "@/lib/limiter";
+import { currentUser } from "@/lib/session";
 
 const STATE = /^[A-Za-z0-9_-]{16,64}$/;
 
@@ -17,10 +18,10 @@ export async function GET(request: Request) {
   const context = query.get("context") ?? "";
   if (context.length > 512 || !STATE.test(context)) return failed("kamaitachi_expired");
   if (!code || code.length > 512) return failed("kamaitachi");
-  // no user is sent: the state alone names the account, since the link can start in Discord with no site session
+  // a link started on the site only finishes in the session that started it; one started in Discord has no site session and needs none
   let upstream: Response;
   try {
-    upstream = await internal("/internal/kamaitachi/callback", { method: "POST", body: { code, state: context }, client });
+    upstream = await internal("/internal/kamaitachi/callback", { method: "POST", body: { code, state: context }, client, user: currentUser(request) });
   } catch {
     return failed("kamaitachi");
   }

@@ -1609,6 +1609,7 @@
     "jpStepTitle": "Your maimaidx.jp sign-in",
     "jpTitle": "Sign in with your <em>SEGA ID</em>.",
     "keeps": "<b>What Rasmai keeps.</b> Your SEGA ID and password, encrypted, used only to read your scores. <code>/delete-account</code> deletes them. If you change the password, run <code>/login</code> again.",
+    "labelFor": "links to",
     "labelRegion": "region",
     "labelValidUntil": "link valid until",
     "linkedGeneric": "Your maimai account is now linked to your Discord account.",
@@ -2132,7 +2133,7 @@
     "reset": "Reset",
     "save": "Save changes",
     "problems": {
-      "bad_app": "Check the fields. A name is needed, and the website and privacy policy must be https addresses.",
+      "bad_app": "Check the fields. A name is needed and can't contain \"Rasmai\". The website and privacy policy must be https addresses and can't point at this site.",
       "bad_redirect": "A redirect isn't valid. Use https, or http://localhost or http://127.0.0.1, with no # part.",
       "bad_icon": "That picture can't be used. It must be a PNG, JPEG or WebP under 256 KB.",
       "too_many": "You've reached the limit of applications.",

@@ -29,12 +29,14 @@ from rasmai.storage.db import (
     is_discord_id,
     is_web_id,
     login_code_expiry,
+    login_code_name,
     login_code_used,
     login_code_verified,
     mark_login_code_verified,
     peek_login_code,
     upsert_connected_account,
 )
+from rasmai.bot.state.cache import forget_analysis
 from rasmai.web import dashboard, oauth
 from rasmai.errors import report
 from rasmai.web.grants import issue_grant
@@ -197,7 +199,11 @@ class InternalApiServer:
                     raise ValueError("request body too large")
                 raw_body = self.rfile.read(length).decode("utf-8") if length > 0 else ""
                 if "application/json" in content_type:
-                    return json.loads(raw_body or "{}")
+                    payload = json.loads(raw_body or "{}")
+                    # every handler reads the body as an object, so a list or a bare value is answered 400
+                    if not isinstance(payload, dict):
+                        raise ValueError("the body must be a JSON object")
+                    return payload
                 parsed = parse_qs(raw_body)
                 return {key: values[0] for key, values in parsed.items() if values}
 
@@ -283,7 +289,11 @@ class InternalApiServer:
                         # addresses, and that is what the strict limit is for. Counting every read
                         # against it instead shut the page, its picture and the link preview out
                         # after ten views between them.
-                        login_attempt_allowed(self._client_key())
+                        # counted under its own name: counted with the sign-ins, ten dead links shut the
+                        # person who opened them out of linking their own account
+                        if not login_attempt_allowed(f"profile:{self._client_key()}"):
+                            self._send_json(429, {"ok": False, "error": "rate_limited"})
+                            return
                         self._send_json(404, {"ok": False, "error": "not_found"})
                         return
                     self._send_json(200, shared)
@@ -321,8 +331,9 @@ class InternalApiServer:
                     self._send_json(200, {"connected": False})
                     return
                 account = get_connected_account(user_id)
-                # linked *by this link* is its code being spent: the account's own dates move with every score read
-                connected = bool(account) and (not code or login_code_used(code, user_id))
+                # linked *by this link* is its code being spent: the account's own dates move with every score read. With no
+                # code nothing is said: the user id in a link never changes, so it alone would name the player for good
+                connected = bool(account) and login_code_used(code, user_id)
                 profile = (account or {}).get("officialProfile") or {}
                 self._send_json(200, {
                     "connected": connected,
@@ -360,6 +371,9 @@ class InternalApiServer:
                     "expiresDisplay": expires_at.strftime("%H:%M"),
                     "region": region,
                     "verified": login_code_verified(code),   # the web server passed the human check for this code
+                    # whose Rasmai account the code links, as it was named when it was made: a link sent on to someone
+                    # else still says whose it is, before they send their sign-in to it
+                    "login_code_name": login_code_name(code),
                     "grant": (issue_grant(get_public_base_url()) or ("",))[0],     # shows the extension this site is a verified bot
                 })
 
@@ -396,7 +410,7 @@ class InternalApiServer:
                         return
                     if path.startswith("/internal/kamaitachi/"):
                         if path == "/internal/kamaitachi/callback":
-                            dashboard.kamaitachi_callback(self, payload)
+                            dashboard.kamaitachi_callback(self, payload, self._user())
                         else:
                             self._send_json(404, {"ok": False, "error": "not_found"})
                         return
@@ -425,7 +439,7 @@ class InternalApiServer:
                 """
                 try:
                     rating = int(payload.get("rating"))
-                except (TypeError, ValueError):
+                except (TypeError, ValueError, OverflowError):      # Infinity parses as JSON here, and is no whole number
                     rating = 0
                 if not 1 <= rating <= 5:
                     self._send_json(400, {"ok": False, "error": "invalid_rating"})
@@ -548,6 +562,13 @@ class InternalApiServer:
                 if not consume_login_code(code):
                     return fail(401, "expired", "invalid or expired login code")
                 upsert_connected_account(user_id, region, final_token, official_profile=_json_safe(official_profile))
+                # the link may be to another maimai account than before: what is held in memory is the old player's, and
+                # would be served as this one's until the read below lands
+                forget_analysis(user_id)
+                from rasmai.bot.builders.results import stored
+                stored._fresh_areas.pop(str(user_id), None)
+                with dashboard.analysis._pending_guard:
+                    dashboard.analysis._finished.pop(str(user_id), None)
                 # linking only proves the session works; the scores still have to be read. Start that
                 # here so the dashboard and the first command find them ready instead of scraping on demand.
                 try:

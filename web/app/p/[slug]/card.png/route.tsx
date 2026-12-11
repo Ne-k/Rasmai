@@ -28,7 +28,7 @@ type Family = { label?: string; offset?: number };
 type Card = { on?: boolean; chart?: boolean; gain?: boolean; charts?: boolean; plays?: boolean };
 type Shared = {
   name?: string; rating?: number; region?: string; charts?: number; plays?: number;
-  history?: Point[]; card?: Card; colour?: string; visual?: string; nameplate?: string;
+  history?: Point[]; card?: Card; embed?: { region?: boolean }; colour?: string; visual?: string; nameplate?: string;
   best50?: { new?: Chart[]; old?: Chart[] };
   traitFamilies?: Family[];
 };
@@ -65,26 +65,42 @@ async function nameplate(src: string): Promise<string> {
  * Only what the page shows anyone holding the link. A profile that is switched off answers as if it
  * never existed, the same as the page does.
  */
+// drawing takes a fifth of a second and the address takes any ?v=, so a drawn card is kept for as long as
+// a browser may keep it, and only while the profile behind it reads the same
+const KEEP_SECONDS = 300;
+const KEPT = 64;
+const drawn = new Map<string, { profile: string; png: ArrayBuffer; at: number }>();
+
+function picture(png: ArrayBuffer): Response {
+  return new Response(png, { headers: { "Content-Type": "image/png", "Cache-Control": `public, max-age=${KEEP_SECONDS}` } });
+}
+
 export async function GET(request: Request, { params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   if (!SLUG.test(slug ?? "")) return new Response("not found", { status: 404 });
   let shared: Shared;
+  let profile: string;
   try {
     const answer = await internal(`/internal/public/${slug}`, { client: clientKey(request) });
     if (!answer.ok) return new Response("not found", { status: 404 });
-    shared = (await answer.json()) as Shared;
+    profile = await answer.text();
+    shared = JSON.parse(profile) as Shared;
   } catch {
     return new Response("unavailable", { status: 503 });
   }
   const name = String(shared.name || "").trim();
-  if (!name) return new Response("not found", { status: 404 });
+  // the picture is the owner's to leave off, and then there is none to fetch either
+  if (!name || shared.card?.on === false) return new Response("not found", { status: 404 });
+  const kept = drawn.get(slug);
+  if (kept && kept.profile === profile && Date.now() / 1000 - kept.at < KEEP_SECONDS) return picture(kept.png);
   const plate = await nameplate(String(shared.nameplate ?? ""));
 
   const wants: Card = { on: true, chart: true, gain: true, charts: true, plays: false, ...(shared.card ?? {}) };
   // the owner's colour, or the brand's when there is not one. Checked again here because this is
   // drawn straight into the markup and a colour is the one field that is not a yes or a no.
   const tint = /^#[0-9a-f]{6}$/i.test(String(shared.colour ?? "")) ? String(shared.colour) : "#ff3d8f";
-  const region = String(shared.region || "intl").toUpperCase();
+  // the region is switched off with the one on the Discord card this picture sits in
+  const region = shared.embed?.region === false ? "" : String(shared.region || "intl").toUpperCase();
   const rating = Number(shared.rating || 0);
   const charts = Number(shared.charts || 0);
   const plays = Number(shared.plays || 0);
@@ -224,7 +240,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
     </div>
   );
 
-  return new ImageResponse(
+  const png = await new ImageResponse(
     (
       <div
         style={{
@@ -289,7 +305,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
                 </div>
               ) : null}
               <div style={{ display: "flex", fontSize: u(20), letterSpacing: u(5), color: "#a3acd0", textTransform: "uppercase" }}>
-                {region} · {name}
+                {region ? `${region} · ${name}` : name}
               </div>
             </div>
             <div style={{ display: "flex", fontSize: u(30), fontWeight: 800 }}>
@@ -321,7 +337,11 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
         </div>
       </div>
     ),
-    // a rating moves, and Discord re-reads a card when the page is posted again
-    { ...SIZE, headers: { "Cache-Control": "public, max-age=300" } },
-  );
+    SIZE,
+  ).arrayBuffer();
+  drawn.delete(slug);
+  drawn.set(slug, { profile, png, at: Date.now() / 1000 });
+  if (drawn.size > KEPT) drawn.delete(drawn.keys().next().value!);
+  // a rating moves, and Discord re-reads a card when the page is posted again
+  return picture(png);
 }

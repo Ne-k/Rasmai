@@ -1581,7 +1581,7 @@ def _command():
                 if not isinstance(box, command.TestPosts) or box.key != "preformai" or box.count.default != "1":
                     problems.append(f"picking a test account opened {box!r}")
                     box = command.TestPosts(menu, "preformai")
-                for typed in ("abc", "0", str(command.MAX_HISTORY + 1)):
+                for typed in ("abc", "0", "²", str(command.MAX_HISTORY + 1)):     # ² is a digit to isdigit() and not a number to int()
                     wrong = _Interaction(guild=guild)
                     box.count._value = typed
                     asyncio.run(box.on_submit(wrong))

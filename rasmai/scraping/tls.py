@@ -37,6 +37,7 @@ LEARN_EVERY = 600.0          # seconds between attempts per host, so a site that
 
 _lock = threading.Lock()
 _tried: dict = {}
+_fallback: Optional[Path] = None     # where the bundle goes when the data folder cannot be written; made by this process, once
 
 
 def _pems(path: Path) -> str:
@@ -58,17 +59,26 @@ def ca_bundle() -> str:
 
     :rtype: str
     """
+    global _fallback
     with _lock:
         parts = [Path(certifi.where()), *_shipped(), _learned_path()]
         newest = max((p.stat().st_mtime for p in parts if p.is_file()), default=0.0)
         body = "\n".join(_pems(p) for p in parts)
         # the data folder first; if it cannot be written the bundle goes to the temp folder, because a bundle
         # that cannot be saved must not stop every request to maimai
-        for folder in (BUNDLE_DIR, Path(tempfile.gettempdir()) / "rasmai-ca"):
-            target = folder / "bundle.pem"
+        for folder in (BUNDLE_DIR, None):
             try:
+                if folder is None:
+                    # a new folder of this process's own, never a fixed name: anyone on the machine could have made
+                    # that one first and left their own root in it for the SEGA ID and password to be sent under.
+                    # A folder that has gone is replaced by a new one for the same reason, never made again under its old name.
+                    if _fallback is None or not _fallback.is_dir():
+                        _fallback = Path(tempfile.mkdtemp(prefix="rasmai-ca-"))
+                    folder = _fallback
+                target = folder / "bundle.pem"
                 if not target.is_file() or target.stat().st_mtime < newest:
-                    folder.mkdir(parents=True, exist_ok=True)
+                    if folder is BUNDLE_DIR:
+                        folder.mkdir(parents=True, exist_ok=True)
                     scratch = target.with_suffix(f".{os.getpid()}.tmp")
                     scratch.write_text(body, encoding="ascii")
                     os.replace(scratch, target)

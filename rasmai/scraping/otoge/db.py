@@ -120,10 +120,13 @@ class CachedOtogeDB:
             logger.debug("Fetching otoge-db (maimai data + jackets only)")
             # Both run under _update_lock, so a stalled GitHub would hold up every analysis waiting on
             # the chart database for good; a timeout lands in the except below like any other failure.
-            subprocess.run(["git", "clone", "--depth=1", "--filter=blob:none", "--sparse",
+            # core.symlinks=false on both, as each checks files out: a link in the repository is then written as a small
+            # text file. Followed, one would be copied as whatever file on this machine it points at, and the jacket
+            # folder is served to anyone.
+            subprocess.run(["git", "-c", "core.symlinks=false", "clone", "--depth=1", "--filter=blob:none", "--sparse",
                             "https://github.com/zvuc/otoge-db.git", str(self.repo_path)],
                            check=True, capture_output=True, timeout=300)
-            subprocess.run(["git", "-C", str(self.repo_path), "sparse-checkout", "set", "maimai/data", "maimai/jacket"],
+            subprocess.run(["git", "-c", "core.symlinks=false", "-C", str(self.repo_path), "sparse-checkout", "set", "maimai/data", "maimai/jacket"],
                            check=True, capture_output=True, timeout=120)
             return True
         except Exception as error:
@@ -134,7 +137,7 @@ class CachedOtogeDB:
         """Copy the checked-out jackets into jacket_dir before the checkout goes."""
         # ~65 KB per Discord thumbnail); re-encode through the Chromium Playwright already installs if that ever matters
         source = self.repo_path / "maimai" / "jacket"
-        if source.exists():
+        if source.is_dir():      # a file when the repository made the folder itself a link
             shutil.copytree(source, self.jacket_dir, dirs_exist_ok=True)
         # Most jackets come as a .png and a .webp, and everything that opens one tries the .webp
         # first, so the .png beside it is never read: 78 of the folder's 98 MB. A jacket that only

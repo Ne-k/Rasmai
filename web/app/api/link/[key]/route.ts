@@ -30,12 +30,12 @@ export async function GET(request: Request, { params }: Params) {
   if ("refused" in key) return key.refused;
   try {
     const upstream = await internal("/internal/connect-info", { query: new URLSearchParams({ code: key.code, user: key.user }) });
-    const info = (await upstream.json()) as { ok?: boolean; method?: string; verified?: boolean; grant?: string };
+    const info = (await upstream.json()) as { ok?: boolean; method?: string; verified?: boolean; grant?: string; login_code_name?: string };
     // a Japan code links with a SEGA ID on the connect page: there is no cookie to hand over
     if (!upstream.ok || !info.ok || info.method !== "cookie") {
       return open(json(404, { ok: false, error: "That link expired or was already used. Run /login in Discord for a new one." }));
     }
-    return open(json(200, { aimeLink: 1, grant: info.grant ?? "", ready: !turnstileReady() || Boolean(info.verified), wait: "Pass the check on your Rasmai link page first, then try again." }));
+    return open(json(200, { aimeLink: 1, for: info.login_code_name ?? "", grant: info.grant ?? "", ready: !turnstileReady() || Boolean(info.verified), wait: "Pass the check on your Rasmai link page first, then try again." }));
   } catch {
     return open(unavailable());
   }

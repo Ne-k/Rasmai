@@ -7,8 +7,10 @@ def cohort_accounts() -> Iterator[Tuple[str, int, Dict[str, float]]]:
     """Each linked account that has not opted out, as ``(user id, rating, best achievement per chart key)``, one at a time.
 
     The best is the highest achievement stored for the chart, the same number ``best_recorded_scores`` gives
-    for one account. Accounts without a rating, and accounts whose settings say ``"cohort": false``, are
-    left out; nobody who has unlinked is here, because the scores are read through ``connected_accounts``.
+    for one account, less the scores it imported from a file: a file says whatever its owner wrote, and
+    only what was read from maimai DX NET is measured against other players. Accounts without a rating, and accounts
+    whose settings say ``"cohort": false``, are left out; nobody who has unlinked is here, because the scores are read
+    through ``connected_accounts``.
 
     :rtype: Iterator[Tuple[str, int, Dict[str, float]]]
     """
@@ -31,7 +33,7 @@ def cohort_accounts() -> Iterator[Tuple[str, int, Dict[str, float]]]:
                 ratings[str(row["user_id"])] = rating
         # ordered by account, so one pass is enough and only one account's scores are held at a time
         cursor = connection.execute(
-            "SELECT user_id, chart_key, MAX(achievement) AS best FROM chart_scores GROUP BY user_id, chart_key ORDER BY user_id")
+            "SELECT user_id, chart_key, MAX(achievement) AS best FROM chart_scores WHERE imported = 0 GROUP BY user_id, chart_key ORDER BY user_id")
         current, bests = "", {}
         for user_id, chart_key, best in cursor:
             if user_id != current:

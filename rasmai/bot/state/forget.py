@@ -57,3 +57,22 @@ def forget_user(user_id: str) -> None:
         except Exception as error:
             # a step that fails leaves a deleted account's data in memory: worth knowing about, not a shrug
             logger.exception("forgetting %s: %s failed (%s)", uid, step.__name__, error)
+
+
+def swept_if_deleted(user_id: str) -> bool:
+    """Whether the account was deleted while maimai was being read for it; what the read stored on the way is then deleted too.
+
+    The delete took what was stored at that moment. A read still running writes after it, for an id with no account
+    left, which the sweep of expired accounts never meets.
+
+    :param user_id: The Discord user id.
+    :type user_id: str
+    :rtype: bool
+    """
+    from rasmai.storage.db import delete_connected_account, get_connected_account
+    if get_connected_account(user_id, False):
+        return False
+    # the maimai side only: a developer who unlinked maimai mid-read keeps their apps and site identity
+    delete_connected_account(user_id, maimai_only=True)
+    forget_user(user_id)
+    return True

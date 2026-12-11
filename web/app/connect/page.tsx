@@ -18,6 +18,7 @@ type ConnectInfo = {
   turnstile: string;
   verified: boolean;
   grant?: string;
+  login_code_name?: string;
 };
 
 // a page on the gateway that does not send a signed-in browser on to maimai DX NET, so its cookies can be looked at there
@@ -413,6 +414,12 @@ function CookieConnect({ info, code, user, onExpired, way = "" }: { info: Connec
 
       {/* outside the cards: the account can turn up through any of the three, whichever card is open */}
       <div className="readout">
+        {info.login_code_name && (
+          <>
+            <span className="lbl">{t("labelFor")}</span>
+            <span className="val">{info.login_code_name}</span>
+          </>
+        )}
         <span className="lbl">{t("labelValidUntil")}</span>
         <span className="val">{info.expiresDisplay}</span>
         <span className="lbl">{t("labelRegion")}</span>
@@ -615,6 +622,12 @@ function JapanConnect({
             )}
           </form>
           <div className="readout">
+            {info.login_code_name && (
+              <>
+                <span className="lbl">{t("labelFor")}</span>
+                <span className="val">{info.login_code_name}</span>
+              </>
+            )}
             <span className="lbl">{t("labelValidUntil")}</span>
             <span className="val">{info.expiresDisplay}</span>
             <span className="lbl">{t("labelRegion")}</span>

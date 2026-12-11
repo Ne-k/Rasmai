@@ -1,4 +1,4 @@
-import { clientKey, json, sameOrigin } from "@/lib/http";
+import { clientKey, json, readText, sameOrigin } from "@/lib/http";
 import { internal, passthrough, unavailable } from "@/lib/internal";
 import { apiLimiter } from "@/lib/limiter";
 import { currentUser } from "@/lib/session";
@@ -41,19 +41,20 @@ export async function POST(request: Request, { params }: Params) {
     return json(404, { ok: false, error: "not_found" });
   let body: unknown = {};
   if (path === "unlink" || path === "sharing" || path === "settings" || path === "favorites" || path === "favorites/change" || path === "beta" || path === "beta/feedback" || path === "admin/update" || path === "admin/delete-feedback" || path === "admin/control" || path.startsWith("apps")) {
+    // an app is a few short fields and its picture is up to 256 KB as base64, so anything bigger is not from the page
+    const text = await readText(request, path === "apps/icon" ? 400_000 : (path.startsWith("apps") || path === "admin/control" || path === "unlink" || path === "favorites/change") ? 8192 : 65536);
+    if (text === null) return json(413, { ok: false, error: "too_large" });
     try {
-      const text = await request.text();
-      // an app is a few short fields and its picture is up to 256 KB as base64, so anything bigger is not from the page
-      if (text.length > (path === "apps/icon" ? 400_000 : (path.startsWith("apps") || path === "admin/control" || path === "unlink" || path === "favorites/change") ? 8192 : Infinity)) return json(413, { ok: false, error: "too_large" });
       body = JSON.parse(text);
     } catch {
       return json(400, { ok: false, error: "bad_json" });
     }
+    // the bot reads every one of these as a set of named fields
+    if (!body || typeof body !== "object" || Array.isArray(body)) return json(400, { ok: false, error: "bad_json" });
   }
   if (path === "import") {
-    if (Number(request.headers.get("content-length") ?? 0) > IMPORT_BYTES) return json(413, { ok: false, error: "too_large" });
-    const text = await request.text();
-    if (text.length > IMPORT_BYTES) return json(413, { ok: false, error: "too_large" });
+    const text = await readText(request, IMPORT_BYTES);
+    if (text === null) return json(413, { ok: false, error: "too_large" });
     try {
       body = JSON.parse(text);
     } catch {

@@ -1,7 +1,6 @@
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler
 from typing import Dict, Optional, Any
-import re
 
 from rasmai.bot.state.cache import CachedAnalysis
 from rasmai.engine.areas import summarise_areas
@@ -44,8 +43,10 @@ def area_image(handler: BaseHTTPRequestHandler, key: str) -> bool:
     :type key: str
     :rtype: bool
     """
-    from rasmai.scraping.scraper import ensure_area_image
-    path = ensure_area_image(key) if re.fullmatch(r"(?:banner_)?[0-9a-f]{6,40}", key or "") else None
+    # cached pictures only: this is open to anyone, and fetching a missing one here would spend the requests to
+    # maimai DX NET that the bot's own fetches by key are allowed. Reads and the start-up warm-up fill the cache.
+    from rasmai.scraping.scraper.area_images import area_image_path
+    path = area_image_path(key)
     if path is None:
         handler._send_json(404, {"ok": False, "error": "not_found"})
         return True

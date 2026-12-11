@@ -35,7 +35,7 @@ def _int(value: Any, high: int, low: int = 0) -> int:
 def _accuracy(value: Any) -> float:
     try:
         number = round(float(value), 4)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return 0.0
     return number if 0 < number <= 101 else 0.0      # NaN and infinity fail the comparison and are dropped
 
@@ -49,6 +49,18 @@ def _when(value: Any, now: datetime) -> Optional[str]:
         return None
     naive = moment.replace(tzinfo=None)
     return text if EARLIEST <= naive <= now + timedelta(days=1) else None
+
+
+def _point_when(value: Any, now: datetime) -> Optional[str]:
+    """A rating point's moment as that table keeps it, the server's own time with no offset; None as ``_when`` gives it.
+
+    The points are compared with each other as plain times, so one kept with an offset stopped every later save for the account.
+    """
+    text = _when(value, now)
+    if not text:
+        return None
+    moment = datetime.fromisoformat(text)
+    return (moment.astimezone().replace(tzinfo=None) if moment.tzinfo else moment).isoformat(timespec="seconds")
 
 
 def _chart_key(name: str, chart_type: Any, tier: str) -> str:
@@ -129,10 +141,10 @@ def import_payload(user_id: str, data: Dict[str, Any], analyzer: Any, index: Any
                       _text(play.get("fc"), 8), _text(play.get("fs"), 8), "play",
                       _int(play.get("max_dx"), 10000), _int(play.get("track"), 99)))
 
-    points = [(recorded_at, _int(data.get("rating"), 20000), _int(data.get("best50"), 20000), _int(data.get("newTotal"), 20000),
+    points = [(_point_when(recorded_at, now), _int(data.get("rating"), 20000), _int(data.get("best50"), 20000), _int(data.get("newTotal"), 20000),
                _int(data.get("oldTotal"), 20000), min(len(data["charts"]), MAX_ROWS), _int(data.get("totalPlayCount"), 1000000))]
     for row in (data.get("ratingHistory") or [])[:MAX_ROWS]:
-        when = _when(row.get("recorded_at"), now) if isinstance(row, dict) else None
+        when = _point_when(row.get("recorded_at"), now) if isinstance(row, dict) else None
         if when:
             points.append((when, _int(row.get("rating"), 20000), _int(row.get("best50"), 20000), _int(row.get("new_total"), 20000),
                            _int(row.get("old_total"), 20000), _int(row.get("charts"), 100000), _int(row.get("plays"), 1000000)))
@@ -150,8 +162,8 @@ def import_payload(user_id: str, data: Dict[str, Any], analyzer: Any, index: Any
         save_play_counts(user_id, counts)
 
     return {
-        "bests": record_chart_scores(user_id, bests),
-        "plays": record_chart_scores(user_id, plays),
+        "bests": record_chart_scores(user_id, bests, imported=True),
+        "plays": record_chart_scores(user_id, plays, imported=True),
         "ratingPoints": import_rating_points(user_id, points),
         "playCounts": len(counts),
     }
@@ -218,7 +230,8 @@ def record_pbs(user_id: str, entries: List[Dict[str, Any]], seen: int, analyzer:
             plays.append((key, moment, accuracy, dx, fc, "", "play", _int(3 * total, 10000), 0))
         else:
             bests.append((key, now.astimezone().isoformat(timespec="seconds"), accuracy, dx, fc, "", "best"))
-    return {"bests": record_chart_scores(user_id, bests), "plays": record_chart_scores(user_id, plays),
+    # a profile followed by its public name may be anybody's, so its scores are marked as a file's are
+    return {"bests": record_chart_scores(user_id, bests, imported=True), "plays": record_chart_scores(user_id, plays, imported=True),
             "unmatched": seen - matched, "seen": seen}
 
 
@@ -252,6 +265,7 @@ def kamaitachi_account(user_id: str, username: str = "", key: str = "") -> Tuple
     from rasmai.scraping.scraper import MaimaiRatingAnalyzer
     from rasmai.storage.models import PlayerInfo, SongInfo
     held = get_connected_account(user_id)
+    followed = not username         # no name given: the profile already followed is read again
     username = username or str((held or {}).get("kamaitachi") or "")
     key = key or kamaitachi_key(user_id)
     try:
@@ -261,6 +275,9 @@ def kamaitachi_account(user_id: str, username: str = "", key: str = "") -> Tuple
             drop_kamaitachi_key(user_id)       # revoked on Kamaitachi: the account goes back to reading by name and is asked to connect again
         raise
     entries = pb_rows(body)
+    # following makes the account when there is none, so a read that began before its account was deleted would bring it back
+    if followed and not get_connected_account(user_id, False):
+        raise KamaitachiError("kamaitachi", "That account has been deleted.")
     if not entries:
         raise KamaitachiError("kamaitachi", "That Kamaitachi profile has no maimai DX scores.")
     seen = len(body.get("pbs") or [])

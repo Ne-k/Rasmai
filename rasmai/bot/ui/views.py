@@ -1,4 +1,6 @@
-from typing import Any, Awaitable, Callable, Optional, Sequence
+from contextvars import ContextVar
+from typing import Any, Awaitable, Callable, Dict, Optional, Sequence, Set
+import asyncio
 import logging
 import discord
 
@@ -11,12 +13,32 @@ from rasmai.security import LOGIN_CODE_TTL, public_reason
 logger = logging.getLogger(__name__)
 
 
+# The command being answered, for the views made while answering it. The gate sets it as a command starts and a view's own
+# check as one of its buttons is pressed; each runs in the task that then builds the reply, so every view made there reads it.
+COMMAND: ContextVar[str] = ContextVar("rasmai_command", default="")
+
+# Presses one person may have running at once, over every message of theirs. A press can draw an image and the whole bot
+# shares a few render slots, so without a limit one person pressing fast holds all of them. Two, so a long score read
+# started from a button does not lock the rest of their buttons.
+PRESSES_AT_ONCE = 2
+_pressing: Dict[int, Set["asyncio.Task[Any]"]] = {}
+
+
+def _press_done(user_id: int, task: "asyncio.Task[Any]") -> None:
+    running = _pressing.get(user_id)
+    if running is not None:
+        running.discard(task)
+        if not running:
+            del _pressing[user_id]
+
+
 class OwnerOnlyView(discord.ui.View):
     """Components answer only to the user who ran the command."""
 
     def __init__(self, owner_id: int, *, timeout: Optional[float]):
         super().__init__(timeout=timeout)
         self.owner_id = owner_id
+        self.command = COMMAND.get()
         self.message: Optional[discord.Message] = None
 
     async def on_timeout(self) -> None:
@@ -55,6 +77,19 @@ class OwnerOnlyView(discord.ui.View):
                 "Those buttons belong to someone else - run the command to get your own.", ephemeral=True
             )
             return False
+        from rasmai.bot.commands.dev import turned_away
+        COMMAND.set(self.command)       # what this press draws is the same command's reply
+        if await turned_away(interaction, self.command):
+            return False
+        # discord.py runs this check and the button's callback in one task, so the press is over when that task is
+        task, user_id = asyncio.current_task(), interaction.user.id
+        running = _pressing.setdefault(user_id, set())
+        if task not in running:
+            if len(running) >= PRESSES_AT_ONCE:
+                await interaction.response.send_message("Still working on your last press - give it a moment.", ephemeral=True)
+                return False
+            running.add(task)
+            task.add_done_callback(lambda done: _press_done(user_id, done))
         return True
 
 

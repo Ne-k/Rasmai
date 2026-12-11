@@ -1609,6 +1609,7 @@
     "jpStepTitle": "maimaidx.jp のログイン情報",
     "jpTitle": "<em>SEGA ID</em> でログイン。",
     "keeps": "<b>Rasmai が保存するもの。</b> SEGA ID とパスワードを暗号化して保存し、スコアの読み取りにだけ使います。<code>/delete-account</code> で削除されます。パスワードを変更したら、もう一度 <code>/login</code> を実行してください。",
+    "labelFor": "連携先",
     "labelRegion": "地域",
     "labelValidUntil": "有効期限",
     "linkedGeneric": "maimai アカウントが Discord アカウントに連携されました。",
@@ -2132,7 +2133,7 @@
     "reset": "元に戻す",
     "save": "変更を保存",
     "problems": {
-      "bad_app": "入力内容を確認してください。名前が必要です。ウェブサイトとプライバシーポリシーは https のアドレスにしてください。",
+      "bad_app": "入力内容を確認してください。名前が必要で、「Rasmai」を含めることはできません。ウェブサイトとプライバシーポリシーは https のアドレスにし、このサイトのアドレスは使えません。",
       "bad_redirect": "リダイレクトが正しくありません。https、または http://localhost か http://127.0.0.1 を使い、# 以降は付けないでください。",
       "bad_icon": "この画像は使えません。256 KB 以下の PNG、JPEG、WebP にしてください。",
       "too_many": "アプリケーションの上限に達しています。",

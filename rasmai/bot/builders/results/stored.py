@@ -5,6 +5,7 @@ import discord
 import logging
 
 from rasmai.bot.state.cache import ANALYSIS_TTL, CachedAnalysis, cache_put
+from rasmai.bot.state.forget import swept_if_deleted
 from rasmai.errors import expected
 from rasmai.bot.core import relink_reply, relink_told, watch
 from rasmai.bot.tasks.chart_db import resolve_unknown_later
@@ -107,6 +108,16 @@ class Changed(Exception):
     """The light check found the stored scores out of date; the message says how."""
 
 
+class Deleted(Exception):
+    """The account was deleted while the light check read maimai for it; what the check stored is gone again."""
+
+
+def _behind(job, user_id: str, *args) -> None:
+    """Run a job that stores behind the reply, and take back what it stored when the account was deleted meanwhile."""
+    job(user_id, *args)
+    swept_if_deleted(user_id)
+
+
 # the map data of the latest light check per user, to attach to the analysis the check confirmed
 _fresh_areas: Dict[str, Tuple[Dict[str, Any], datetime]] = {}
 
@@ -144,11 +155,14 @@ async def _light_check(user_id: str, account: Dict[str, Any], token: str, region
     await asyncio.to_thread(mark_session_working, user_id)
     added = await asyncio.to_thread(record_plays, user_id, probe, plays)
     # the judgement pages of new plays are read behind the command, not in front of it
-    asyncio.get_running_loop().run_in_executor(None, collect_judgements, user_id, probe, plays, region)
+    asyncio.get_running_loop().run_in_executor(None, _behind, collect_judgements, user_id, probe, plays, region)
     if probe.events_read_at is not None:
         # every reading of the map, paired with the play count, sharpens the plays-to-next-reward estimate
         await asyncio.to_thread(record_area_progress, user_id, probe.events_data, int(player.total_play_count or 0))
         _fresh_areas[user_id] = (probe.events_data, probe.events_read_at)
+    # asked after the writes above, as the full read asks after its own
+    if await asyncio.to_thread(swept_if_deleted, user_id):
+        raise Deleted()
     profile = account.get("officialProfile") or {}
     snapshot = account.get("latestSnapshot") or {}
     stored_plays = int(profile.get("totalPlayCount") or 0)
@@ -191,6 +205,8 @@ async def _still_current(user_id: str, cached: CachedAnalysis) -> bool:
     except Changed as why:
         logger.info("memory copy for %s is out of date: %s", user_id, why)
         return False
+    except Deleted:
+        return False        # the memory copy went with the account; the read that follows finds none and says so
     except Exception as error:
         if isinstance(error, SessionRejected):
             # the memory copy still answers; recording the refusal is what makes the reminder after the command ask for a relink
@@ -235,6 +251,8 @@ async def _stored_analysis(interaction: discord.Interaction, user_id: str, accou
     except Changed as why:
         logger.info("stored read for %s is out of date: %s", user_id, why)
         return None
+    except Deleted:
+        raise               # not a fault of maimai's to fall back from: the command is told there is no account
     except SessionRejected as error:
         return await _stale_analysis(interaction, user_id, account, error)
     except Exception as error:

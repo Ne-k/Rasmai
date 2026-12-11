@@ -31,6 +31,8 @@
   #who { display: block; font-size: 12px; font-weight: 700; }
   #who.ok { color: var(--done); }
   #who.no { color: var(--warn); }
+  #for { display: block; margin-top: 2px; font-size: 13px; color: var(--ink); overflow-wrap: anywhere; }
+  #for:empty { display: none; }
   #lead { margin-top: 6px; font-size: 13px; }
   #lead:empty { display: none; }
 
@@ -88,7 +90,7 @@
   <p id="until"></p>
 </section>
 
-<p id="goes">Sends to <strong id="dest">…</strong><span id="who"></span></p>
+<p id="goes">Sends to <strong id="dest">…</strong><span id="who"></span><span id="for"></span></p>
 <p id="lead"></p>
 <div id="act">
   <button id="go" type="button" disabled>…</button>

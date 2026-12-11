@@ -9,6 +9,7 @@ import discord
 import hashlib
 import json
 import logging
+import math
 import time
 
 from rasmai.bot.ui.emoji import sync_application_emojis
@@ -22,6 +23,7 @@ from rasmai.config import (
     support_line,
 )
 from rasmai.images.render import render_html_to_image
+from rasmai.security import RateLimiter
 from rasmai.scraping import wiki
 from rasmai.scraping.scraper import MaimaiRatingAnalyzer
 
@@ -83,6 +85,30 @@ def heavy_cooldown(command):
     discord.py builds the bucket map when the decorator is made, so a shared decorator
     object would share one bucket across every command it was put on."""
     return app_commands.checks.dynamic_cooldown(_heavy_bucket, key=lambda i: i.user.id)(command)
+
+
+# one forced full read a person in 45 seconds; `/refresh` and the Refresh button share it
+refreshes = RateLimiter(1, HEAVY_COOLDOWN_SECONDS)
+
+
+def refresh_wait(user_id: int) -> float:
+    """Seconds this person still has to wait before forcing another full read; 0 lets this one through and starts the wait.
+
+    A forced read fetches every score page whatever is held in memory, so unlike the heavy cooldown this one never switches off.
+    """
+    key = str(user_id)
+    if refreshes.allow(key):
+        return 0.0
+    return max(refreshes.retry_after(key), 0.001)
+
+
+def refresh_cooldown(command):
+    def waited(interaction: discord.Interaction) -> bool:
+        left = refresh_wait(interaction.user.id)
+        if left:
+            raise app_commands.CommandOnCooldown(app_commands.Cooldown(1, HEAVY_COOLDOWN_SECONDS), left)
+        return True
+    return app_commands.check(waited)(command)
 
 
 def light_cooldown(command):
@@ -225,7 +251,7 @@ async def on_app_command_error(interaction: discord.Interaction, error: app_comm
     message = ""
     view: Optional[discord.ui.View] = None
     if isinstance(error, app_commands.CommandOnCooldown):
-        message = f"Give it a moment - try again in {error.retry_after:.0f}s."
+        message = f"Give it a moment - try again in {math.ceil(error.retry_after)}s."
     elif isinstance(error, app_commands.MissingPermissions):
         # named the way Discord's own settings name them; manage_guild is "Manage Server" there
         needed = " and ".join("**" + {"manage_guild": "Manage Server"}.get(p, p.replace("_", " ").title()) + "**" for p in error.missing_permissions)

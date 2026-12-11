@@ -39,7 +39,8 @@ def record_rating_point(user_id: str, rating: int, best50: int, new_total: int, 
                 return False
         with connection:
             connection.execute(
-                "INSERT OR REPLACE INTO rating_history VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT OR REPLACE INTO rating_history (user_id, recorded_at, rating, best50, new_total, old_total, charts, plays) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                 (user_id, now.isoformat(timespec="seconds"), rating, best50, new_total, old_total, charts, plays),
             )
         return True
@@ -48,7 +49,8 @@ def record_rating_point(user_id: str, rating: int, best50: int, new_total: int, 
 
 
 def import_rating_points(user_id: str, points: List[Tuple[Any, ...]]) -> int:
-    """Add (recorded_at, rating, best50, new_total, old_total, charts, plays) points as dated; ones already held are skipped.
+    """Add (recorded_at, rating, best50, new_total, old_total, charts, plays) points from a file as dated, marked as imported;
+    ones already held are skipped.
 
     :param user_id: The Discord user id.
     :type user_id: str
@@ -60,8 +62,9 @@ def import_rating_points(user_id: str, points: List[Tuple[Any, ...]]) -> int:
     connection = get_database_connection()
     try:
         with connection:
-            cursor = connection.executemany("INSERT OR IGNORE INTO rating_history VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                                            [(user_id, *point) for point in points])
+            cursor = connection.executemany(
+                "INSERT OR IGNORE INTO rating_history (user_id, recorded_at, rating, best50, new_total, old_total, charts, plays, imported) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)", [(user_id, *point) for point in points])
             return cursor.rowcount
     finally:
         connection.close()
@@ -158,9 +161,9 @@ def quiet_reads_due(every: timedelta) -> List[Dict[str, Any]]:
             """
             SELECT a.user_id, a.region, a.token, s.settings, q.read_at
             FROM connected_accounts a
-            JOIN user_settings s ON s.user_id = a.user_id
+            LEFT JOIN user_settings s ON s.user_id = a.user_id
             LEFT JOIN quiet_reads q ON q.user_id = a.user_id
-            WHERE q.read_at IS NULL OR q.read_at < ?
+            WHERE a.session_expired = '' AND (q.read_at IS NULL OR q.read_at < ?)
             ORDER BY q.read_at
             """,
             (cutoff,),
@@ -171,7 +174,8 @@ def quiet_reads_due(every: timedelta) -> List[Dict[str, Any]]:
     for row in rows:
         settings = _load_json_column(row["settings"]) or {}
         # no token means the account follows a Kamaitachi profile alone: there is no maimai DX NET sign-in to read daily
-        token = decrypt_token(str(row["token"] or ""), str(row["user_id"])) if settings.get("history") else ""
+        # the setting is on until someone turns it off (DEFAULTS in rasmai/bot/state/prefs.py), so an account that never saved one is read
+        token = decrypt_token(str(row["token"] or ""), str(row["user_id"])) if settings.get("history", True) else ""
         if token:
             out.append({"userId": row["user_id"], "region": row["region"], "token": token})
     return out

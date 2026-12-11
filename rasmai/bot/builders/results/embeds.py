@@ -59,10 +59,10 @@ async def build_analyze(cached: CachedAnalysis, challenge: str = "balanced", lev
     a = cached.analyzer
     player = a.player
     scope = analysis.describe_span(level) if level else ""
-    recs, summary = cached.analysis_for(challenge, level if scope else None)
+    recs, summary = await asyncio.to_thread(cached.analysis_for, challenge, level if scope else None)     # a level not asked for before is computed: off the loop
     summary = summary or {}
     cached.extras[PAGE_TITLES] = [r.song for r in recs if r.category not in ("near", "try")][:15]
-    plan = cached.plan_for(None, False, challenge)
+    plan = await asyncio.to_thread(cached.plan_for, None, False, challenge)
     counts = f"{len(a.songs)} charts · {len(a.recent_songs)} recent plays"
     shot = None
     if recs and not text_only:
@@ -133,7 +133,7 @@ async def build_plan(cached: CachedAnalysis, target: Optional[int], stretch: boo
     rows are, and what only it says; without one (`text_only`, or a render that failed) it carries every figure."""
     a = cached.analyzer
     player = a.player
-    plan = cached.plan_for(target, stretch, challenge, difficulty, min_level)
+    plan = await asyncio.to_thread(cached.plan_for, target, stretch, challenge, difficulty, min_level)    # a new target is a new route, built off the loop
     limits = [TIER_NAMES.get(difficulty, str(difficulty).title())] if difficulty else []
     if min_level:
         limits.append(f"level {min_level} and up")

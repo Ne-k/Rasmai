@@ -502,7 +502,7 @@ class SubscribeMenu(OwnerOnlyView):
     async def send_test(self, interaction: discord.Interaction, key: str, count: str = "1") -> None:
         """Send the channel the latest posts of an account, to see it working, or how an account's posts look, without waiting for news."""
         await interaction.response.edit_message(view=self)      # redrawn, so the picker is empty again and the same account can be picked twice
-        amount = int(count) if count.strip().isdigit() else 0
+        amount = int(count) if count.strip().isdecimal() else 0      # isdigit() also passes ² and ①, which int() refuses
         if not 1 <= amount <= MAX_HISTORY:
             await _reply(interaction, f"Type a number from 1 to {MAX_HISTORY}.")
             return

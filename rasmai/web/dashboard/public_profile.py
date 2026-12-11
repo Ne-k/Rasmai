@@ -105,6 +105,8 @@ def set_sharing(user_id: str, on: Optional[bool], sections: Optional[Dict[str, A
     :rtype: Dict[str, Any]
     """
     changes: Dict[str, Any] = {}
+    # a group that is not one, a word or a number where the switches belong, is taken as not sent
+    sections, card, embed = (group if isinstance(group, dict) else None for group in (sections, card, embed))
     if on is not None:
         changes["public"] = bool(on)
     for name in PUBLIC_SECTIONS:
@@ -137,8 +139,9 @@ def set_sharing(user_id: str, on: Optional[bool], sections: Optional[Dict[str, A
 def public_payload(slug: str) -> Optional[Dict[str, Any]]:
     """A profile as anyone holding the link may see it, or ``None`` when the link is not in use.
 
-    Nothing here identifies the Discord account behind it, and every section beyond the name and
-    rating has to have been opted into. A profile switched off answers as if it never existed.
+    Nothing here identifies the Discord account behind it. The header (name, title, dan, name plate, region, rating,
+    play count and rating history) rides along whenever the profile is shared at all, as the privacy page says; every
+    section beyond it has to have been opted into. A profile switched off answers as if it never existed.
 
     :param slug: The slug from the address.
     :type slug: str
@@ -200,7 +203,8 @@ def public_payload(slug: str) -> Optional[Dict[str, Any]]:
         payload["areas"] = _areas_on_show(user_id)
     payload["history"] = [
         {"recordedAt": row.get("recorded_at"), "rating": row.get("rating")}
-        for row in (load_rating_history(user_id) or [])[-120:]
+        # a point from a file the player sent says whatever its owner wrote, so only what was read is shown to others
+        for row in [row for row in load_rating_history(user_id) or [] if not row.get("imported")][-120:]
     ]
     return _json_safe(payload)
 

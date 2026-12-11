@@ -22,6 +22,13 @@ def pack() -> Dict[str, int]:
     before = size()
     backup = sqlite3.connect(str(store.DATABASE_PATH) + ".before-pack")
     connection.backup(backup)
+    # the copy is kept for good, so it does not take what is only meant to last minutes or an hour: sealed
+    # sign-ins held for an app, and login codes. Nothing purges them from a file the bot never opens again.
+    backup.execute("PRAGMA secure_delete = ON")
+    with backup:
+        for table in ("oauth_tickets", "oauth_codes", "oauth_tokens", "login_codes"):
+            backup.execute(f"DELETE FROM {table}")
+    backup.execute("VACUUM")
     backup.close()
     accounts = avatars = sources = 0
     try:

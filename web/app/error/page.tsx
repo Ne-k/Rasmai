@@ -23,7 +23,6 @@ function ErrorView() {
   const t = useTranslations("flow");
   const e = useTranslations("errors");
   const copy = errorCopy(params.get("kind"), e);
-  const detail = params.get("detail");
   const code = params.get("code") ?? "";
   const user = params.get("user") ?? "";
   // the errors whose hint says the login link still works: on a phone, finding it again in Discord was the hard part
@@ -37,15 +36,7 @@ function ErrorView() {
         {copy.headline}
         {t("period")}
       </h1>
-      <p className="lede">
-        {copy.detail}
-        {detail && (
-          <>
-            <br />
-            <code>{detail}</code>
-          </>
-        )}
-      </p>
+      <p className="lede">{copy.detail}</p>
       <div className="aside">{copy.hint}</div>
       {back ? (
         <div className="btn-row">

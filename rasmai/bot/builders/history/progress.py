@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional, Tuple
+import asyncio
 import logging
 
 import discord
@@ -63,7 +64,7 @@ async def build_progress(cached: CachedAnalysis) -> Tuple[discord.Embed, List[di
                 when = datetime.fromisoformat(target["date"])
                 outlook.append((str(target["rating"]), f"{when.day} {when:%b %Y}", f"about {target['days']} days at this pace"))
                 forecast_lines.append(f"**{target['rating']}** around {stamp(when, 'D')} at **{pace}**")
-    plan = cached.plan_for(None, False, "balanced")
+    plan = await asyncio.to_thread(cached.plan_for, None, False, "balanced")
     if plan.steps:
         credits = plan_credits(plan)
         forecast_lines.append(f"the balanced route to **{plan.goal_rating}** is about **{credits}** credits at its odds"

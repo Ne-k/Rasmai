@@ -585,3 +585,158 @@ def _region_tables():
         module._intl_tried = was
     return problems
 
+
+@check("the daily read is due for an account that never saved a setting, since the setting is on by default, and not for one that turned it off")
+def _history_default_on():
+    from datetime import timedelta
+
+    from rasmai.bot.state.prefs import DEFAULTS
+    from rasmai.storage.db import quiet_reads_due, set_user_settings, upsert_connected_account
+
+    problems = []
+    store, was = _scratch_database()
+    try:
+        for user_id in ("never-saved", "other-setting", "off"):
+            upsert_connected_account(user_id, "intl", f"cookie://{user_id}")
+        set_user_settings("other-setting", {"layout": "both"})
+        set_user_settings("off", {"history": False})
+        due = sorted(row["userId"] for row in quiet_reads_due(timedelta(0)))
+        if DEFAULTS["history"] is not True:
+            problems.append("the history setting's default changed; quiet_reads_due assumes it is on")
+        if due != ["never-saved", "other-setting"]:
+            problems.append(f"the accounts due a daily read are {due}, expected the two that never turned it off")
+    finally:
+        store.DATABASE_PATH, store._database_ready = was, False
+    return problems
+
+
+@check("the copy kept from before packing holds no login codes and no sign-ins sealed for an app, while the live database keeps its own")
+def _pack_copy_short_lived():
+    import pathlib
+    import sqlite3
+    import time
+
+    from rasmai.security import encrypt_token
+    from rasmai.storage.db import issue_login_code, oauth_app_add, oauth_code_add, peek_login_code, upsert_connected_account
+    from rasmai.storage.db.pack import pack
+
+    problems = []
+    store, was = _scratch_database()
+    try:
+        upsert_connected_account("pack-copy", "intl", "cookie://x", {"name": "k"})
+        oauth_app_add("a" * 24, "pack-copy", "dev", "app", 5)
+        sealed = encrypt_token("B" * 64, "oauth:" + "a" * 24)
+        oauth_code_add("h" * 64, "a" * 24, "https://x.test/cb", "maimai:clal", "c" * 43, sealed, 0, int(time.time()) + 600)
+        code = issue_login_code("pack-copy", "intl")
+        pack()
+        copy_path = pathlib.Path(str(store.DATABASE_PATH) + ".before-pack")
+        copy = sqlite3.connect(str(copy_path))
+        left = {table: copy.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+                for table in ("connected_accounts", "oauth_tickets", "oauth_codes", "oauth_tokens", "login_codes")}
+        copy.close()
+        if left != {"connected_accounts": 1, "oauth_tickets": 0, "oauth_codes": 0, "oauth_tokens": 0, "login_codes": 0}:
+            problems.append(f"the copy from before packing holds {left}; nothing ever purges it, so what lives minutes must not be in it")
+        if sealed.encode() in copy_path.read_bytes():
+            problems.append("a sign-in sealed for an app can still be read out of the copy's file")
+        if not peek_login_code(code):
+            problems.append("emptying the copy took the live database's login code with it")
+    finally:
+        store.DATABASE_PATH, store._database_ready = was, False
+    return problems
+
+
+@check("a checkpoint a reader stopped from emptying the log after a delete is noted, and tried again by the sweep")
+def _checkpoint_retried():
+    from rasmai.storage.db import accounts, purge_expired_accounts
+
+    class Busy:
+        def execute(self, sql):
+            return self
+
+        def fetchone(self):
+            return (1, 5, 0)
+
+    problems = []
+    store, was = _scratch_database()
+    owed = accounts._log_owed
+    try:
+        accounts._empty_log(Busy())
+        if not accounts._log_owed:
+            problems.append("a checkpoint that answered busy was taken for done, so the deleted rows stay in the log")
+        purge_expired_accounts(days=0)
+        if accounts._log_owed:
+            problems.append("the sweep did not try the checkpoint again")
+    finally:
+        accounts._log_owed = owed
+        store.DATABASE_PATH, store._database_ready = was, False
+    return problems
+
+
+@check("a rate limiter flooded with new keys stays inside its bound, forgets the ones seen longest ago, and does not slow down")
+def _limiter_flood():
+    import time
+
+    from rasmai.security import RateLimiter
+
+    problems = []
+    limiter = RateLimiter(2, 60, max_keys=10)
+    if [limiter.allow("a") for _ in range(3)] != [True, True, False]:
+        problems.append("the limit itself no longer holds")
+    for number in range(9):
+        limiter.allow(f"k{number}")
+    limiter.allow("a")
+    for number in range(9, 12):
+        limiter.allow(f"k{number}")
+    if len(limiter._events) > 10 or "k0" in limiter._events or limiter.allow("a"):
+        problems.append(f"after a flood the table is {list(limiter._events)}; the client seen a moment ago should still be held to its limit")
+    big = RateLimiter(120, 60)
+    for number in range(30000):
+        big.allow(f"k{number}")
+    started = time.perf_counter()
+    for number in range(2000):
+        big.allow(f"x{number}")
+    each = (time.perf_counter() - started) / 2000
+    if len(big._events) > big.max_keys or each > 0.0002:
+        problems.append(f"with {len(big._events)} keys held one call takes {each * 1e6:.0f} microseconds; it was reading the whole table each time")
+    return problems
+
+
+@check("a start with the sealing key read from secret.key beside the database says so in the log, and says nothing once MAIMAI_TOKEN_KEY is set")
+def _key_beside_database_warns():
+    import logging
+    import os
+    from unittest import mock
+
+    from rasmai import security
+
+    class Seen(logging.Handler):
+        def __init__(self):
+            super().__init__()
+            self.lines = []
+
+        def emit(self, record):
+            self.lines.append(record.getMessage())
+
+    def warned(environment):
+        seen = Seen()
+        security.logger.addHandler(seen)
+        security._token_keys = None
+        try:
+            # the secret is stood in for, so nothing here reads or writes a key file
+            with mock.patch.dict(os.environ, environment), mock.patch.object(security, "get_master_secret", lambda: "a-stand-in"), \
+                    mock.patch.object(security, "_stretch", lambda secret: secret):
+                security._aead_keys()
+        finally:
+            security.logger.removeHandler(seen)
+        return [line for line in seen.lines if "MAIMAI_TOKEN_KEY" in line]
+
+    problems = []
+    kept = security._token_keys
+    try:
+        if len(warned({"MAIMAI_TOKEN_KEY": "", "MAIMAI_TOTP_SECRET": ""})) != 1:
+            problems.append("no warning when the key for every stored sign-in comes from the file beside the database")
+        if warned({"MAIMAI_TOKEN_KEY": "kept-elsewhere", "MAIMAI_TOTP_SECRET": ""}) or warned({"MAIMAI_TOKEN_KEY": "", "MAIMAI_TOTP_SECRET": "from-the-environment"}):
+            problems.append("the warning is logged although the key does not come from the file beside the database")
+    finally:
+        security._token_keys = kept
+    return problems

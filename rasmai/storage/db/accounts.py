@@ -323,11 +323,13 @@ def drop_kamaitachi_key(user_id: str) -> None:
         connection.close()
 
 
-def issue_kamaitachi_state(user_id: str) -> str:
+def issue_kamaitachi_state(user_id: str, site: bool = False) -> str:
     """A single-use state for one Kamaitachi link; Kamaitachi hands it back with the code, and it names the account the link is for.
 
     :param user_id: The Discord or site user id.
     :type user_id: str
+    :param site: Whether the link was started on the site, by someone signed in there: it then only finishes in their session.
+    :type site: bool
     :rtype: str
     """
     state = secrets.token_urlsafe(24)
@@ -336,18 +338,24 @@ def issue_kamaitachi_state(user_id: str) -> str:
     try:
         with connection:
             connection.execute("DELETE FROM kamaitachi_states WHERE created_at < ?", ((now - LOGIN_CODE_TTL).isoformat(),))
-            connection.execute("INSERT INTO kamaitachi_states (state_hash, user_id, created_at) VALUES (?, ?, ?)",
-                               (_hash_code(state), user_id, now.isoformat()))
+            connection.execute("INSERT INTO kamaitachi_states (state_hash, user_id, created_at, site) VALUES (?, ?, ?, ?)",
+                               (_hash_code(state), user_id, now.isoformat(), int(site)))
     finally:
         connection.close()
     return state
 
 
-def consume_kamaitachi_state(state: str) -> Optional[str]:
+def consume_kamaitachi_state(state: str, signed_in: Optional[str] = None) -> Optional[str]:
     """Whose link this is, spending the state; None when it is unknown, already used, or older than a login code's lifetime.
+
+    A link started on the site is also None in any browser but one signed in as the person who started it: sent to
+    someone else, it would otherwise attach their Kamaitachi profile to the sender's account. One started in Discord
+    comes back to a browser that may never have signed in here, so it is taken from anyone, as before.
 
     :param state: What Kamaitachi handed back as ``context``.
     :type state: str
+    :param signed_in: The user id signed in on the site where the link came back, when anyone is.
+    :type signed_in: Optional[str]
     :rtype: Optional[str]
     """
     if not isinstance(state, str) or not re.fullmatch(r"[A-Za-z0-9_-]{20,64}", state):
@@ -355,7 +363,7 @@ def consume_kamaitachi_state(state: str) -> Optional[str]:
     connection = get_database_connection()
     try:
         with connection:
-            row = connection.execute("SELECT user_id, created_at FROM kamaitachi_states WHERE state_hash = ?", (_hash_code(state),)).fetchone()
+            row = connection.execute("SELECT user_id, created_at, site FROM kamaitachi_states WHERE state_hash = ?", (_hash_code(state),)).fetchone()
             if row is None or not connection.execute("DELETE FROM kamaitachi_states WHERE state_hash = ?", (_hash_code(state),)).rowcount:
                 return None
     finally:
@@ -364,6 +372,8 @@ def consume_kamaitachi_state(state: str) -> Optional[str]:
         fresh = datetime.now() - datetime.fromisoformat(row["created_at"]) <= LOGIN_CODE_TTL
     except ValueError:
         fresh = False
+    if row["site"] and str(row["user_id"]) != signed_in:
+        return None
     return str(row["user_id"]) if fresh else None
 
 
@@ -501,8 +511,8 @@ def _erase(connection: Any, user_id: str, keep_if: Optional[Any] = None, keep: T
     SQLite marks deleted rows free and leaves their bytes on disk until something else happens to
     overwrite them, and a copy of each changed page waits in the write-ahead log beside the file.
     ``secure_delete`` zeroes the freed space as the rows go, and the checkpoint afterwards writes the
-    log back and empties it. A reader holding the log open can stop that emptying; the zeroed pages
-    are then copied in by the next checkpoint instead, and the old frames overwritten as the log is reused.
+    log back and empties it. A reader holding the log open past the connection's wait can stop that
+    emptying; ``_empty_log`` notes it, and the hourly sweep tries again until the log is empty.
 
     `keep_if` is asked inside the delete's own transaction, so a check it makes cannot go stale first.
     """
@@ -511,13 +521,24 @@ def _erase(connection: Any, user_id: str, keep_if: Optional[Any] = None, keep: T
         if keep_if is not None and keep_if(connection):
             return False
         deleted = _delete_account_rows(connection, user_id, keep)
-    try:
-        connection.execute("PRAGMA wal_checkpoint(TRUNCATE)")
-    except Exception:
-        pass
+    _empty_log(connection)
     _erase_from_backup(user_id)
     _erase_debug_exports(user_id)
     return deleted
+
+
+# whether a reader stopped the last checkpoint from emptying the log, which leaves a deleted account's pages in it
+_log_owed = False
+
+
+def _empty_log(connection: Any) -> None:
+    """Write the write-ahead log back into the database and empty it. Never raises; a log left full is tried again by the sweep."""
+    global _log_owed
+    try:
+        # the first column is 1 when a reader was still on the log after the connection's own wait
+        _log_owed = bool(connection.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()[0])
+    except Exception:
+        _log_owed = True
 
 
 def _erase_debug_exports(user_id: str) -> None:
@@ -636,6 +657,12 @@ def purge_expired_accounts(now: Optional[datetime] = None, days: Optional[int] =
     :returns: The Discord ids of the accounts deleted.
     :rtype: List[str]
     """
+    if _log_owed:
+        connection = get_database_connection()
+        try:
+            _empty_log(connection)
+        finally:
+            connection.close()
     days = EXPIRED_ACCOUNT_DAYS if days is None else days
     if days <= 0:
         return []

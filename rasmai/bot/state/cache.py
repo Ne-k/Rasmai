@@ -16,13 +16,15 @@ ANALYSIS_TTL = timedelta(minutes=60)
 IMAGES_PER_USER = 12
 
 
-class BoundedImages(dict):
-    """Rendered images for one analysis; the oldest go when there are too many."""
+class Bounded(dict):
+    """What is built from one analysis and kept beside it: rendered images, and the routes and picks of each target, level
+    and range asked for, which a typed option makes without end. The oldest go when there are too many."""
 
     def __setitem__(self, key, value):
         super().__setitem__(key, value)
-        while len(self) > IMAGES_PER_USER:
-            del self[next(iter(self))]
+        # routes and picks are built in worker threads: list() is one step, and pop() shrugs when another thread got there first
+        for oldest in list(self)[:-IMAGES_PER_USER]:
+            self.pop(oldest, None)
 
 
 @dataclass
@@ -34,10 +36,10 @@ class CachedAnalysis:
     value_charts: Dict[str, Any]
     created: datetime = field(default_factory=datetime.now)
     checked: datetime = field(default_factory=datetime.now)     # when maimai DX NET last confirmed these scores are current
-    plans: Dict[Tuple[Optional[int], bool, str], Any] = field(default_factory=dict)
-    images: Dict[str, Optional[bytes]] = field(default_factory=BoundedImages)
+    plans: Dict[Tuple[Optional[int], bool, str], Any] = field(default_factory=Bounded)
+    images: Dict[str, Optional[bytes]] = field(default_factory=Bounded)
     extras: Dict[str, Any] = field(default_factory=dict)
-    analyses: Dict[Tuple[str, str], Tuple[List[Recommendation], Dict[str, Any]]] = field(default_factory=dict)   # (challenge, level filter)
+    analyses: Dict[Tuple[str, str], Tuple[List[Recommendation], Dict[str, Any]]] = field(default_factory=Bounded)   # (challenge, level filter)
 
     @property
     def start_rating(self) -> int:
@@ -55,10 +57,12 @@ class CachedAnalysis:
         challenge = challenge if challenge in analysis.CHALLENGES else "balanced"
         scope = str(level or "").strip() if level and analysis.constant_span(level) else ""
         key = (challenge, scope)
-        if key not in self.analyses:
+        # held in a local from here on: this runs in a worker thread, and the entry can be dropped from the dict under it
+        found = self.analyses.get(key)
+        if found is None:
             a = self.analyzer
             if challenge == getattr(a, "challenge", "balanced") and not scope:
-                self.analyses[key] = (self.recommendations, a.analysis_summary)
+                found = (self.recommendations, a.analysis_summary)
             else:
                 candidates = analysis.generate_recommendations(
                     a.songs, a.play_profile, a.best50, a.chart_index, a.current_version, challenge=challenge, level=scope or None,
@@ -68,15 +72,16 @@ class CachedAnalysis:
                     recs, summary = self.analysis_for("balanced", scope or None)
                     summary = dict(summary or {})
                     summary["fallbackFrom"] = challenge
-                    self.analyses[key] = (recs, summary)
+                    found = (recs, summary)
                 else:
                     recs = [a._candidate_to_recommendation(c) for c in candidates]
                     summary = analysis.summarise(candidates, a.play_profile, a.best50)
                     if scope:
                         summary = dict(summary or {})
                         summary["scope"] = analysis.describe_span(scope)
-                    self.analyses[key] = (recs, summary)
-        return self.analyses[key]
+                    found = (recs, summary)
+            self.analyses[key] = found
+        return found
 
     def bolder_level(self, target: Optional[int], stretch: bool, challenge: str,
                      difficulty: Optional[str] = None, min_level: Optional[str] = None) -> Optional[str]:
@@ -110,25 +115,27 @@ class CachedAnalysis:
 
         Play counts feed the ranking, so the moment more are read the level's results are stale. A
         poster's key carries the level between colons, never at the end, so it is matched by part.
+        Each dict is copied with list() first, since a worker thread may be adding a route or picks to it.
 
         :param challenge: The level whose results are stale.
         :type challenge: str
         """
-        for key in [k for k in self.analyses if k[0] == challenge]:
+        for key in [k for k in list(self.analyses) if k[0] == challenge]:
             self.analyses.pop(key, None)
-        for key in [k for k in self.plans if k[2] == challenge]:
+        for key in [k for k in list(self.plans) if k[2] == challenge]:
             self.plans.pop(key, None)
-        for key in [k for k in self.images if challenge in str(k).split(":")]:
+        for key in [k for k in list(self.images) if challenge in str(k).split(":")]:
             self.images.pop(key, None)
 
     def plan_for(self, target: Optional[int], stretch: bool, challenge: str = "balanced",
                  difficulty: Optional[str] = None, min_level: Optional[str] = None):
         challenge = challenge if challenge in analysis.CHALLENGES else "balanced"
         key = (target, stretch, challenge, difficulty or "", min_level or "")
-        if key not in self.plans:
+        plan = self.plans.get(key)
+        if plan is None:
             a = self.analyzer
             if target is None and not stretch and not difficulty and not min_level and challenge == getattr(a, "challenge", "balanced"):
-                self.plans[key] = a.plan
+                plan = a.plan
             else:
                 plan = analysis.build_plan(
                     a.songs, a.play_profile, a.best50, a.chart_index, a.current_version,
@@ -138,8 +145,8 @@ class CachedAnalysis:
                 if not plan.steps and challenge == "easy":
                     # a copy: the balanced plan is cached under its own key and must not say it stood in for anything
                     plan = replace(self.plan_for(target, stretch, "balanced", difficulty, min_level), fallback_from=challenge)
-                self.plans[key] = plan
-        return self.plans[key]
+            self.plans[key] = plan
+        return plan
 
 
 _analysis_cache: Dict[str, CachedAnalysis] = {}

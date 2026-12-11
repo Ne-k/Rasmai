@@ -2,10 +2,11 @@ from typing import List, Optional, Sequence, Tuple
 import asyncio
 import discord
 import logging
+import math
 
 from rasmai.engine import analysis
 from rasmai.bot.state.cache import ANALYSIS_TTL, CachedAnalysis, cache_get
-from rasmai.bot.core import command_context, interaction_gone, private_only, relink_reply, relink_told, tell_it_is_ready
+from rasmai.bot.core import command_context, interaction_gone, private_only, refresh_wait, relink_reply, relink_told, tell_it_is_ready
 from rasmai.errors import report
 from rasmai.bot.ui.views import OwnerOnlyView
 from rasmai.scraping.scraper import SessionRejected, SignedOutMidRead
@@ -354,6 +355,10 @@ class ResultsView(OwnerOnlyView):
 
 
     async def _refresh(self, interaction: discord.Interaction) -> None:
+        left = refresh_wait(interaction.user.id)
+        if left:
+            await interaction.response.send_message(f"Give it a moment - try again in {math.ceil(left)}s.", ephemeral=True)
+            return
         await interaction.response.defer()
         try:
             cached = await load_analysis(interaction, force=True)

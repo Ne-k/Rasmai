@@ -79,16 +79,20 @@ async def send_login_card(interaction: discord.Interaction, region: str = "intl"
             await interaction.delete_original_response()
         except discord.HTTPException:
             pass
-        await interaction.followup.send(content=intro, embed=embed, view=view, ephemeral=True)
-    elif interaction.response.is_done():
-        await interaction.edit_original_response(content=intro, embed=embed, attachments=[], view=view)
+        # the reply was just deleted, so this followup is the message the watcher and the timeout have to edit
+        view.message = await interaction.followup.send(content=intro, embed=embed, view=view, ephemeral=True, wait=True)
+        edit: Edit = view.message.edit
     else:
-        await interaction.response.send_message(content=intro, embed=embed, view=view, ephemeral=True)
-    try:
-        view.message = await interaction.original_response()
-    except discord.HTTPException:
-        pass
-    asyncio.create_task(watch_login(str(interaction.user.id), view, interaction.edit_original_response))
+        if interaction.response.is_done():
+            await interaction.edit_original_response(content=intro, embed=embed, attachments=[], view=view)
+        else:
+            await interaction.response.send_message(content=intro, embed=embed, view=view, ephemeral=True)
+        try:
+            view.message = await interaction.original_response()
+        except discord.HTTPException:
+            pass
+        edit = interaction.edit_original_response
+    asyncio.create_task(watch_login(str(interaction.user.id), view, edit))
     return view
 
 

@@ -347,7 +347,7 @@ def _dev_panel():
         if not passes(int(ADMIN_USER_ID), "analyze") or said:
             problems.append("maintenance turned the developer away too")
         if not passes(1, "analyze", discord.InteractionType.component) or said:
-            problems.append("a button press was refused under maintenance; only commands should be")
+            problems.append("the command gate turned a button press away under maintenance; a button is asked in its view's own check, not here")
         status, text = ServerWatch(bot).state()
         if status is not discord.Status.dnd or text != "Rasmai maintenance · commands paused":
             problems.append(f"the presence does not say maintenance: {status} {text!r}")
@@ -867,12 +867,12 @@ def _oauth():
 
         # the maker's name players are shown is the one that was reviewed: a new handle waits for the next review
         db.oauth_app_set(app_id, review="verified")
-        renamed = {**maker, "handle": "rasmai_official"}
+        renamed = {**maker, "handle": "maker_two"}
         call("/internal/me/apps/update", {"id": app_id, "description": "More words"}, renamed)
         kept = db.oauth_app_get(app_id)
         call("/internal/me/apps/update", {"id": app_id, "name": "Example three"}, renamed)
         after = db.oauth_app_get(app_id)
-        if (kept["owner_name"], kept["review"], after["owner_name"], after["review"]) != ("maker", "verified", "rasmai_official", "pending"):
+        if (kept["owner_name"], kept["review"], after["owner_name"], after["review"]) != ("maker", "verified", "maker_two", "pending"):
             problems.append(f"a verified app took its developer's new handle without a review: {kept['owner_name']} {kept['review']} {after['owner_name']} {after['review']}")
         # an app's picture: only a real PNG, JPEG or WebP is taken, and what is kept and served is this site's own redrawing of it
         import io, re
@@ -1640,7 +1640,7 @@ def _nameplate_parse():
 @check("a name plate is only ever fetched from maimai DX NET, and a picture too big to be one is refused")
 def _nameplate_cache():
     import tempfile, pathlib
-    from rasmai.scraping.scraper import nameplates
+    from rasmai.scraping.scraper import nameplates, session
     problems = []
     was_dir = nameplates.NAMEPLATE_DIR
     nameplates.NAMEPLATE_DIR = pathlib.Path(tempfile.mkdtemp())
@@ -1648,7 +1648,7 @@ def _nameplate_cache():
     good = "https://maimaidx-eng.com/maimai-mobile/img/NamePlate/9b1f0c6a2d3e4f50.png"
     huge = "https://maimaidx.jp/maimai-mobile/img/NamePlate/0000000000000001.png"
     calls = []
-    with stub_get(nameplates, _fake_image_get({good: (200, "image/png", png),
+    with stub_get(session, _fake_image_get({good: (200, "image/png", png),
                                                huge: (200, "image/png", png + b"\0" * (2 * 1024 * 1024))}, calls)):
         try:
             for stranger in ("https://evil.example/maimai-mobile/img/NamePlate/9b1f0c6a2d3e4f50.png",
@@ -1842,14 +1842,14 @@ def _game_icons_dashboard():
 @check("a shared profile carries the owner's name plate when there is one, and nothing when there is not")
 def _nameplate_public():
     import base64, tempfile, pathlib
-    from rasmai.scraping.scraper import nameplates
+    from rasmai.scraping.scraper import nameplates, session
     from rasmai.storage.db import connection as store
     was, store.DATABASE_PATH = store.DATABASE_PATH, pathlib.Path(tempfile.mkdtemp()) / "t.sqlite3"
     store._database_ready = False
     was_dir = nameplates.NAMEPLATE_DIR
     nameplates.NAMEPLATE_DIR = pathlib.Path(tempfile.mkdtemp())
     problems = []
-    with stub_get(nameplates, _fake_image_get({}, [])):
+    with stub_get(session, _fake_image_get({}, [])):
         try:
             from rasmai.storage.db import get_connected_account, upsert_connected_account
             from rasmai.web.dashboard.public_profile import public_payload, set_sharing
@@ -2901,3 +2901,410 @@ def _ai_crawlers():
     if done.returncode:
         return [f"the site's crawler list could not be run: {done.stderr.strip()[-300:]}"]
     return [f"{name} was {'refused' if hit else 'let through'}" for name, hit in json.loads(done.stdout).items() if hit != agents[name][1]]
+
+
+@check("the site counts a request body as it reads it, forwards only JSON objects, and limits /api/login")
+def _site_request_bodies():
+    import re
+    web = ROOT / "web"
+    problems = []
+    http = (web / "lib" / "http.ts").read_text(encoding="utf-8")
+    reader = http[http.find("export async function readText"):http.find("export async function parseBody")]
+    if not all(part in reader for part in ("getReader()", "size += value.byteLength", "if (size > limit)", "return null")):
+        problems.append("readText no longer counts the bytes as they arrive, so a chunked body is read whole")
+    parse = http[http.find("export async function parseBody"):]
+    if "await readText(request, 65536)" not in parse or "Array.isArray(parsed)" not in parse:
+        problems.append("parseBody reads past 64 KB or takes JSON that is not an object")
+    for root in (web / "app", web / "lib"):
+        for path in root.rglob("*.ts*"):
+            if re.search(r"\b(request|req)\.(text|json|formData|arrayBuffer|blob)\(\)", path.read_text(encoding="utf-8")):
+                problems.append(f"{path.relative_to(web).as_posix()} reads a request body without a byte limit")
+    me = (web / "app" / "api" / "me" / "[...rest]" / "route.ts").read_text(encoding="utf-8")
+    if "Infinity" in me or me.count("await readText(request, ") != 2:
+        problems.append("an /api/me path reads its body with no finite limit")
+    if me.count('!body || typeof body !== "object" || Array.isArray(body)') != 2:
+        problems.append("/api/me forwards a JSON body that is not an object")
+    login = (web / "app" / "api" / "login" / "route.ts").read_text(encoding="utf-8")
+    if not 0 < login.find("apiLimiter.allow(client)") < login.find("await parseBody(request)"):
+        problems.append("/api/login reads the body before its rate limit, or has none")
+    return problems
+
+
+@check("a share card with its picture off has no PNG and no og:image, the picture hides the region with the card, and a drawn card is kept")
+def _share_card_picture():
+    web = ROOT / "web" / "app" / "p" / "[slug]"
+    problems = []
+    card = (web / "card.png" / "route.tsx").read_text(encoding="utf-8")
+    page = (web / "page.tsx").read_text(encoding="utf-8")
+    off = card.find("shared.card?.on === false) return new Response(\"not found\", { status: 404 })")
+    kept = card.find("kept.profile === profile && Date.now() / 1000 - kept.at < KEEP_SECONDS")
+    if not 0 < off < kept < card.find("new ImageResponse("):
+        problems.append("card.png draws a picture its owner switched off, or draws again for a profile it has just drawn")
+    if "if (drawn.size > KEPT) drawn.delete(" not in card:
+        problems.append("the kept cards are not bounded")
+    if 'shared.embed?.region === false ? ""' not in card or "{region ? `${region} · ${name}` : name}" not in card:
+        problems.append("the picture prints the region when the card's region is off")
+    if "const picture = profile?.card?.on !== false;" not in page or "...(picture ? { images:" not in page:
+        problems.append("the profile page names an og:image when the picture is off")
+    return problems
+
+
+@check("the site's rate limiter stays bounded when every key is fresh")
+def _site_limiter_bounded():
+    source = (ROOT / "web" / "lib" / "limiter.ts").read_text(encoding="utf-8")
+    sweep = source[source.find("if (this.events.size > MAX_KEYS)"):]
+    if "this.events.delete(key);" not in source or "for (const k of this.events.keys())" not in sweep or "this.events.size <= MAX_KEYS / 2" not in sweep \
+            or "return false" in source:
+        return ["web/lib/limiter.ts only drops keys past their window, so fresh keys grow it without end and each call scans them all, "
+                "or a blocked key keeps its old place and is the first dropped"]
+    return []
+
+
+@check("the error and connected pages print nothing from the address that is not shaped like a sign-in's answer")
+def _flow_pages_print_no_free_text():
+    import re
+    app = ROOT / "web" / "app"
+    problems = []
+    if 'params.get("detail")' in (app / "error" / "page.tsx").read_text(encoding="utf-8"):
+        problems.append("/error/ prints ?detail= again")
+    connected = (app / "connected" / "page.tsx").read_text(encoding="utf-8")
+    shown = set(re.findall(r'given\("(\w+)", /\^', connected))
+    if shown != {"player", "region", "rating"} or len(re.findall(r"params\.get\(", connected)) != 2:
+        problems.append(f"/connected/ prints a parameter without checking its shape: {sorted(shown)}")
+    return problems
+
+
+@check("nobody registers an app under the site's own name or pointing at the site's own pages, however the address is spelled, "
+       "and an approval with an absurd cookie date is kept as one with no date instead of costing the request")
+def _oauth_not_the_site():
+    import pathlib, tempfile
+    from rasmai.storage.db import connection as store
+    from rasmai.web import oauth
+    was, store.DATABASE_PATH = store.DATABASE_PATH, pathlib.Path(tempfile.mkdtemp()) / "t.sqlite3"
+    store._database_ready = False
+    kept, oauth.get_public_base_url = oauth.get_public_base_url, lambda: "https://rasmai.example"
+    problems = []
+    try:
+        taken = [name for name in ("Rasmai", "rasmai", "RASMAI login", "Ｒａｓｍａｉ", "R.a.s m-a_i", "The Rasmai app", "R\u0430smai", "Rasma\u0131", "R\u00e1smai", "RASMAl") if oauth._name(name)]
+        if taken or oauth._name("  Score   viewer ") != "Score viewer":
+            problems.append(f"an app could be named as the site is, or an ordinary name was refused: {taken}")
+        app = {"review": "none", "redirects": [], "name": "", "website": "", "privacy": ""}
+        own = ("https://rasmai.example", "https://rasmai.example/privacy", "https://RASMAI.EXAMPLE/x", "https://rasmai.example:443/x", "https://rasmai.example./x",
+               "https://rasmai%2Eexample/x", "https://www.rasmai.example/x", "https://status.rasmai.example")
+        saved = [(key, uri) for key in ("website", "privacy") for uri in own if not oauth._changes(app, {key: uri})[0]]
+        saved += [uri for uri in own + ("https://rasmai.example?x=1", "https://RASMAI.EXAMPLE/oauth/done") if not oauth._changes(app, {"redirects": [uri]})[0]]
+        if saved:
+            problems.append(f"one of the site's own pages was saved as an app's website, privacy policy or redirect: {saved}")
+        fine = {"website": "https://app.example", "privacy": "https://rasmai.example.evil.example/p",
+                "redirects": ["https://app.example/cb", "http://localhost:9/cb", oauth.done_page(), "https://rasmai.example:8443/cb"]}
+        if oauth._changes(app, fine) != ("", fine):
+            problems.append(f"another site's address, or the done page, was refused: {oauth._changes(app, fine)}")
+
+        maker = {"id": "100000000000000061", "handle": "maker"}
+        local = "http://localhost:8787/cb"
+        made = oauth.app_write("/internal/me/apps", maker, {"name": "Checks"})[1]["app"]["id"]
+        oauth.app_write("/internal/me/apps/update", maker, {"id": made, "redirects": [local]})
+        asking = {"response_type": "code", "client_id": made, "redirect_uri": local, "scope": "maimai:clal", "code_challenge": "c" * 43, "code_challenge_method": "S256"}
+        # an app saved before these rules, or made by a handle that reads as the site, is not shown to a player as it is
+        refused = []
+        for column, old in (("name", "R\u0430smai"), ("owner_name", "rasmai"), ("website", "https://www.rasmai.example/x")):
+            kept_value = oauth.oauth_app_get(made)[column]
+            oauth.oauth_app_set(made, **{column: old})
+            refused.append(oauth.begin(asking)[1].get("error"))
+            oauth.oauth_app_set(made, **{column: kept_value})
+        by = oauth.oauth_app_get(oauth.app_write("/internal/me/apps", {"id": "100000000000000062", "handle": "rasmai.official"}, {"name": "Fine"})[1]["app"]["id"])["owner_name"]
+        if refused != ["unauthorized_client"] * 3 or oauth._as_site(by) or not oauth.begin(asking)[1].get("ok"):
+            problems.append(f"an app stored with the site's name, maker or address could still ask a player, or its maker was shown as the site: {refused} {by!r}")
+        for sent, held in ((1e300, 0), ("nan", 0), (-5, 0), ([1], 0), ("1790000000.5", 1790000000)):
+            status, answered = oauth.answer({"ticket": oauth.begin(asking)[1]["ticket"], "clal": "a" * 64, "expires": sent}, approve=True)
+            connection = store.get_database_connection()
+            try:
+                stored = [row[0] for row in connection.execute("SELECT clal_expires FROM oauth_codes ORDER BY rowid DESC LIMIT 1")]
+            finally:
+                connection.close()
+            if status != 200 or not answered.get("ok") or stored != [held]:
+                problems.append(f"an approval whose cookie date was {sent!r} answered {status} {answered.get('error')} and kept {stored}, expected {held}")
+    finally:
+        oauth.get_public_base_url = kept
+        store.DATABASE_PATH, store._database_ready = was, False
+    return problems
+
+
+@check("the bot's side answers a body that is not a JSON object with 400 and a wrong-typed group as not sent, says whether an account is linked "
+       "only to the holder of its spent login code, names whose account a login code links, and counts dead profile links apart from sign-ins")
+def _seam_odd_requests():
+    import json as jsonlib
+    import pathlib, tempfile
+    import urllib.error
+    import urllib.request
+    from rasmai import security
+    from rasmai.storage.db import connection as store
+    from rasmai.web import web_server
+
+    problems = []
+    kept_secret, web_server.INTERNAL_API_SECRET = web_server.INTERNAL_API_SECRET, "check-only-secret"
+    was, store.DATABASE_PATH = store.DATABASE_PATH, pathlib.Path(tempfile.mkdtemp()) / "t.sqlite3"
+    store._database_ready = False
+    server = web_server.InternalApiServer(host="127.0.0.1", port=0)
+    client = "check-odd-requests"
+    try:
+        server.start()
+        port = server.httpd.server_address[1]
+        from rasmai.security import create_opaque_user_id
+        from rasmai.storage.db import consume_login_code, issue_login_code, upsert_connected_account
+
+        def call(path, body=None, user=None):
+            request = urllib.request.Request(f"http://127.0.0.1:{port}{path}", data=None if body is None else jsonlib.dumps(body).encode(), headers={
+                "X-Rasmai-Internal": "check-only-secret", "Content-Type": "application/json", "X-Rasmai-Client": client,
+                **({"X-Rasmai-User": jsonlib.dumps({"id": user})} if user else {})})
+            try:
+                with urllib.request.urlopen(request, timeout=10) as answer:
+                    return answer.status, jsonlib.loads(answer.read())
+            except urllib.error.HTTPError as error:
+                return error.code, jsonlib.loads(error.read() or b"{}")
+
+        user, other = "100000000000000071", "100000000000000072"
+        upsert_connected_account(user, "intl", "cookie://" + "a" * 64, official_profile={"name": "Nek", "rating": 13551})
+        odd = [(path, call(path, body, user)[0]) for path in ("/internal/me/unlink", "/internal/me/apps", "/internal/oauth/approve", "/internal/login", "/internal/feedback")
+               for body in ([1], "x", 5)]
+        if any(status != 400 for _path, status in odd) or call("/internal/me")[0] == 404:
+            problems.append(f"a body that is not a JSON object was not answered 400, or the refusal deleted the account: {odd}")
+        typed = [call("/internal/me/sharing", body, user) for body in ({"sections": "best50"}, {"sections": ["best50"]}, {"card": 5}, {"embed": "x"})]
+        typed += [call("/internal/me/beta", {"on": on}, user) for on in ("abc", [1], 5)]
+        if any(status != 200 for status, _answer in typed) or call("/internal/feedback", {"rating": 1e999})[0] != 400:
+            problems.append(f"a wrong-typed group or an endless rating was not taken as not sent: {[status for status, _answer in typed]}")
+
+        opaque = create_opaque_user_id(user)
+        code, theirs = issue_login_code(user, "intl", "nek on Discord"), issue_login_code(other, "intl", "someone else")
+        consume_login_code(theirs)
+        nothing = {"connected": False, "player": "", "region": ""}
+        told = [call(f"/internal/status?user={opaque}{sent}")[1] for sent in ("", "&code=" + "x" * 32, f"&code={code}", f"&code={theirs}")]
+        named = call(f"/internal/connect-info?user={opaque}&code={code}")[1].get("login_code_name")
+        consume_login_code(code)
+        if told != [nothing] * 4 or call(f"/internal/status?user={opaque}&code={code}")[1] != {"connected": True, "player": "Nek", "region": "intl"}:
+            problems.append(f"/internal/status named the player without their own spent login code, or did not with it: {told}")
+        if named != "nek on Discord" or "data.for" not in (ROOT / "extension" / "popup.js").read_text(encoding="utf-8"):
+            problems.append(f"a login code's link does not say whose account it links, or the extension does not show it: {named!r}")
+
+        misses = [call(f"/internal/public/nosuchslug{n}")[0] for n in range(12)]
+        if misses != [404] * 10 + [429] * 2 or client in security._login_limiter._events:
+            problems.append(f"dead profile links are not limited on their own, or were counted as sign-ins: {misses}")
+    finally:
+        server.stop()
+        security._login_limiter._events.pop(f"profile:{client}", None)
+        web_server.INTERNAL_API_SECRET = kept_secret
+        store.DATABASE_PATH, store._database_ready = was, False
+    return problems
+
+
+@check("an imported file's rating points are kept as the server's own time whatever offset they came with, so the next read still saves, "
+       "one stored with an offset before is rewritten when the database opens and /progress reads it, "
+       "and its scores and rating points are marked as imported and the points stay off the public profile")
+def _import_marks_and_times():
+    import pathlib, tempfile
+    from datetime import datetime, timedelta, timezone
+    from rasmai.storage.db import connection as store
+    was, store.DATABASE_PATH = store.DATABASE_PATH, pathlib.Path(tempfile.mkdtemp()) / "t.sqlite3"
+    store._database_ready = False
+    problems = []
+    try:
+        from rasmai.storage.db import load_rating_history, record_rating_point, upsert_connected_account
+        from rasmai.web.dashboard.imports import import_payload
+        user = "100000000000000081"
+        upsert_connected_account(user, "intl", "cookie://" + "a" * 64, official_profile={"name": "Nek", "rating": 13551})
+
+        class Index:
+            def get(self, key, level=None):
+                return True
+
+        now = datetime.now().replace(microsecond=0)
+        earlier = now - timedelta(hours=3)
+        result = import_payload(user, {
+            "recordedAt": (now - timedelta(days=2)).isoformat(), "fields": ["name", "chart_type", "difficulty_type", "accuracy"],
+            "charts": [["Song", "dx", "master", 101.0], ["Song", "dx", "expert", 10 ** 400]], "rating": 15000,
+            "playHistory": [{"key": "song|dx|master", "played_at": "2025-06-01T10:00:00+09:00", "achievement": 100.5}],
+            "ratingHistory": [{"recorded_at": earlier.astimezone(timezone.utc).isoformat(), "rating": 15001}]}, None, Index())
+        times = [row["recorded_at"] for row in load_rating_history(user)]
+        if result != {"bests": 1, "plays": 1, "ratingPoints": 2, "playCounts": 0} or earlier.isoformat() not in times or any(datetime.fromisoformat(when).tzinfo for when in times):
+            problems.append(f"a rating point kept its offset, or was not moved to the server's time: {result} {times}")
+        try:
+            record_rating_point(user, 15010, 15010, 1, 1, 10, 778)
+        except TypeError as error:
+            problems.append(f"the read after the import could not save its rating point: {error}")
+        connection = store.get_database_connection()
+        try:
+            rows = sorted(tuple(row) for row in connection.execute("SELECT played_at, source, imported FROM chart_scores WHERE user_id = ?", (user,)))
+        finally:
+            connection.close()
+        if [row[1:] for row in rows] != [("play", 1), ("best", 1)] or rows[0][0] != "2025-06-01T10:00:00+09:00":
+            problems.append(f"imported scores are not marked as imported, or a play lost the offset it was played under: {rows}")
+        from rasmai.storage.db import record_chart_scores
+        record_chart_scores(user, [("song|dx|master", "2025-06-01T10:00:00+09:00", 100.5, 0, "", "", "play")])      # maimai DX NET shows the same play
+        connection = store.get_database_connection()
+        try:
+            cleared = [row[0] for row in connection.execute("SELECT imported FROM chart_scores WHERE user_id = ? ORDER BY source DESC", (user,))]
+            # as an import before the fix left it
+            old = earlier - timedelta(days=30)
+            with connection:
+                connection.execute("INSERT INTO rating_history (user_id, recorded_at, rating, best50, new_total, old_total, charts, plays) "
+                                   "VALUES (?, ?, 14000, 14000, 1, 1, 10, 500)", (user, old.astimezone(timezone.utc).isoformat()))
+        finally:
+            connection.close()
+        if cleared != [0, 1]:
+            problems.append(f"a play maimai DX NET then showed is still marked as only the file's word, or the best beside it lost its mark: {cleared}")
+        store._database_ready = False       # the bot starts again
+        points = load_rating_history(user)
+        marks = [(row["recorded_at"], row["imported"]) for row in points]
+        if (old.isoformat(), 1) not in marks or sorted(mark[1] for mark in marks) != [0, 1, 1, 1]:
+            problems.append(f"a rating point stored with an offset was not rewritten as the server's time, or the points are not marked: {marks}")
+        from rasmai.bot.builders.history.progress import _point_before
+        from rasmai.images.pages.progress import _progress_svg
+        try:
+            if _point_before(points, datetime.now()) != points[-1] or "<svg" not in _progress_svg(points):
+                problems.append("/progress did not find the latest point or draw the line")
+        except TypeError as error:
+            problems.append(f"/progress could not read the rating points: {error}")
+        from rasmai.storage.db import get_connected_account
+        from rasmai.web.dashboard.public_profile import public_payload, set_sharing
+        slug = set_sharing(user, True, {"best50": True}, account=get_connected_account(user))["url"].rsplit("/", 1)[-1]
+        public = [point["rating"] for point in (public_payload(slug) or {}).get("history", [])]
+        if public != [15010]:
+            problems.append(f"the public profile shows rating points a file brought in, or lost the one that was read: {public}")
+    finally:
+        store.DATABASE_PATH, store._database_ready = was, False
+    return problems
+
+
+@check("one account has one picture drawn for the site at a time, and a second ask meanwhile is turned away without drawing")
+def _image_one_at_a_time():
+    import types
+    from rasmai.bot.builders import exports
+    from rasmai.web.dashboard import files
+
+    class Fake:
+        def __init__(self):
+            self.sent = []
+
+        def _send_json(self, status, body):
+            self.sent.append((status, body.get("error")))
+
+    drawn = []
+
+    async def draw(cached, kind):
+        drawn.append(kind)
+    kept, exports.render_export = exports.render_export, draw
+    kind = next(iter(exports.KINDS))
+    busy = Fake()
+    files._drawing.add("u1")
+    try:
+        files.image_export(busy, types.SimpleNamespace(user_id="u1"), kind)
+        held = "u1" in files._drawing        # the first ask's place is still its own
+    finally:
+        files._drawing.discard("u1")
+        exports.render_export = kept
+    if busy.sent != [(429, "busy")] or not held or drawn:
+        return [f"a second picture for the same account answered {busy.sent} (first still held: {held}, drawn: {drawn})"]
+    return []
+
+
+@check("a read that lands after its account was deleted leaves nothing behind, a developer who unlinked only maimai keeps their application, "
+       "and a re-read of a followed Kamaitachi profile does not make a deleted account again")
+def _read_after_delete():
+    import pathlib, tempfile
+    from rasmai.storage.db import connection as store
+    was, store.DATABASE_PATH = store.DATABASE_PATH, pathlib.Path(tempfile.mkdtemp()) / "t.sqlite3"
+    store._database_ready = False
+    problems = []
+    try:
+        from rasmai.scraping.kamaitachi import KamaitachiError
+        from rasmai.storage.db import (follow_kamaitachi, get_connected_account, oauth_app_add, oauth_apps, record_chart_scores,
+                                       record_rating_point, upsert_connected_account)
+        from rasmai.web.dashboard import imports
+        from rasmai.bot.state.forget import swept_if_deleted
+        gone, stays, follows = "100000000000000091", "100000000000000092", "100000000000000093"
+        upsert_connected_account(stays, "intl", "cookie://" + "a" * 64, official_profile={"name": "Nek", "rating": 13551})
+        oauth_app_add("a" * 24, gone, "maker", "Checks", 10)
+        for user in (gone, stays):
+            # what a read still running stores after the delete has been and gone
+            record_chart_scores(user, [("song|dx|master", "2026-09-27T06:27:00+09:00", 100.0, 0, "", "", "best")])
+            record_rating_point(user, 15000, 15000, 1, 1, 10, 500)
+
+        def held(user):
+            connection = store.get_database_connection()
+            try:
+                return [connection.execute(f"SELECT COUNT(*) FROM {table} WHERE user_id = ?", (user,)).fetchone()[0] for table in ("chart_scores", "rating_history")]
+            finally:
+                connection.close()
+        swept = [swept_if_deleted(gone), swept_if_deleted(stays)]
+        if swept != [True, False] or held(gone) != [0, 0] or held(stays) != [1, 1] or len(oauth_apps(gone)) != 1:
+            problems.append(f"what a read stored for a deleted account stayed, a linked account lost its read, or a developer lost their application: "
+                            f"{swept} {held(gone)} {held(stays)} {len(oauth_apps(gone))}")
+
+        follow_kamaitachi(follows, "someone", "intl")
+        kept = imports.fetch_pbs, imports.pb_rows
+
+        def answers_late(username, key=""):
+            from rasmai.storage.db import delete_connected_account
+            delete_connected_account(follows)          # the delete lands while Kamaitachi answers
+            return {"pbs": [{}]}
+        imports.fetch_pbs, imports.pb_rows = answers_late, lambda body: [{"titles": ["x"], "type": "dx", "tier": "master", "level": "", "percent": 100.0,
+                                                                         "judgements": {}, "fc": "", "time": None}]
+        try:
+            imports.kamaitachi_account(follows)
+            problems.append("a re-read of a followed profile went on after its account was deleted")
+        except KamaitachiError:
+            pass
+        finally:
+            imports.fetch_pbs, imports.pb_rows = kept
+        if get_connected_account(follows, False):
+            problems.append("a re-read of a followed profile made its deleted account again")
+    finally:
+        store.DATABASE_PATH, store._database_ready = was, False
+    return problems
+
+
+@check("favorites presses that reach maimai DX NET are limited per account on the bot's side, and one past the limit reads nothing")
+def _favorites_presses_limited():
+    import pathlib, tempfile
+    from rasmai.storage.db import connection as store
+    was, store.DATABASE_PATH = store.DATABASE_PATH, pathlib.Path(tempfile.mkdtemp()) / "t.sqlite3"
+    store._database_ready = False
+    try:
+        from rasmai.bot.builders import favorites as builder
+        from rasmai.storage.db import favorites_agree, upsert_connected_account
+        from rasmai.web.dashboard import favorites
+        user, saves = "100000000000000095", []
+        upsert_connected_account(user, "intl", "cookie://" + "a" * 64, official_profile={"name": "Nek", "rating": 13551})
+        favorites_agree(user)
+        kept, builder.save = builder.save, lambda *args: saves.append(args) or (_ for _ in ()).throw(builder.SaveInFlight())
+        try:
+            answers = [favorites.favorites_change(user, {"action": "read"})[1].get("error") for _ in range(favorites.presses.limit + 2)]
+        finally:
+            builder.save = kept
+            favorites.presses._events.pop(user, None)
+        if answers != ["try_again"] * favorites.presses.limit + ["rate_limited"] * 2 or len(saves) != favorites.presses.limit:
+            return [f"presses past the limit were not turned away before maimai DX NET was asked: {answers[-3:]} after {len(saves)} reads"]
+    finally:
+        store.DATABASE_PATH, store._database_ready = was, False
+    return []
+
+
+@check("a Kamaitachi link started on the site finishes only in the session that started it, and one started in Discord finishes with nobody signed in")
+def _kamaitachi_state_bound():
+    import pathlib, tempfile
+    from rasmai.storage.db import connection as store
+    was, store.DATABASE_PATH = store.DATABASE_PATH, pathlib.Path(tempfile.mkdtemp()) / "t.sqlite3"
+    store._database_ready = False
+    try:
+        from rasmai.storage.db import consume_kamaitachi_state, issue_kamaitachi_state
+        user, other = "100000000000000097", "100000000000000098"
+        spent = issue_kamaitachi_state(user, site=True)
+        answers = [consume_kamaitachi_state(issue_kamaitachi_state(user, site=True)), consume_kamaitachi_state(issue_kamaitachi_state(user, site=True), other),
+                   consume_kamaitachi_state(spent, other), consume_kamaitachi_state(spent, user),      # a refusal spends it too
+                   consume_kamaitachi_state(issue_kamaitachi_state(user, site=True), user),
+                   consume_kamaitachi_state(issue_kamaitachi_state(user)), consume_kamaitachi_state(issue_kamaitachi_state(user), other)]
+        if answers != [None, None, None, None, user, user, user]:
+            return [f"a site-started link finished outside its own session, or a Discord-started one was refused: {answers}"]
+    finally:
+        store.DATABASE_PATH, store._database_ready = was, False
+    return []

@@ -1,33 +1,19 @@
 from datetime import datetime
 from typing import List, Dict, Optional
 import re
-import requests
 import threading
+import time
 import hashlib
 from pathlib import Path
 import logging
 
-from rasmai.config import BROWSER_USER_AGENT, DATABASE_PATH
-from rasmai.scraping.tls import verify_for
+from rasmai.config import DATABASE_PATH
+from rasmai.scraping.scraper.session import _image_suffix, fetch_maimai_image
 
 logger = logging.getLogger(__name__)
 
 
 AREA_IMAGE_DIR = DATABASE_PATH.parent / "area_images"
-
-
-_IMAGE_MAGIC = ((b"\x89PNG", ".png"), (b"\xff\xd8", ".jpg"), (b"GIF8", ".gif"), (b"RIFF", ".webp"))
-
-
-def _image_suffix(content: bytes, content_type: str) -> str:
-    """The file suffix for a picture, from its first bytes; the server's content type only when the bytes say nothing.
-
-    :rtype: str
-    """
-    for magic, suffix in _IMAGE_MAGIC:
-        if content.startswith(magic):
-            return suffix
-    return {"image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp", "image/gif": ".gif"}.get(content_type, "")
 
 
 # the site names each picture by a hex stem: areas at /img/Map/Body/<stem>.png, event banners at /img/EventMap/Banner/<stem>.png
@@ -64,8 +50,11 @@ def _period_bounds(text: str) -> Optional[List[int]]:
     if not match:
         return None
     sy, sm, sd, sh, smin, ey, em, ed, eh, emin = match.groups()
-    start = datetime.fromisoformat(f"{sy}-{sm}-{sd}T{sh}:{smin}:00+09:00")
-    end = datetime.fromisoformat(f"{ey}-{em}-{ed}T{eh}:{emin}:00+09:00")
+    try:
+        start = datetime.fromisoformat(f"{sy}-{sm}-{sd}T{sh}:{smin}:00+09:00")
+        end = datetime.fromisoformat(f"{ey}-{em}-{ed}T{eh}:{emin}:00+09:00")
+    except ValueError:      # digits in the right places that are no date, such as month 13
+        return None
     return [int(start.timestamp() * 1000), int(end.timestamp() * 1000)]
 
 
@@ -78,6 +67,16 @@ _area_images_lock = threading.Lock()
 
 
 _area_image_fetching: Dict[str, threading.Lock] = {}
+
+
+# Every miss is two requests to maimai DX NET, so a key the site did not have is not asked for again for a
+# while, and a run of misses stops every fetch by key until they age out. Only the bot fetches by key, with
+# keys from pages that were read, so they rarely miss; the site's visitors get cached pictures only.
+_RETRY_AFTER = 600.0
+
+_MAX_MISSES = 32
+
+_missed: Dict[str, float] = {}
 
 
 def area_image_path(key: str) -> Optional[Path]:
@@ -117,9 +116,18 @@ def ensure_area_image(key: str) -> Optional[Path]:
     path = area_image_path(key)
     if path is not None or not AREA_IMAGE_KEY.fullmatch(key or "") or len(key) == 40:
         return path
+    now = time.monotonic()
+    with _area_images_lock:
+        for old in [k for k, at in _missed.items() if now - at >= _RETRY_AFTER]:
+            del _missed[old]
+        if key in _missed or len(_missed) >= _MAX_MISSES:
+            return None
+        _missed[key] = now      # held as a miss while it is fetched, so asks arriving together cannot all get past the cap
     folder, stem = ("EventMap/Banner", key[len("banner_"):]) if key.startswith("banner_") else ("Map/Body", key)
     for host in _AREA_IMAGE_HOSTS:
         if cache_area_image(f"{host}/maimai-mobile/img/{folder}/{stem}.png"):
+            with _area_images_lock:
+                _missed.pop(key, None)
             return area_image_path(key)
     return None
 
@@ -141,35 +149,30 @@ def cache_area_image(image_url: str, cookies: str = "") -> str:
     key = area_image_key(image_url)
     if area_image_path(key) is not None:
         return key
-    with _fetch_lock(key):
-        if area_image_path(key) is not None:      # fetched by whoever held the lock first
-            return key
-        return _fetch_area_image(image_url, key, cookies)
+    try:
+        with _fetch_lock(key):
+            if area_image_path(key) is not None:      # fetched by whoever held the lock first
+                return key
+            return _fetch_area_image(image_url, key, cookies)
+    finally:
+        # the lock only matters while a fetch is under way; kept, there would be one for every key ever asked for
+        with _area_images_lock:
+            _area_image_fetching.pop(key, None)
 
 
 def _fetch_area_image(image_url: str, key: str, cookies: str) -> str:
-    headers = {"User-Agent": BROWSER_USER_AGENT}
-    for attempt in ({}, {"Cookie": cookies}) if cookies else ({},):
-        try:
-            response = requests.get(image_url, headers={**headers, **attempt}, timeout=30, verify=verify_for(image_url))
-        except Exception as error:
-            logger.info(f"Area image fetch failed: {error}")
-            return ""
-        kind = response.headers.get("Content-Type", "").split(";")[0].strip().lower()
-        suffix = _image_suffix(response.content or b"", kind) if response.status_code == 200 else ""
-        if not suffix:
-            logger.info(f"Area image {image_url} answered {response.status_code} {kind or '?'} ({len(response.content or b'')} bytes)"
-                        f"{' with the session' if attempt else ' without a session'}")
-        if suffix:
+    for attempt in ("", cookies) if cookies else ("",):
+        content = fetch_maimai_image(image_url, attempt)
+        if content:
             try:
                 AREA_IMAGE_DIR.mkdir(parents=True, exist_ok=True)
-                target = AREA_IMAGE_DIR / f"{key}{suffix}"
-                target.write_bytes(response.content)
+                target = AREA_IMAGE_DIR / f"{key}{_image_suffix(content)}"
+                target.write_bytes(content)
             except OSError as error:
                 logger.info(f"Area image could not be saved: {error}")
                 return ""
             with _area_images_lock:
                 _area_images_known[key] = target
-            logger.info(f"Area picture {key} cached ({len(response.content):,} bytes), shared by every account")
+            logger.info(f"Area picture {key} cached ({len(content):,} bytes), shared by every account")
             return key
     return ""

@@ -220,7 +220,10 @@ class ScorePages:
                 continue
 
             year, month, day, hour, minute = time_match.groups()
-            played_at = datetime.fromisoformat(f"{year}-{month}-{day}T{hour}:{minute}:00+09:00")
+            try:
+                played_at = datetime.fromisoformat(f"{year}-{month}-{day}T{hour}:{minute}:00+09:00")
+            except ValueError:      # digits in the right places that are no date, such as month 13
+                continue
 
             level_element = select_one(record, ".music_lv_back")
             level = text(level_element, " ") if level_element else ""
@@ -353,7 +356,10 @@ class ScorePages:
             if not taken_at_match:
                 continue
             year, month, day, hour, minute = taken_at_match.groups()
-            taken_at = datetime.fromisoformat(f"{year}-{month}-{day}T{hour}:{minute}:00+09:00")
+            try:
+                taken_at = datetime.fromisoformat(f"{year}-{month}-{day}T{hour}:{minute}:00+09:00")
+            except ValueError:
+                continue
 
             image_element = select_one(block, "img.w_430")
             image_url = ""

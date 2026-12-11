@@ -333,7 +333,7 @@ def handle_post(handler: Any, path: str, user: Dict[str, Any], payload: Optional
             # the link makes the account when there is none, so a session that outlived a deleted one must not bring it back
             handler._send_json(404, {"ok": False, "error": "not_found"})
             return True
-        handler._send_json(200, {"ok": True, "url": authorize_url(issue_kamaitachi_state(user["id"]))})
+        handler._send_json(200, {"ok": True, "url": authorize_url(issue_kamaitachi_state(user["id"], site=True))})
         return True
     account = get_connected_account(user["id"])
     if account is None:
@@ -430,22 +430,25 @@ def handle_post(handler: Any, path: str, user: Dict[str, Any], payload: Optional
     return False
 
 
-def kamaitachi_callback(handler: Any, payload: Any) -> None:
+def kamaitachi_callback(handler: Any, payload: Any, user: Optional[Dict[str, Any]] = None) -> None:
     """Finish a Kamaitachi link: the state says whose account it is, and the code is traded for the profile's key.
 
-    No session is asked for, since a link started from Discord comes back to a browser that may never have signed in here.
+    A link started from Discord comes back to a browser that may never have signed in here, so no session is asked of
+    it. One started on the site finishes only in the session that started it.
 
     :param handler: The request being answered.
     :type handler: Any
     :param payload: ``code`` and ``state`` as Kamaitachi handed them back.
     :type payload: Any
+    :param user: Who is signed in on the site in the browser the link came back to, when anyone is.
+    :type user: Optional[Dict[str, Any]]
     """
     from rasmai.scraping.kamaitachi import KamaitachiError, exchange_code, link_ready
     body = payload if isinstance(payload, dict) else {}
     if not link_ready():
         handler._send_json(503, {"ok": False, "error": "kamaitachi_unconfigured"})
         return
-    user_id = consume_kamaitachi_state(body.get("state"))
+    user_id = consume_kamaitachi_state(body.get("state"), (user or {}).get("id"))
     # a Discord id needs nothing stored to be someone; a site id names a person who may since have deleted the account
     if user_id is None or not (is_discord_id(user_id) or account_exists(user_id)):
         handler._send_json(400, {"ok": False, "error": "expired"})

@@ -159,11 +159,10 @@ class ProfilePages:
                 raise ValueError(f'maimai DX NET is having trouble right now (HTTP {player_response.status_code}). Try again in a few minutes.')
             raise ValueError(f'Failed to fetch player data: HTTP {player_response.status_code}')
         player, icon_url = self._parse_official_player_info(player_response.text, region)
-        player.avatar_base64 = download_image_base64(icon_url, cookie_jar_to_header(session))
+        player.avatar_base64 = download_image_base64(icon_url, cookie_jar_to_header(session, icon_url))
         player.icon_url = icon_url
         player.region = region
         self._official_session = session
-        self._official_cookie_header = cookie_jar_to_header(session)
         return player
 
     def _sign_in_international(self, session: PacedSession, token: str) -> None:

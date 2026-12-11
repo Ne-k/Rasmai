@@ -85,7 +85,7 @@ def set_beta(user_id: str, wanted: Dict[str, Any]) -> Dict[str, Any]:
     """
     settings = get_user_settings(user_id)
     on = dict(settings.get("beta") or {})
-    for key, value in (wanted or {}).items():
+    for key, value in (wanted.items() if isinstance(wanted, dict) else ()):      # anything else is nothing to change
         if key in FEATURES:
             on[key] = bool(value)
     settings["beta"] = on

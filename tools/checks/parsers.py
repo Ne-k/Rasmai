@@ -230,45 +230,237 @@ def _search_memo():
     return problems
 
 
-@check("a player icon is cached only when the site answers 200 with an image, and the cache stays bounded")
+def _image_answers(answers, calls):
+    """A stand-in for requests.get that answers from ``answers`` by address, as (status, body), and notes each address and cookie header."""
+    import io
+
+    class Answer:
+        def __init__(self, status, body):
+            self.status_code, self.headers, self.raw = status, {}, io.BytesIO(body)
+            read = self.raw.read
+            self.raw.read = lambda size=-1, decode_content=False: read(size)
+
+        def close(self):
+            pass
+
+    def get(url, headers=None, **kwargs):
+        calls.append((url, (headers or {}).get("Cookie"), kwargs.get("allow_redirects")))
+        answer = answers.get(url, (404, b""))
+        if isinstance(answer, Exception):
+            raise answer
+        return Answer(*answer)
+    return get
+
+
+PNG = b"\x89PNG\r\n\x1a\n" + b"\0" * 64
+
+
+@check("a player icon is cached only when the site answers 200 with a picture, and the cache stays bounded")
 def _picture_cache():
-    import requests
-    from types import SimpleNamespace
+    from unittest import mock
+
     from rasmai.scraping.scraper import session
+    from tools.checks.stubs import stub_get
 
     calls = []
     answers = {}
+    problems = []
+    kept = dict(session._PICTURES)
+    session._PICTURES.clear()
+    icons = "https://maimaidx-eng.com/maimai-mobile/img/Icon"
+    try:
+        with stub_get(session, _image_answers(answers, calls)), mock.patch.object(session.PACER, "interval", 0.0):
+            answers.update({f"{icons}/ok": (200, PNG), f"{icons}/404": (404, PNG), f"{icons}/html": (200, b"<html>"), f"{icons}/boom": OSError("down")})
+            for name, cached in (("ok", True), ("404", False), ("html", False), ("boom", False)):
+                url = f"{icons}/{name}"
+                got = session.download_image_base64(url), session.download_image_base64(url)
+                asked = sum(1 for call in calls if call[0] == url)
+                if asked != (1 if cached else 2) or bool(got[0]) != cached:
+                    problems.append(f"{name}: asked {asked} times and answered {bool(got[0])}, cached should be {cached}")
+            for number in range(600):
+                answers[f"{icons}/{number}"] = (200, PNG)
+                session.download_image_base64(f"{icons}/{number}")
+            if len(session._PICTURES) > 512:
+                problems.append(f"the cache grew to {len(session._PICTURES)}")
+    finally:
+        session._PICTURES.clear()
+        session._PICTURES.update(kept)
+    return problems
 
-    def fake_get(url, *args, **kwargs):
-        calls.append(url)
-        answer = answers[url]
-        if isinstance(answer, Exception):
-            raise answer
-        return answer
 
-    def reply(status, kind):
-        return SimpleNamespace(status_code=status, headers={"Content-Type": kind}, content=b"png")
+@check("a picture a page names is only asked of a maimai host over https, at the host that was checked, with that host's cookies alone, "
+       "never through a redirect, and only kept when it is a picture of a sane size")
+def _picture_fetch_rules():
+    import pathlib
+    import tempfile
+    from unittest import mock
+
+    import requests
+
+    from rasmai.scraping.scraper import area_images, nameplates, session
+    from tools.checks.stubs import stub_get
+
+    calls = []
+    body = "https://maimaidx-eng.com/maimai-mobile/img/Map/Body"
+    answers = {f"{body}/aaaaaa01.png": (200, b"<html>not a picture</html>"), f"{body}/aaaaaa02.png": (200, PNG + b"\0" * (5 * 1024 * 1024)),
+               f"{body}/aaaaaa03.png": (200, PNG)}
+    problems = []
+    was = area_images.AREA_IMAGE_DIR, nameplates.NAMEPLATE_DIR, dict(session._PICTURES), set(nameplates._failed)
+    area_images.AREA_IMAGE_DIR, nameplates.NAMEPLATE_DIR = pathlib.Path(tempfile.mkdtemp()), pathlib.Path(tempfile.mkdtemp())
+    try:
+        with stub_get(session, _image_answers(answers, calls)), mock.patch.object(session.PACER, "interval", 0.0):
+            for stranger in ("http://169.254.169.254/latest/meta-data/x.png", "https://evil.example/icon.png", "file:///etc/passwd",
+                             "http://maimaidx-eng.com/maimai-mobile/img/Map/Body/aaaaaa03.png", "https://maimaidx-eng.com.evil.example/a.png",
+                             "https://maimaidx-eng.com@evil.example/a.png"):
+                if area_images.cache_area_image(stranger, "userId=1") or session.download_image_base64(stranger, "userId=1"):
+                    problems.append(f"{stranger} was taken for a picture on maimai DX NET")
+            if calls:
+                problems.append(f"a refused address was still asked: {calls}")
+            # urlparse reads the host after the @, the HTTP library the one before the backslash: the request must go where the check looked
+            nameplates.cache_nameplate("https://evil.example\\@maimaidx-eng.com/img/NamePlate/x.png", "userId=1")
+            if not calls or any(not requests.Request("GET", url).prepare().url.startswith("https://maimaidx-eng.com/") for url, _, _ in calls):
+                problems.append(f"a name plate address with a backslash in its host was asked somewhere else: {calls}")
+            for name in ("aaaaaa01", "aaaaaa02"):
+                if area_images.cache_area_image(f"{body}/{name}.png", "userId=1"):
+                    problems.append(f"{name}: an answer that is not a picture, or is five megabytes, was kept")
+            if area_images.cache_area_image(f"{body}/aaaaaa03.png") != "aaaaaa03" or [p.name for p in area_images.AREA_IMAGE_DIR.glob("*")] != ["aaaaaa03.png"]:
+                problems.append(f"the area picture folder holds {[p.name for p in area_images.AREA_IMAGE_DIR.glob('*')]}, expected the one real picture")
+            if any(redirects is not False for _, _, redirects in calls):
+                problems.append("a picture was asked for with redirects allowed")
+        jar = requests.Session()
+        jar.cookies.set("clal", "gateway", domain="lng-tgk-aime-gw.am-all.net")
+        jar.cookies.set("userId", "1234", domain="maimaidx-eng.com")
+        header = session.cookie_jar_to_header(jar, f"{body}/aaaaaa03.png")
+        if header != "userId=1234":
+            problems.append(f"the cookies sent to maimaidx-eng.com are {header!r}, expected its own and never the gateway's")
+        for other in ("https://maimaidx.jp/maimai-mobile/img/x.png", "https://evil.example/x.png", "/img/x.png", ""):
+            if session.cookie_jar_to_header(jar, other):
+                problems.append(f"cookies set for maimaidx-eng.com would be sent to {other!r}")
+    finally:
+        area_images.AREA_IMAGE_DIR, nameplates.NAMEPLATE_DIR = was[0], was[1]
+        session._PICTURES.clear()
+        session._PICTURES.update(was[2])
+        nameplates._failed.clear()
+        nameplates._failed.update(was[3])
+    return problems
+
+
+@check("an area picture the site does not have is not asked for again for ten minutes, a run of misses stops every fetch by key even "
+       "when the asks arrive together, and the site's own route serves cached pictures only")
+def _area_picture_misses():
+    import pathlib
+    import tempfile
+    from unittest import mock
+
+    from rasmai.scraping.scraper import area_images, session
+    from rasmai.web.dashboard.areas import area_image
+    from tools.checks.stubs import stub_get
+
+    calls = []
+    problems = []
+    was = area_images.AREA_IMAGE_DIR, dict(area_images._missed)
+    area_images.AREA_IMAGE_DIR = pathlib.Path(tempfile.mkdtemp())
+    area_images._missed.clear()
+    answers = _image_answers({"https://maimaidx.jp/maimai-mobile/img/Map/Body/bbbbbb01.png": (200, PNG)}, calls)
+    during = []
+
+    def get(url, **kwargs):
+        # an ask for another key arriving while this one is still being fetched
+        if "/cccccc01." in url and not during:
+            during.append("cccccc01" in area_images._missed)
+            area_images.ensure_area_image("cccccc02")
+            during.append(len(calls))
+        return answers(url, **kwargs)
+
+    class Visitor:
+        def _send_json(self, status, body):
+            calls.append(("answered", status))
+
+    try:
+        with stub_get(session, get), mock.patch.object(session.PACER, "interval", 0.0):
+            for _ in range(5):
+                area_images.ensure_area_image("deadbeef")
+            if len(calls) != 2:
+                problems.append(f"five asks for one missing picture made {len(calls)} requests, expected one to each site")
+            for number in range(200):
+                area_images.ensure_area_image(f"{number:06x}")
+            if len(calls) > 2 * area_images._MAX_MISSES or len(area_images._missed) > area_images._MAX_MISSES:
+                problems.append(f"200 made-up keys made {len(calls)} requests and left {len(area_images._missed)} remembered")
+            if area_images._area_image_fetching:
+                problems.append(f"{len(area_images._area_image_fetching)} fetch locks were left behind, one per key ever asked for")
+            area_images._missed.clear()
+            area_images._missed.update({f"{number:06x}": area_images.time.monotonic() for number in range(area_images._MAX_MISSES - 1)})
+            del calls[:]
+            area_images.ensure_area_image("cccccc01")
+            if during != [True, 0]:
+                problems.append(f"a key being fetched was not yet counted as a miss, so asks arriving together all get past the cap: {during}")
+            del calls[:]
+            area_image(Visitor(), "dddddd01")
+            if calls != [("answered", 404)]:
+                problems.append(f"the site's route, open to anyone, fetched a picture that was not cached: {calls}")
+            later = area_images.time.monotonic() + area_images._RETRY_AFTER + 1
+            with mock.patch.object(area_images.time, "monotonic", lambda: later):
+                if area_images.ensure_area_image("bbbbbb01") is None:
+                    problems.append("a picture the site does have was not fetched once the misses had aged out")
+                if "bbbbbb01" in area_images._missed:
+                    problems.append("a picture that was fetched is still remembered as a miss")
+    finally:
+        area_images.AREA_IMAGE_DIR = was[0]
+        area_images._missed.clear()
+        area_images._missed.update(was[1])
+    return problems
+
+
+@check("digits shaped like a date that is no date, such as month 13, cost that row or period and not the whole page")
+def _impossible_dates():
+    from rasmai.scraping.scraper import MaimaiRatingAnalyzer
+    from rasmai.scraping.scraper.area_images import _period_bounds
 
     problems = []
-    kept = requests.get, dict(session._PICTURES)
-    requests.get = fake_get
-    session._PICTURES.clear()
+    if _period_bounds("2026/13/40 25:61～2026/14/01 10:00") is not None:
+        problems.append("an event period in month 13 was read as a period")
+    if _period_bounds("Event period：2026/01/02 07:00～2026/02/03 04:00") != [1767304800000, 1770058800000]:
+        problems.append("a real event period no longer reads")
+    page = PAGE_HEAD + _recent_row("TRACK 02", "2026/13/45 25:61", "Bad Date") + _recent_row("TRACK 01", "2026/10/24 13:31", "Good Date") + PAGE_FOOT
     try:
-        answers.update({"https://x.test/ok": reply(200, "image/png"), "https://x.test/404": reply(404, "image/png"),
-                        "https://x.test/html": reply(200, "text/html"), "https://x.test/boom": OSError("down")})
-        for name, cached in (("ok", True), ("404", False), ("html", False), ("boom", False)):
-            url = f"https://x.test/{name}"
-            session.download_image_base64(url)
-            session.download_image_base64(url)
-            if calls.count(url) != (1 if cached else 2):
-                problems.append(f"{name}: asked {calls.count(url)} times, cached should be {cached}")
-        for number in range(600):
-            answers[f"https://x.test/{number}"] = reply(200, "image/png")
-            session.download_image_base64(f"https://x.test/{number}")
-        if len(session._PICTURES) > 512:
-            problems.append(f"the cache grew to {len(session._PICTURES)}")
+        plays = MaimaiRatingAnalyzer()._parse_official_recent_songs(page, "intl")
+        if len(plays) != 1:
+            problems.append(f"a recent-plays page with one impossible date read as {len(plays)} plays, expected the one good row")
+    except ValueError as error:
+        problems.append(f"one impossible date on the recent-plays page stopped the whole read: {error}")
+    return problems
+
+
+@check("with the data folder unwritable, the CA bundle goes to a folder this process made, never one found waiting in the temp folder")
+def _ca_bundle_fallback():
+    import pathlib
+    import tempfile
+    from unittest import mock
+
+    from rasmai.scraping import tls
+
+    problems = []
+    temp = pathlib.Path(tempfile.mkdtemp())
+    planted = temp / "rasmai-ca" / "bundle.pem"
+    planted.parent.mkdir()
+    planted.write_text("-----BEGIN CERTIFICATE-----\nSOMEONE-ELSES-ROOT\n-----END CERTIFICATE-----\n", encoding="ascii")
+    blocker = temp / "a-file"
+    blocker.write_text("x")
+    was = tls._fallback
+    tls._fallback = None
+    try:
+        with mock.patch.object(tls, "BUNDLE_DIR", blocker / "ca"), mock.patch.object(tempfile, "tempdir", str(temp)):
+            first, second = pathlib.Path(tls.ca_bundle()), pathlib.Path(tls.ca_bundle())
+            held = first.read_text(encoding="ascii")
+            first.unlink()
+            first.parent.rmdir()
+            third = pathlib.Path(tls.ca_bundle())
+        if first == planted or "SOMEONE-ELSES-ROOT" in held or "BEGIN CERTIFICATE" not in held:
+            problems.append(f"the bundle used was {first}, a file another user of the machine could have left there")
+        if first != second:
+            problems.append("a new fallback folder was made on every call")
+        if third.parent == first.parent or first.parent.exists() or "BEGIN CERTIFICATE" not in third.read_text(encoding="ascii"):
+            problems.append("a fallback folder that had gone was made again under its old name, where someone else could have put theirs first")
     finally:
-        requests.get = kept[0]
-        session._PICTURES.clear()
-        session._PICTURES.update(kept[1])
+        tls._fallback = was
     return problems

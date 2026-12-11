@@ -3,11 +3,17 @@ from pathlib import Path
 from typing import Any
 import logging
 import re
+import threading
 
 logger = logging.getLogger(__name__)
 
 
 JACKET_DIR = Path("otoge_cache/jackets")
+
+# who has a picture being drawn for the site right now. Each ask holds one of the API's threads for as long as the
+# browser takes to draw, so an account gets one at a time
+_drawing: set = set()
+_drawing_lock = threading.Lock()
 
 
 def _send_file(handler: BaseHTTPRequestHandler, path: Path, content_type: str, cache: str = "public, max-age=2592000, immutable") -> None:
@@ -98,17 +104,30 @@ def image_export(handler: Any, cached: Any, kind: str) -> None:
     if kind not in KINDS:
         handler._send_json(404, {"ok": False, "error": "unknown_image"})
         return
+    with _drawing_lock:
+        busy = cached.user_id in _drawing
+        _drawing.add(cached.user_id)
+    if busy:
+        handler._send_json(429, {"ok": False, "error": "busy", "retryAfter": 5})
+        return
+    drawing = None
     try:
         from rasmai.bot.core import bot
         loop = getattr(bot, "loop", None)
         if loop is None or not loop.is_running():
             handler._send_json(503, {"ok": False, "error": "not_running"})
             return
-        png = asyncio.run_coroutine_threadsafe(render_export(cached, kind), loop).result(timeout=60)
+        drawing = asyncio.run_coroutine_threadsafe(render_export(cached, kind), loop)
+        png = drawing.result(timeout=60)
     except Exception:
+        if drawing is not None:
+            drawing.cancel()        # given up on here, so it is stopped on the loop too and does not go on holding a render slot
         logger.exception("could not draw the %s image for the website", kind)
         handler._send_json(502, {"ok": False, "error": "render_failed"})
         return
+    finally:
+        with _drawing_lock:
+            _drawing.discard(cached.user_id)
     if not png:
         handler._send_json(404, {"ok": False, "error": "nothing_to_draw"})
         return

@@ -1,6 +1,7 @@
 import { turnstileReady } from "@/lib/env";
 import { clientKey, json, parseBody, redirect, wantsHtml } from "@/lib/http";
 import { internal, unavailable } from "@/lib/internal";
+import { apiLimiter } from "@/lib/limiter";
 
 type LoginResult = {
   ok: boolean;
@@ -24,6 +25,8 @@ export async function POST(request: Request) {
       ? redirect(`/error/?${new URLSearchParams({ kind, ...(body.code && body.user ? { code: body.code, user: body.user } : {}) })}`)
       : json(status, { ok: false, kind, error: message });
 
+  // before the body is read: this is open to anyone, and each call is a body to hold and a request to the bot
+  if (!apiLimiter.allow(client)) return fail(429, "rate_limited", "too many requests");
   try {
     body = await parseBody(request);
   } catch (error) {

@@ -306,7 +306,7 @@ def _connect(user, username="someone", key="check-key", state=None):
     kamaitachi.exchange_code = lambda code: (username, key)
     try:
         with _configured():
-            routes.kamaitachi_callback(handler, {"code": "c0de", "state": issue_kamaitachi_state(user) if state is None else state})
+            routes.kamaitachi_callback(handler, {"code": "c0de", "state": issue_kamaitachi_state(user) if state is None else state}, {"id": user})
     finally:
         kamaitachi.exchange_code = kept
     return handler.sent[0]
@@ -608,6 +608,7 @@ def _link():
     from rasmai.security import kamaitachi_limiter
     from rasmai.storage.db import (best_recorded_scores, get_connected_account, kamaitachi_key, mark_session_expired, quiet_reads_due, set_user_settings,
                                    upsert_connected_account)
+    from rasmai.storage.db import record_chart_scores as store_scores
     from rasmai.storage.db.cohort import cohort_accounts
     from rasmai.web.dashboard import imports, routes
 
@@ -730,8 +731,11 @@ def _link():
                 problems.append(f"switching over did not keep the better score of each chart, or lost one maimai had: {kept_charts}")
             if (held.get("officialProfile") or {}).get("name") != "ＥＸＰ":
                 problems.append("switching over renamed the player after the profile")
-            if any(row[0] in (USER, expired) for row in cohort_accounts()) or not any(row[0] == linked for row in cohort_accounts()):
-                problems.append("an account with no sign-in is counted in the cohort, or one with a sign-in was dropped from it")
+            # the one score maimai DX NET showed for the account with a sign-in; the rest of what it holds is the profile's
+            store_scores(linked, [("bringiton|dx|expert", "2026-09-01T10:00:00+09:00", 99.9, 2800, "FC", "", "best")])
+            counted = {row[0]: row[2] for row in cohort_accounts()}
+            if USER in counted or expired in counted or counted.get(linked) != {"bringiton|dx|expert": 99.9}:
+                problems.append(f"an account with no sign-in is counted in the cohort, or one with a sign-in is not counted by what maimai showed alone: {counted}")
     finally:
         scraper.MaimaiRatingAnalyzer = kept
         kamaitachi_limiter._events.clear()

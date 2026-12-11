@@ -110,17 +110,30 @@ class RateLimiter:
     def allow(self, key: str) -> bool:
         now = time.time()
         with self._lock:
-            events = [t for t in self._events.get(key, []) if now - t < self.window]
+            # taken out and put back, so the table stays in order of who was last seen
+            events = [t for t in self._events.pop(key, []) if now - t < self.window]
             if len(events) >= self.limit:
                 self._events[key] = events
                 return False
             events.append(now)
             self._events[key] = events
             if len(self._events) > self.max_keys:
-                stale = [k for k, ts in self._events.items() if not ts or now - ts[-1] >= self.window]
-                for k in stale[: len(self._events) - self.max_keys // 2]:
-                    self._events.pop(k, None)
+                # the half seen longest ago goes, stale or not: looking for stale keys alone meant reading the
+                # whole table on every call while a flood of new keys kept it full
+                for k in list(self._events)[: len(self._events) - self.max_keys // 2]:
+                    del self._events[k]
             return True
+
+    def retry_after(self, key: str) -> float:
+        """Seconds until `key` may pass again; 0 when it may now."""
+        now = time.time()
+        with self._lock:
+            events = [t for t in self._events.get(key, []) if now - t < self.window]
+            return events[0] + self.window - now if len(events) >= self.limit else 0.0
+
+    def clear(self) -> None:
+        with self._lock:
+            self._events.clear()
 
 
 _login_limiter = RateLimiter(LOGIN_ATTEMPTS_PER_WINDOW, LOGIN_ATTEMPT_WINDOW.total_seconds())
@@ -221,6 +234,11 @@ def _aead_keys() -> List[AESGCM]:
     with _token_lock:
         if _token_keys is None:
             configured = os.getenv("MAIMAI_TOKEN_KEY", "").strip()
+            if not configured and not os.getenv("MAIMAI_TOTP_SECRET"):
+                logger.warning("The key that seals every stored sign-in comes from %s, in the same folder as the database, so one "
+                               "copy of that folder opens them all. Set MAIMAI_TOKEN_KEY to a secret kept somewhere else; what "
+                               "is already stored still opens, and moves to the new key the next time the bot starts.",
+                               DATABASE_PATH.parent / "secret.key")
             _token_keys = [_stretch(configured)] if configured else []
             if not configured or configured != get_master_secret():
                 _token_keys.append(_stretch(get_master_secret()))

@@ -12,19 +12,19 @@ class RateLimiter {
   allow(key: string): boolean {
     const now = Date.now() / 1000;
     const recent = (this.events.get(key) ?? []).filter((t) => now - t < this.windowSeconds);
-    if (recent.length >= this.limit) {
-      this.events.set(key, recent);
-      return false;
-    }
-    recent.push(now);
+    const allowed = recent.length < this.limit;
+    if (allowed) recent.push(now);
+    // set again at the end, so the map runs from the key seen longest ago to the newest, and a blocked key stays blocked through a flood of new ones
+    this.events.delete(key);
     this.events.set(key, recent);
     if (this.events.size > MAX_KEYS) {
-      for (const [k, ts] of this.events) {
-        if (!ts.length || now - ts[ts.length - 1] >= this.windowSeconds) this.events.delete(k);
+      // the keys seen longest ago go, the ones past their window first among them, so the map stays bounded and this runs once per MAX_KEYS / 2 new keys
+      for (const k of this.events.keys()) {
         if (this.events.size <= MAX_KEYS / 2) break;
+        this.events.delete(k);
       }
     }
-    return true;
+    return allowed;
   }
 }
 

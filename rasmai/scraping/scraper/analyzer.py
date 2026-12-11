@@ -8,7 +8,7 @@ from rasmai.engine import insights
 from rasmai.config import get_maimai_base_url
 from rasmai.storage.models import PlayerInfo, Recommendation, SongInfo
 from rasmai.scraping.otoge import CachedOtogeDB
-from rasmai.scraping.scraper.session import SessionRejected
+from rasmai.scraping.scraper.session import SessionRejected, cookie_jar_to_header
 from rasmai.scraping.scraper.areas import AreaPages
 from rasmai.scraping.scraper.nameplates import cache_nameplate
 from rasmai.scraping.scraper.profile import ProfilePages
@@ -90,7 +90,7 @@ class MaimaiRatingAnalyzer(ScorePages, AreaPages, PlaylogPages, ProfilePages):
         # the sign-in has just read playerData and the icon, so neither is fetched a second time
         player.nameplate_url = player.nameplate_url or self._read_nameplate(session, region)
         # cached now, while the session is at hand, in case the picture wants it
-        cache_nameplate(player.nameplate_url, getattr(self, "_official_cookie_header", ""))
+        cache_nameplate(player.nameplate_url, cookie_jar_to_header(session, player.nameplate_url))
 
         all_songs_data: Dict[int, List[SongInfo]] = {}
         difficulties = [0, 1, 2, 3, 4, 10]
@@ -155,7 +155,6 @@ class MaimaiRatingAnalyzer(ScorePages, AreaPages, PlaylogPages, ProfilePages):
             "albumData": album_data,
             "eventsData": events_data,
             "songs": flattened_songs,
-            "cookies": getattr(self, "_official_cookie_header", ""),
             "region": region,
         }
         return snapshot

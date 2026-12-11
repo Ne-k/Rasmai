@@ -5,6 +5,7 @@ import discord
 import logging
 
 from rasmai.bot.state.cache import CachedAnalysis, cache_put
+from rasmai.bot.state.forget import swept_if_deleted
 from rasmai.bot.core import SCRAPE_SEMAPHORE, fetch_snapshot_limited
 from rasmai.bot.tasks.chart_db import resolve_unknown
 from rasmai.bot.ui.formatting import stamp, NOT_CONNECTED_MESSAGE
@@ -18,7 +19,7 @@ from rasmai.storage.db import (
 )
 from rasmai.storage.models import Recommendation
 from rasmai.util import export_debug_payload
-from rasmai.bot.builders.results.stored import _analysis_from_store, _snapshot_time, _stale_analysis, _stored_analysis, downtime_note
+from rasmai.bot.builders.results.stored import Deleted, _analysis_from_store, _behind, _snapshot_time, _stale_analysis, _stored_analysis, downtime_note
 
 logger = logging.getLogger(__name__)
 
@@ -179,6 +180,9 @@ async def _fresh_analysis(interaction: discord.Interaction, user_id: str, force:
             slow = asyncio.ensure_future(_say_checking(progress))
             try:
                 stored = await _stored_analysis(interaction, user_id, account, token, region)
+            except Deleted:
+                await interaction.edit_original_response(content=NOT_CONNECTED_MESSAGE, embed=None, attachments=[], view=None)
+                return None
             finally:
                 slow.cancel()
             if stored is not None:
@@ -223,10 +227,14 @@ async def _fresh_analysis(interaction: discord.Interaction, user_id: str, force:
                             recommendations=recommendations, value_charts=value_charts)
     cache_put(cached)
     await asyncio.to_thread(persist_progress, user_id, analyzer)      # a first play rebuilds the old profile to store its guess
+    # asked once every write is done, so a delete that landed during any of them is seen
+    if await asyncio.to_thread(swept_if_deleted, user_id):
+        await interaction.edit_original_response(content=NOT_CONNECTED_MESSAGE, embed=None, attachments=[], view=None)
+        return None
     # the judgement pages of the plays just read, fetched behind the reply so the results are not held for them
-    asyncio.get_running_loop().run_in_executor(None, collect_judgements, user_id, analyzer, analyzer.recent_songs, region)
+    asyncio.get_running_loop().run_in_executor(None, _behind, collect_judgements, user_id, analyzer, analyzer.recent_songs, region)
     if account.get("kamaitachi"):
         # the profile followed beside the sign-in: its bests join the history behind the reply too
         from rasmai.web.dashboard.imports import merge_followed
-        asyncio.get_running_loop().run_in_executor(None, merge_followed, user_id)
+        asyncio.get_running_loop().run_in_executor(None, _behind, merge_followed, user_id)
     return cached

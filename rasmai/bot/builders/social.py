@@ -5,6 +5,7 @@ import csv
 import io
 import json
 import logging
+import time
 
 import discord
 from rasmai.bot.ui import palette
@@ -155,6 +156,10 @@ async def build_compare(cached: CachedAnalysis, other: discord.abc.User) -> Tupl
 # ---------------------------------------------------------------- /leaderboard
 
 LEADERBOARD_PAGE = 20
+# Who in a server is on the board, kept three minutes: (asked at, the ids asked for, each member found and their name there).
+# Finding them is one gateway request per hundred opted-in accounts across every server, and a page turn builds the board again.
+MEMBERS_KEPT = 180.0
+_board_members: Dict[int, Tuple[float, frozenset, List[Tuple[int, str]]]] = {}
 
 
 async def build_leaderboard(guild: discord.Guild, owner_id: Optional[int] = None, page: int = 0
@@ -168,21 +173,32 @@ async def build_leaderboard(guild: discord.Guild, owner_id: Optional[int] = None
         return embed, [], None
     by_id = {acc["userId"]: acc for acc in accounts}
     ids = [i for i in by_id if is_discord_id(i)]       # an account made on the site is not a server member
-    members: List[discord.Member] = []
-    for start in range(0, len(ids), 100):
-        chunk = [int(i) for i in ids[start:start + 100]]
-        try:
-            members.extend(await guild.query_members(user_ids=chunk, limit=100))
-        except (discord.HTTPException, asyncio.TimeoutError) as error:
-            logger.warning(f"query_members failed: {error}")
+    now = time.monotonic()
+    kept = _board_members.get(guild.id)
+    # the ids are part of it, so someone who opts in or out is on or off the board at the next look
+    if kept and now - kept[0] < MEMBERS_KEPT and kept[1] == frozenset(ids):
+        members = kept[2]
+    else:
+        members, whole = [], True
+        for start in range(0, len(ids), 100):
+            chunk = [int(i) for i in ids[start:start + 100]]
+            try:
+                members.extend((member.id, member.display_name) for member in await guild.query_members(user_ids=chunk, limit=100))
+            except (discord.HTTPException, asyncio.TimeoutError) as error:
+                logger.warning(f"query_members failed: {error}")
+                whole = False
+        for stale in [guild_id for guild_id, held in _board_members.items() if now - held[0] >= MEMBERS_KEPT]:
+            del _board_members[stale]
+        if whole:       # a failed request leaves people off the board, so that list is asked for again next time
+            _board_members[guild.id] = (now, frozenset(ids), members)
     rows = []
-    for member in members:
-        acc = by_id.get(str(member.id))
+    for member_id, display_name in members:
+        acc = by_id.get(str(member_id))
         profile = (acc or {}).get("officialProfile") or {}
         rating = int(profile.get("rating") or 0)
         if rating <= 0:
             continue
-        rows.append((rating, member.display_name, profile.get("name") or "", acc.get("region", "intl")))
+        rows.append((rating, display_name, profile.get("name") or "", acc.get("region", "intl")))
     if not rows:
         embed.description = "Nobody in this server has opted in yet. `/settings leaderboard:True` puts you on the board."
         return embed, [], None
@@ -193,7 +209,8 @@ async def build_leaderboard(guild: discord.Guild, owner_id: Optional[int] = None
     lines = []
     for position, (rating, display, maimai_name, region) in enumerate(rows[start:start + LEADERBOARD_PAGE], start + 1):
         tag = f"`{position:>2}`"
-        who = f"**{display}**" + (f" · {maimai_name}" if maimai_name and maimai_name != display else "")
+        # both names are whatever their owner typed: printed as text, never as a link, a heading or a spoiler
+        who = f"**{discord.utils.escape_markdown(display)}**" + (f" · {discord.utils.escape_markdown(maimai_name)}" if maimai_name and maimai_name != display else "")
         lines.append(f"{tag} {who} · **{rating}**" + (f" ({region.upper()})" if region != "intl" else ""))
     embed.description = "\n".join(lines)
     embed.set_footer(text=(f"page {page + 1}/{pages} · " if pages > 1 else "") + f"{len(rows)} opted-in players in this server · ratings from each player's last /analyze")

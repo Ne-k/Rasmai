@@ -18,21 +18,6 @@ class AreaPages:
         tree = parse(html)
         base_url = get_maimai_base_url(region)
 
-        def parse_period(period_str: Optional[str]) -> Optional[List[int]]:
-            if not period_str:
-                return None
-            # the label reads "Event period：" on the international site and differently on Japan's; the
-            # dates themselves are written the same way on both, so only they are matched
-            match = re.search(
-                r"(?P<sy>\d{4})/(?P<sm>\d{2})/(?P<sd>\d{2})\s+(?P<sh>\d{2}):(?P<smin>\d{2})～(?P<ey>\d{4})/(?P<em>\d{2})/(?P<ed>\d{2})\s+(?P<eh>\d{2}):(?P<emin>\d{2})",
-                period_str,
-            )
-            if not match:
-                return None
-            start = datetime.fromisoformat(f"{match.group('sy')}-{match.group('sm')}-{match.group('sd')}T{match.group('sh')}:{match.group('smin')}:00+09:00")
-            end = datetime.fromisoformat(f"{match.group('ey')}-{match.group('em')}-{match.group('ed')}T{match.group('eh')}:{match.group('emin')}:00+09:00")
-            return [int(start.timestamp() * 1000), int(end.timestamp() * 1000)]
-
         area_events: List[Dict[str, Any]] = []
         for block in tree.css(".m_10.m_t_0.f_0"):
             name_element = select_one(block, ".map_name_block_inner")
@@ -94,7 +79,9 @@ class AreaPages:
                 next_reward_distance = int(digits) if digits else None    # 0 means a reward is waiting at this distance
 
             period_element = select_one(block, ".t_r.f_11.white")
-            event_period = parse_period(text(period_element, " ") if period_element else None)
+            # the label reads "Event period：" on the international site and differently on Japan's; the
+            # dates themselves are written the same way on both, so only they are matched
+            event_period = _period_bounds(text(period_element, " ")) if period_element else None
 
             event_area_events.append({
                 "name": text(name_element, " "),
@@ -157,9 +144,9 @@ class AreaPages:
         except Exception as error:
             logger.info(f"Ended events page not read: {error}")
             events_data["endedEvents"] = []
-        cookies = getattr(self, "_official_cookie_header", "") or cookie_jar_to_header(session)
         for event in events_data["areaEvents"] + events_data["eventAreaEvents"] + events_data["endedEvents"]:
-            event["imageKey"] = cache_area_image(str(event.get("imageUrl") or ""), cookies)
+            image_url = str(event.get("imageUrl") or "")
+            event["imageKey"] = cache_area_image(image_url, cookie_jar_to_header(session, image_url))
         self.events_data = events_data
         self.events_read_at = datetime.now()
         return events_data

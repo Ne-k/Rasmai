@@ -3,6 +3,7 @@ from typing import Dict, List, Tuple
 import discord
 
 from rasmai.bot.core import bot
+from rasmai.bot.ui.views import COMMAND
 from rasmai.config import ADMIN_USER_ID, SUPPORT_INVITE
 from rasmai.storage.db import dev_flags_get
 from rasmai.web.grants import clean_origin
@@ -12,26 +13,36 @@ NOT_SWITCHABLE = {"help", "invite", "ping", "support"}
 MAINTENANCE_SAID = "Rasmai is under maintenance for a moment. Try again in a few minutes."
 
 
-async def gate(interaction: discord.Interaction) -> bool:
-    """Every command passes here first: while maintenance is on, or a command is switched off, everyone but the developer is told so.
-
-    Buttons, menus and autocomplete pass: the command they belong to was let through when it was run.
-    """
-    if interaction.type is not discord.InteractionType.application_command or str(interaction.user.id) == ADMIN_USER_ID:
-        return True
-    name = str((interaction.data or {}).get("name", ""))
+async def turned_away(interaction: discord.Interaction, name: str) -> bool:
+    """Whether this person may not use the command `name` right now, having told them so: maintenance is on or the command
+    is switched off, and they are not the developer."""
+    if str(interaction.user.id) == ADMIN_USER_ID:
+        return False
     flags = dev_flags_get()
     if flags["maintenance"]:
         said = MAINTENANCE_SAID
     elif name in flags["disabled"]:
         said = f"`/{name}` is switched off for a moment while something is being fixed."
     else:
-        return True
+        return False
     # the support server is where the news of it is, and the reply has no cooldown to fall back on
     view = discord.ui.View(timeout=None)
     view.add_item(discord.ui.Button(label="Support server", style=discord.ButtonStyle.link, url=SUPPORT_INVITE))
     await interaction.response.send_message(said, view=view, ephemeral=True)
-    return False
+    return True
+
+
+async def gate(interaction: discord.Interaction) -> bool:
+    """Every command passes here first: while maintenance is on, or a command is switched off, everyone but the developer is told so.
+
+    A button or menu is asked the same in its view's own check, about the command the view was made under, so a command
+    switched off stops its replies already on screen too. Autocomplete passes: it only reads the chart database.
+    """
+    if interaction.type is not discord.InteractionType.application_command:
+        return True
+    name = str((interaction.data or {}).get("name", ""))
+    COMMAND.set(name)       # the views made while answering remember which command they belong to
+    return not await turned_away(interaction, name)
 
 
 bot.tree.interaction_check = gate

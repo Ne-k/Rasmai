@@ -2274,3 +2274,397 @@ def _favorites_route():
         store.DATABASE_PATH = was
         store._database_ready = False
     return problems
+
+
+class _Pressed:
+    """A button press or command as the views and checks under test see it: who pressed, and what they were told."""
+
+    def __init__(self, user_id=1):
+        import types
+        self.user, self.said, self.kept = types.SimpleNamespace(id=user_id, name="u"), [], []
+        self.response = self.followup = self
+
+    def is_done(self):
+        return False
+
+    async def defer(self, **options):
+        pass
+
+    async def send_message(self, text=None, **options):
+        self.said.append(text)
+
+    async def send(self, text=None, **options):
+        self.said.append(text)
+
+
+@check("a read that lands after its account was deleted leaves nothing stored or in memory, a kept account loses nothing, the daily read "
+       "does not sign in to an account deleted after it was listed, and a light check of an account deleted under it stores nothing and says so")
+def _read_after_delete():
+    import asyncio, tempfile, pathlib, types
+    from rasmai.bot.state.cache import CachedAnalysis, cache_get, cache_put, forget_analysis
+    from rasmai.bot.state.forget import swept_if_deleted
+    from rasmai.bot.builders.results import stored
+    from rasmai.bot.tasks import history_watch as watch
+    from rasmai.storage.db import (connection as store, delete_connected_account, get_database_connection, quiet_read_done, quiet_read_status,
+                                   upsert_connected_account)
+    was, store.DATABASE_PATH = store.DATABASE_PATH, pathlib.Path(tempfile.mkdtemp()) / "t.sqlite3"
+    store._database_ready = False
+    kept = watch.quiet_reads_due, watch.maintenance_at, watch.HistoryWatch._read_one, watch.PAUSE_BETWEEN
+    kept_check = stored.MaimaiRatingAnalyzer, stored.collect_judgements
+    problems = []
+
+    class Probe:
+        """A light check during which the person presses Disconnect."""
+        events_read_at = None
+
+        def _normalize_official_song_name(self, name):
+            return name
+
+        def fetch_official_check(self, token, region, with_areas=True):
+            delete_connected_account("checked")
+            return types.SimpleNamespace(total_play_count=600, rating=13597), [
+                {"songName": "Song", "musicType": "dx", "difficulty": "master", "achievement": 1005000, "playedAt": "2026-10-02T13:05:00+09:00", "idx": "1"}]
+
+    async def light_check():
+        try:
+            await stored._light_check("checked", {"officialProfile": {"totalPlayCount": 600, "rating": 13597}}, "token", "intl")
+        except stored.Deleted:
+            return True
+        except stored.Changed:
+            return False
+        return False
+    try:
+        for user_id in ("gone", "stays"):
+            upsert_connected_account(user_id, "intl", f"cookie://{user_id}")
+        delete_connected_account("gone")
+        for user_id in ("gone", "stays"):       # what a read still running writes when it lands
+            quiet_read_done(user_id, 1)
+            cache_put(CachedAnalysis(user_id=user_id, region="intl", analyzer=None, recommendations=[], value_charts={}))   # type: ignore[arg-type]
+        if not swept_if_deleted("gone") or quiet_read_status("gone") or cache_get("gone"):
+            problems.append("what a read stored for a deleted account was kept")
+        if swept_if_deleted("stays") or not quiet_read_status("stays") or not cache_get("stays"):
+            problems.append("an account that still exists lost what its read stored")
+        signed_in = []
+        watch.quiet_reads_due = lambda every: [{"userId": "gone", "region": "intl", "token": "cookie://gone"}]
+        watch.maintenance_at = lambda region="intl": types.SimpleNamespace(active=False)
+        watch.HistoryWatch._read_one = lambda self, account: signed_in.append(account["userId"]) or {"added": 0, "bests": [], "rating": 0}
+        watch.PAUSE_BETWEEN = 0
+        asyncio.run(watch.HistoryWatch(types.SimpleNamespace(), types.SimpleNamespace(reachable=True)).run_due())
+        if signed_in or quiet_read_status("gone"):
+            problems.append(f"the daily read signed in to an account deleted after it was listed: {signed_in}")
+        upsert_connected_account("checked", "intl", "cookie://checked")
+        stored.MaimaiRatingAnalyzer, stored.collect_judgements = Probe, lambda *a, **k: 0
+        told = asyncio.run(light_check())
+        connection = get_database_connection()
+        try:
+            left = connection.execute("SELECT COUNT(*) FROM chart_scores WHERE user_id = 'checked'").fetchone()[0]
+        finally:
+            connection.close()
+        if not told or left:
+            problems.append(f"a light check of an account deleted under it kept {left} score(s), or did not say the account is gone")
+    except Exception as error:
+        problems.append(f"{type(error).__name__}: {error}")
+    finally:
+        watch.quiet_reads_due, watch.maintenance_at, watch.HistoryWatch._read_one, watch.PAUSE_BETWEEN = kept
+        stored.MaimaiRatingAnalyzer, stored.collect_judgements = kept_check
+        forget_analysis("stays")
+        store.DATABASE_PATH = was
+        store._database_ready = False
+    return problems
+
+
+@check("/refresh and the Refresh button share one 45 second wait a person, which an analysis held in memory does not lift")
+def _refresh_waits():
+    import asyncio
+    import discord
+    import rasmai.bot.commands  # noqa: F401
+    from rasmai.bot import core
+    from rasmai.bot.builders.results import view
+    from rasmai.bot.state.cache import CachedAnalysis, cache_put, forget_analysis
+    problems = []
+    kept = view.load_analysis
+    core.refreshes.clear()
+    cache_put(CachedAnalysis(user_id="1", region="intl", analyzer=None, recommendations=[], value_charts={}))   # type: ignore[arg-type]
+    try:
+        checks = core.bot.tree.get_command("refresh").checks
+        passed = 0
+        for _ in range(3):
+            try:
+                passed += all(test(_Pressed(1)) for test in checks)
+            except discord.app_commands.CommandOnCooldown:
+                pass
+        if passed != 1:
+            problems.append(f"/refresh ran {passed} times in a row with an analysis in memory")
+        reads = []
+
+        async def load(interaction, force=False):
+            reads.append(force)
+
+        async def press():
+            pressed = _Pressed(1)
+            await view.ResultsView(1, "profile")._refresh(pressed)
+            return pressed.said
+        view.load_analysis = load
+        said = asyncio.run(press())
+        if reads or not said or "try again in" not in said[0]:
+            problems.append(f"the Refresh button read again right after /refresh: {said}")
+        if core.refresh_wait(2):
+            problems.append("one person's refresh made another wait")
+    except Exception as error:
+        problems.append(f"{type(error).__name__}: {error}")
+    finally:
+        view.load_analysis = kept
+        core.refreshes.clear()
+        forget_analysis("1")
+    return problems
+
+
+@check("one person has two button presses running at most, the third is told to wait and nobody else is held up; a press after those ended "
+       "goes through")
+def _presses_at_once():
+    import asyncio
+    from rasmai.bot.ui import views
+    from rasmai.storage.db import sources
+    problems = []
+    kept = sources._flags
+    sources._flags = {"maintenance": False, "disabled": [], "deletions": True}      # no switch of the developer's is what is tested here
+
+    async def presses():
+        view = views.OwnerOnlyView(1, timeout=60)
+        other = views.OwnerOnlyView(2, timeout=60)
+        held = asyncio.Event()
+
+        async def press(of, user_id):
+            pressed = _Pressed(user_id)
+            passed = await of.interaction_check(pressed)
+            if passed:
+                await held.wait()
+            return passed, pressed.said
+        running = [asyncio.ensure_future(press(view, 1)) for _ in range(views.PRESSES_AT_ONCE)]
+        await asyncio.sleep(0)
+        third = await asyncio.ensure_future(press(view, 1))
+        if third[0] or not third[1]:
+            problems.append(f"a press past the limit was let through, or refused without a word: {third}")
+        someone = asyncio.ensure_future(press(other, 2))
+        await asyncio.sleep(0)
+        held.set()
+        if not all(passed for passed, _said in await asyncio.gather(*running, someone)):
+            problems.append("a press within the limit, or somebody else's, was refused")
+        await asyncio.sleep(0)
+        if views._pressing or not (await asyncio.ensure_future(press(view, 1)))[0]:
+            problems.append(f"presses that ended still count: {views._pressing}")
+    try:
+        asyncio.run(presses())
+    except Exception as error:
+        problems.append(f"{type(error).__name__}: {error}")
+    finally:
+        sources._flags = kept
+        views._pressing.clear()
+    return problems
+
+
+@check("the login card a command sends as a followup is the message the watcher and the timeout edit, not the reply deleted before it")
+def _login_card_followup():
+    import asyncio, types
+    import discord
+    from rasmai.bot.ui import login
+    problems = []
+    kept = login.build_login_session_payload, login.build_login_walkthrough_pages, login.watch_login
+    watched = []
+
+    class Card:
+        async def edit(self, **options):
+            pass
+
+    class Deferred(_Pressed):
+        def __init__(self):
+            super().__init__()
+            self.response = types.SimpleNamespace(is_done=lambda: True, type=discord.InteractionResponseType.deferred_channel_message)
+            self.followup = self
+
+        async def delete_original_response(self):
+            pass
+
+        async def send(self, **options):
+            self.kept.append(options)
+            return Card() if options.get("wait") else None
+
+        async def original_response(self):
+            raise AssertionError("the deleted reply was asked for")
+
+        async def edit_original_response(self, **options):
+            raise AssertionError("the deleted reply was edited")
+
+    async def watch(user_id, view, edit, every=5.0):
+        watched.append(edit)
+
+    async def card():
+        pressed = Deferred()
+        view = await login.send_login_card(pressed, "intl", intro="not linked")
+        await asyncio.sleep(0)
+        view.stop()
+        return pressed, view
+    login.build_login_session_payload = lambda *a, **k: {"connectUrl": "https://rasmai.example/connect?x=1"}
+    login.build_login_walkthrough_pages = lambda *a, **k: [discord.Embed(title="card")]
+    login.watch_login = watch
+    try:
+        pressed, view = asyncio.run(card())
+        if not isinstance(view.message, Card) or not pressed.kept or not pressed.kept[0].get("ephemeral"):
+            problems.append(f"the followup card was not kept as the view's message: {view.message!r}")
+        if not watched or getattr(watched[0], "__self__", None) is not view.message:
+            problems.append("the watcher edits something other than the followup card")
+    except Exception as error:
+        problems.append(f"{type(error).__name__}: {error}")
+    finally:
+        login.build_login_session_payload, login.build_login_walkthrough_pages, login.watch_login = kept
+    return problems
+
+
+@check("the routes and picks kept beside an analysis are capped like its images, whatever targets and ranges are typed")
+def _plans_capped():
+    from rasmai.bot.state.cache import IMAGES_PER_USER, CachedAnalysis
+    cached = CachedAnalysis(user_id="1", region="intl", analyzer=None, recommendations=[], value_charts={})   # type: ignore[arg-type]
+    for target in range(IMAGES_PER_USER * 3):
+        cached.plans[(target, False, "balanced", "", "")] = target
+        cached.analyses[("balanced", f"{target}")] = ([], {})
+    problems = []
+    if len(cached.plans) != IMAGES_PER_USER or len(cached.analyses) != IMAGES_PER_USER:
+        problems.append(f"{len(cached.plans)} routes and {len(cached.analyses)} sets of picks were kept")
+    if (IMAGES_PER_USER * 3 - 1, False, "balanced", "", "") not in cached.plans or (0, False, "balanced", "", "") in cached.plans:
+        problems.append("the newest route was dropped, or the oldest kept")
+    return problems
+
+
+@check("a play-count refresh on the event loop and a route built in a worker thread can share one analysis without either raising")
+def _forget_beside_plan_for():
+    import sys, threading, types
+    from rasmai.bot.state.cache import CachedAnalysis
+    cached = CachedAnalysis(user_id="1", region="intl", analyzer=types.SimpleNamespace(challenge="balanced", plan="route", analysis_summary={}),   # type: ignore[arg-type]
+                            recommendations=[], value_charts={})
+    problems = []
+    started, done = threading.Event(), threading.Event()
+
+    def build():
+        try:
+            while not done.is_set():
+                started.set()
+                if cached.plan_for(None, False) != "route" or cached.analysis_for("balanced")[1] != {}:
+                    problems.append("a route or picks came back as something else")
+                    return
+                for n in range(40):       # other keys, so the dicts keep changing size under forget
+                    cached.plans[(n, False, "hard", "", "")] = n
+                    cached.analyses[("hard", str(n))] = ([], {})
+        except Exception as error:
+            problems.append(f"plan_for: {type(error).__name__}: {error}")
+    worker = threading.Thread(target=build)
+    kept = sys.getswitchinterval()
+    sys.setswitchinterval(1e-6)       # threads swap every few instructions, so a walk over a live dict is caught in milliseconds
+    worker.start()
+    started.wait(5)
+    try:
+        for _ in range(200000):
+            cached.forget("balanced")
+            cached.forget("hard")
+    except Exception as error:
+        problems.append(f"forget: {type(error).__name__}: {error}")
+    finally:
+        done.set()
+        worker.join()
+        sys.setswitchinterval(kept)
+    return problems
+
+
+@check("/leaderboard prints names as text when there is no image, and asks Discord for a server's members once for a few minutes "
+       "unless who is opted in changed")
+def _leaderboard_names():
+    import asyncio, types
+    from rasmai.bot.builders import social
+    problems = []
+    kept = social.accounts_with_setting, social.try_render
+    opted = [{"userId": str(100000000000000000 + n), "region": "intl", "officialProfile": {"rating": 15000 - n, "name": "**maimai**"}} for n in range(3)]
+    asked = []
+
+    class Guild:
+        id, name = 987654321, "check"
+
+        async def query_members(self, user_ids=None, limit=100):
+            asked.append(list(user_ids))
+            return [types.SimpleNamespace(id=user_ids[0], display_name="[Free Nitro](https://evil.example)")]
+
+    async def no_image(html):
+        return None
+    social.accounts_with_setting, social.try_render = (lambda flag: list(opted)), no_image
+    social._board_members.pop(Guild.id, None)
+    try:
+        embed, _files, _view = asyncio.run(social.build_leaderboard(Guild(), 1))
+        if "\\[Free Nitro]" not in embed.description or "\\*\\*maimai\\*\\*" not in embed.description:
+            problems.append(f"a name's markdown was printed live: {embed.description}")
+        asyncio.run(social.build_leaderboard(Guild(), 1))
+        if len(asked) != 1:
+            problems.append(f"a second board within minutes asked Discord again: {len(asked)} requests")
+        opted.pop()
+        asyncio.run(social.build_leaderboard(Guild(), 1))
+        if len(asked) != 2:
+            problems.append("someone opting out did not ask for the members again")
+    except Exception as error:
+        problems.append(f"{type(error).__name__}: {error}")
+    finally:
+        social.accounts_with_setting, social.try_render = kept
+        social._board_members.pop(Guild.id, None)
+    return problems
+
+
+@check("a button under a reply is refused once its command is switched off or maintenance starts, the developer's is not, "
+       "and other commands' buttons carry on")
+def _switched_off_buttons():
+    import asyncio, tempfile, pathlib
+    import discord
+    from rasmai.bot.commands import dev
+    from rasmai.bot.ui import views
+    from rasmai.config import ADMIN_USER_ID
+    from rasmai.storage.db import connection as store, dev_flags_set, sources
+    was, store.DATABASE_PATH = store.DATABASE_PATH, pathlib.Path(tempfile.mkdtemp()) / "t.sqlite3"
+    store._database_ready = False
+    sources._flags = None
+    problems = []
+
+    async def command(name, user_id=1):
+        """The gate, then a view made while the command answers, in one task as the command tree runs them."""
+        ran = _Pressed(user_id)
+        ran.type, ran.data = discord.InteractionType.application_command, {"name": name}
+        return views.OwnerOnlyView(user_id, timeout=60) if await dev.gate(ran) else None
+
+    async def press(view, user_id=1):
+        pressed = _Pressed(user_id)
+        return await view.interaction_check(pressed), pressed.said
+
+    async def redrawn(view):
+        """A view made by a press, as a page turn makes one: it belongs to the same command."""
+        await view.interaction_check(_Pressed(1))
+        return views.OwnerOnlyView(1, timeout=60).command
+    try:
+        random, chart = asyncio.run(command("random")), asyncio.run(command("chart"))
+        if (random.command, chart.command, asyncio.run(redrawn(random))) != ("random", "chart", "random"):
+            problems.append(f"views do not know their command: {random.command!r}, {chart.command!r}")
+        dev_flags_set(disabled=["random"])
+        passed, said = asyncio.run(press(random))
+        if passed or not said or "/random" not in said[0]:
+            problems.append(f"a button of a switched-off command still ran: {said}")
+        if not asyncio.run(press(chart))[0]:
+            problems.append("switching /random off stopped /chart's buttons")
+        dev_flags_set(maintenance=True, disabled=[])
+        passed, said = asyncio.run(press(chart))
+        if passed or said != [dev.MAINTENANCE_SAID]:
+            problems.append(f"a button ran under maintenance: {said}")
+        if ADMIN_USER_ID.isdecimal():
+            mine = asyncio.run(command("chart", int(ADMIN_USER_ID)))
+            if mine is None or not asyncio.run(press(mine, int(ADMIN_USER_ID)))[0]:
+                problems.append("maintenance stopped the developer's own buttons")
+    except Exception as error:
+        problems.append(f"{type(error).__name__}: {error}")
+    finally:
+        views._pressing.clear()
+        store.DATABASE_PATH = was
+        store._database_ready = False
+        sources._flags = None
+    return problems

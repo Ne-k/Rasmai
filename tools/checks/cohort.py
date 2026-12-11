@@ -371,3 +371,23 @@ def _never_waits():
             release.set()
             cohort._build = real
     return problems
+
+
+@check("scores a player imported from a file stay in their own history and are never counted among other players'")
+def _imported_left_out():
+    from rasmai.storage.db import best_recorded_scores, record_chart_scores, upsert_connected_account
+    from rasmai.storage.db.cohort import cohort_accounts
+
+    with _scratch():
+        user, only_file = _id(1), _id(2)
+        for each in (user, only_file):
+            upsert_connected_account(each, "intl", "cookie://" + "a" * 64, {"name": "Player", "rating": 15000})
+        record_chart_scores(user, [("song a|dx|master", "2026-09-27T06:27:00+09:00", 98.5, 0, "", "", "best")])
+        for each in (user, only_file):
+            record_chart_scores(each, [("song a|dx|master", "2026-09-28T06:27:00+09:00", 101.0, 0, "", "", "best"),
+                                       ("song b|dx|master", "2026-09-28T06:27:00+09:00", 101.0, 0, "", "", "play", 0, 0)], imported=True)
+        counted = [(who, bests) for who, _rating, bests in cohort_accounts()]
+        own = best_recorded_scores(user)
+    if counted != [(user, {"song a|dx|master": 98.5})] or own != {"song a|dx|master": 101.0, "song b|dx|master": 101.0}:
+        return [f"an imported score was counted in the cohort, or left the player's own history: {counted} {own}"]
+    return []

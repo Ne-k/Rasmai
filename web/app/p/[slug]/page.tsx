@@ -48,14 +48,16 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const { slug } = await params;
   const profile = await shared(slug);
   const name = String(profile?.name || "").trim();
+  const picture = profile?.card?.on !== false;
   return {
     title: name ? `${name} · a maimai profile` : "A maimai profile · Rasmai",
     description: name ? `${name}'s maimai DX rating and charts, shared with Rasmai.` : undefined,
     robots: { index: false, follow: false },
+    // no picture when its owner switched it off, the same as the Discord card below
     openGraph: name
-      ? { title: `${name} · a maimai profile`, images: [{ url: card(slug, profile!), width: 1200, height: 630 }] }
+      ? { title: `${name} · a maimai profile`, ...(picture ? { images: [{ url: card(slug, profile!), width: 1200, height: 630 }] } : {}) }
       : undefined,
-    twitter: name ? { card: "summary_large_image" } : undefined,
+    twitter: name ? { card: picture ? "summary_large_image" : "summary" } : undefined,
   };
 }
 

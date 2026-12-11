@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Dict, Optional, Any
 import json
 import sqlite3
@@ -97,6 +98,11 @@ def get_database_connection() -> sqlite3.Connection:
                     )
                     """
                 )
+                try:
+                    # 1 for a link started on the site, by someone signed in there; 0 for one started in Discord
+                    setup.execute("ALTER TABLE kamaitachi_states ADD COLUMN site INTEGER NOT NULL DEFAULT 0")
+                except sqlite3.OperationalError:
+                    pass          # already there
                 setup.execute(
                     """
                     CREATE TABLE IF NOT EXISTS login_codes (
@@ -132,6 +138,23 @@ def get_database_connection() -> sqlite3.Connection:
                     )
                     """
                 )
+                try:
+                    # 1 for a point that came from a file the player sent, which says whatever its owner wrote
+                    setup.execute("ALTER TABLE rating_history ADD COLUMN imported INTEGER NOT NULL DEFAULT 0")
+                except sqlite3.OperationalError:
+                    pass          # already there
+                # a point's time is the server's own with no offset, and the points are compared as plain times. An import
+                # once kept the time as its file wrote it, so those are rewritten here; only an import ever stored an offset
+                for user_id, stamp in setup.execute("SELECT user_id, recorded_at FROM rating_history WHERE recorded_at GLOB '*T*[+Z-]*'").fetchall():
+                    try:
+                        moment = datetime.fromisoformat(stamp)
+                    except ValueError:
+                        continue
+                    if moment.tzinfo:
+                        setup.execute("UPDATE OR IGNORE rating_history SET recorded_at = ?, imported = 1 WHERE user_id = ? AND recorded_at = ?",
+                                      (moment.astimezone().replace(tzinfo=None).isoformat(timespec="seconds"), user_id, stamp))
+                        # still there when a point is already held for that second
+                        setup.execute("DELETE FROM rating_history WHERE user_id = ? AND recorded_at = ?", (user_id, stamp))
                 setup.execute(
                     """
                     CREATE TABLE IF NOT EXISTS area_progress (
@@ -330,8 +353,9 @@ def get_database_connection() -> sqlite3.Connection:
                     )
                     """
                 )
+                # imported: the row came from a file the player sent, not from a read of maimai DX NET
                 for column in ("max_dx INTEGER NOT NULL DEFAULT 0", "track INTEGER NOT NULL DEFAULT 0",
-                               "judgement TEXT NOT NULL DEFAULT ''"):
+                               "judgement TEXT NOT NULL DEFAULT ''", "imported INTEGER NOT NULL DEFAULT 0"):
                     try:
                         setup.execute(f"ALTER TABLE chart_scores ADD COLUMN {column}")
                     except sqlite3.OperationalError:

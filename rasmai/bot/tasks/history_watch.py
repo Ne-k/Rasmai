@@ -8,6 +8,7 @@ from rasmai.bot.ui import palette
 
 from rasmai.bot.tasks.presence import maintenance_at
 from rasmai.bot.state.cache import forget_analysis
+from rasmai.bot.state.forget import swept_if_deleted
 from rasmai.bot.state.prefs import get_prefs
 from rasmai.bot.state.snapshots import collect_judgements, play_rows, store_recent, store_scores
 from rasmai.bot.ui.formatting import chart_link, stamp
@@ -114,14 +115,21 @@ class HistoryWatch:
             return
         for account in due:
             user_id = str(account["userId"])
+            # the list was taken up to a minute and a half ago: an account deleted since is not signed in to with the token listed
+            if not get_connected_account(user_id, False):
+                continue
             try:
                 found = await asyncio.to_thread(self._read_one, account)
+                if await asyncio.to_thread(swept_if_deleted, user_id):
+                    continue        # deleted while it was read: what the read stored is gone again, and nothing more is written or sent for it
                 quiet_read_done(user_id, found["added"], "")
                 if found["added"]:
                     forget_analysis(user_id)     # the cached one predates these plays
                 logger.info("history: quiet read for %s added %d play(s)", user_id, found["added"])
                 await self._note(user_id, found)
             except SessionRejected as error:
+                if await asyncio.to_thread(swept_if_deleted, user_id):
+                    continue
                 previous = quiet_read_status(user_id)
                 quiet_read_done(user_id, 0, public_reason(error))
                 mark_session_expired(user_id)
@@ -138,7 +146,8 @@ class HistoryWatch:
                                         f"Your daily history read could not sign in to maimai DX NET: {why}. "
                                         f"Link again below and the reads carry on.{warning}")
             except Exception as error:
-                quiet_read_done(user_id, 0, public_reason(error))
+                if not await asyncio.to_thread(swept_if_deleted, user_id):
+                    quiet_read_done(user_id, 0, public_reason(error))
                 logger.warning("history: quiet read for %s failed: %s", user_id, public_reason(error))
             await asyncio.sleep(PAUSE_BETWEEN)
 

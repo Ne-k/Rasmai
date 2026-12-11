@@ -35,8 +35,8 @@ async def ensure_target_play_counts(interaction: discord.Interaction, cached: Ca
     if getattr(a, "_official_session", None) is None:
         return
     challenge = challenge if challenge in analysis.CHALLENGES else "balanced"
-    recs, _summary = cached.analysis_for(challenge)
-    plan = cached.plan_for(None, False, challenge)
+    recs, _summary = await asyncio.to_thread(cached.analysis_for, challenge)
+    plan = await asyncio.to_thread(cached.plan_for, None, False, challenge)
     wanted = a.play_count_targets(recommendations=recs, plan=plan)
     if not wanted:
         return

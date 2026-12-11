@@ -19,9 +19,11 @@ function Connected() {
   const t = useTranslations("flow");
   const footer = useTranslations("footer");
   const commandNames = { analyze: "/analyze", plan: "/plan", new: "/new", profile: "/profile" } as const;
-  const player = params.get("player") ?? "";
-  const region = (params.get("region") ?? "-").toUpperCase();
-  const rating = params.get("rating") ?? "-";
+  // the address is anyone's to write, so only what a sign-in can hand over is shown: a name the game's length, a region's short name, a number
+  const given = (name: string, shape: RegExp, otherwise: string) => (shape.test(params.get(name) ?? "") ? params.get(name)! : otherwise);
+  const player = given("player", /^.{1,8}$/u, "");
+  const region = given("region", /^[a-z]{2,10}$/, "-").toUpperCase();
+  const rating = given("rating", /^\d{1,5}$/, "-");
 
   return (
     <Shell tag="done" lit={3} done footLeft={footer("notAffiliated")}>

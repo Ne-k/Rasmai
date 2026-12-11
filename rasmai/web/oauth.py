@@ -10,6 +10,7 @@ import logging
 import re
 import secrets
 import time
+import unicodedata
 
 from PIL import Image, ImageOps
 
@@ -58,7 +59,8 @@ def _word(given: Any) -> str:
 
 def _address(text: Any) -> bool:
     """Whether this is somewhere a redirect may go: https, or http on the developer's own machine."""
-    return isinstance(text, str) and bool(_URL.fullmatch(text)) and bool(clean_origin(text))
+    # no "%" in the host: browsers decode it there, so rasmai%2Elol would be read here as some other site
+    return isinstance(text, str) and bool(_URL.fullmatch(text)) and bool(clean_origin(text)) and "%" not in urlsplit(text).netloc
 
 
 def _local(uri: str) -> bool:
@@ -190,8 +192,36 @@ def apps_payload(user_id: str) -> Dict[str, Any]:
             "apps": [_shown(app) for app in oauth_apps(user_id)]}
 
 
+def _own(uri: str) -> bool:
+    """Whether an address is on this site or one of its subdomains, however it is spelled: capitals, a trailing dot and the default port are the same site."""
+    def site(text: str) -> Tuple[str, str, Optional[int]]:
+        parts = urlsplit(text)
+        return parts.scheme, (parts.hostname or "").rstrip("."), parts.port or {"https": 443, "http": 80}.get(parts.scheme)
+    try:
+        (scheme, host, port), (own_scheme, own_host, own_port) = site(uri), site(get_public_base_url())
+    except ValueError:      # a port that is not a number
+        return False
+    own_host = own_host.removeprefix("www.")
+    return (scheme, port) == (own_scheme, own_port) and (host == own_host or host.endswith("." + own_host))
+
+
+# the letters of the site's name as other alphabets draw them (Cyrillic, Greek, small capitals), with "l" and "1", which pass for a capital "I"
+_LOOKALIKES = str.maketrans("\u0430\u03b1\u0251\u1d00\u0455\ua731\u0456\u0131\u03b9\u0269\u026a\u04cfl1\u043c\u1d0d\u0433\u0280",
+                            "aaaassiiiiiiiimmrr")
+
+
+def _as_site(text: str) -> bool:
+    """Whether a name reads as this site's own. Accents, other widths and lookalike letters are read as the plain letters they pass for."""
+    # an accent is a mark of its own once the name is taken apart, and no mark is a letter or a digit
+    letters = "".join(letter for letter in unicodedata.normalize("NFKD", text).casefold().translate(_LOOKALIKES) if letter.isalnum())
+    return "rasmai" in letters
+
+
 def _name(given: Any) -> str:
-    return _line(given, 40) or ""
+    """An app's name as its developer typed it, "" when it cannot be one. This site's own name is nobody else's to wear:
+    a player shown "Rasmai" asking for their sign-in would take it for the site."""
+    name = _line(given, 40) or ""
+    return "" if _as_site(name) else name
 
 
 def _line(given: Any, limit: int) -> Optional[str]:
@@ -213,16 +243,16 @@ def _changes(app: Dict[str, Any], payload: Dict[str, Any]) -> Tuple[str, Dict[st
             return "bad_app", {}
     for key in ("website", "privacy"):
         if payload.get(key) is not None:
-            if payload[key] != "" and not _https(payload[key]):
+            # nor one of this site's own pages: beside the app's name they would read as the site vouching for it
+            if payload[key] != "" and (not _https(payload[key]) or _own(payload[key])):
                 return "bad_app", {}
             changes[key] = payload[key]
     if payload.get("redirects") is not None:
         given = payload["redirects"]
         # this site's own pages are no app's to send a player to, the done page aside: an address a slash away from it
         # would be saved as an ordinary redirect and never work
-        own = get_public_base_url() + "/"
         if not isinstance(given, list) or len(given) > MAX_REDIRECTS or not all(_address(uri) for uri in given) \
-                or any(uri.startswith(own) and uri != done_page() for uri in given):
+                or any(_own(uri) and uri != done_page() for uri in given):
             return "bad_redirect", {}
         changes["redirects"] = list(dict.fromkeys(given))
     # what players are shown, or where their sign-in is sent, is no longer what was looked at
@@ -247,6 +277,8 @@ def app_write(path: str, user: Dict[str, Any], payload: Dict[str, Any]) -> Answe
     # who players are told made the app. A Discord handle is one account's and nobody else's; the name on a Google account
     # is whatever its owner typed, "Rasmai" included, so an account with no handle is named as what it is instead
     by = user.get("handle") or "a Google account"
+    if _as_site(by):
+        by = "a Discord account"
     if path == "/internal/me/apps":
         name, app_id = _name(payload.get("name")), secrets.token_urlsafe(18)
         if not name:
@@ -305,7 +337,13 @@ def _usable(app: Dict[str, Any], uri: str) -> bool:
     # with the done page the app is handed no code and asks with its verifier alone, which whoever made the link also holds:
     # it is only for an app with a client secret, so that nobody but the app can ask
     return (not app["blocked"] and uri in app["redirects"] and (_local(uri) or app["review"] == "verified" or not REVIEW)
-            and (uri != done_page() or bool(app["secret_hash"])))
+            and (uri != done_page() or bool(app["secret_hash"])) and _allowed(app) and (uri == done_page() or not _own(uri)))
+
+
+def _allowed(app: Dict[str, Any]) -> bool:
+    """Whether what a stored app shows a player passes the rules a new one is held to. One saved under older rules may not."""
+    return app["id"] == RASMAI_APP or not (_as_site(app["name"]) or _as_site(app["owner_name"])
+                                              or any(_own(app[key]) for key in ("website", "privacy")))
 
 
 def begin(query: Dict[str, str]) -> Answer:
@@ -348,6 +386,8 @@ def begin(query: Dict[str, str]) -> Answer:
         refused = ("invalid_request", "PKCE is required: a code_challenge of 43 to 128 characters with code_challenge_method=S256.")
     elif "maimai:clal" not in scopes or any(scope not in SCOPES for scope in scopes):
         refused = ("invalid_scope", "scope must be maimai:clal, with openid if wanted.")
+    elif not _allowed(app) or _own(uri):
+        refused = ("unauthorized_client", "The application's name or links are no longer allowed. Its developer has to change them.")
     elif not _usable(app, uri):
         refused = ("unauthorized_client", "Until Rasmai has reviewed the application it can only redirect to localhost or 127.0.0.1.")
     else:
@@ -385,6 +425,14 @@ def answer(payload: Dict[str, Any], approve: bool) -> Answer:
     # before the ticket is spent, so a sign-in that was read wrongly can be sent again
     if approve and not _CLAL.fullmatch(clal):
         return 400, {"ok": False, "error": "bad_clal"}
+    # read before the ticket is spent as well: a number the database cannot hold failed the save after it, and the
+    # request was gone. One that is no date is kept as "not known"
+    try:
+        expires = int(float(payload.get("expires") or 0))
+    except (TypeError, ValueError, OverflowError):
+        expires = 0
+    if not 0 < expires < 2 ** 53:
+        expires = 0
     ticket_hash = _hash_code(_word(payload.get("ticket")))
     held = oauth_ticket_get(ticket_hash)
     app = oauth_app_get(held["client_id"]) if held else None
@@ -407,10 +455,6 @@ def answer(payload: Dict[str, Any], approve: bool) -> Answer:
             oauth_code_add(_hash_code(secrets.token_urlsafe(32)), app["id"], held["redirect_uri"], held["scope"], held["challenge"], "", 0,
                            int(time.time()) + CODE_SECONDS)
         return 200, {"ok": True, "redirect": _back(held["redirect_uri"], error="access_denied", state="" if polled else held["state"])}
-    try:
-        expires = max(0, int(float(payload.get("expires") or 0)))
-    except (TypeError, ValueError, OverflowError):
-        expires = 0
     code = secrets.token_urlsafe(32)
     oauth_code_add(_hash_code(code), app["id"], held["redirect_uri"], held["scope"], held["challenge"],
                    encrypt_token(clal, _sealed_for(app["id"])), expires, int(time.time()) + CODE_SECONDS)

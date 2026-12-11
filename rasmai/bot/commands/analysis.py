@@ -4,7 +4,7 @@ import discord
 from discord import app_commands
 
 from rasmai.bot.builders.charts import LEVEL_PATTERN
-from rasmai.bot.core import bot, heavy_cooldown
+from rasmai.bot.core import bot, heavy_cooldown, refresh_cooldown
 from rasmai.engine.analysis import constant_span
 from rasmai.bot.state.prefs import get_prefs
 from rasmai.bot.builders.results import run_view_command
@@ -107,7 +107,7 @@ async def new_charts(interaction: discord.Interaction, difficulty: Optional[app_
 
 
 @bot.tree.command(name="refresh", description="Read your scores from maimai DX NET now, instead of the saved copy")
-@heavy_cooldown
+@refresh_cooldown
 @app_commands.describe(output=OUTPUT_HELP, challenge=CHALLENGE_HELP)
 @app_commands.choices(output=OUTPUT_CHOICES, challenge=CHALLENGE_CHOICES)
 async def refresh_command(interaction: discord.Interaction, output: Optional[app_commands.Choice[str]] = None,
