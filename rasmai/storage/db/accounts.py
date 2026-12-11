@@ -323,13 +323,11 @@ def drop_kamaitachi_key(user_id: str) -> None:
         connection.close()
 
 
-def issue_kamaitachi_state(user_id: str, site: bool = False) -> str:
+def issue_kamaitachi_state(user_id: str) -> str:
     """A single-use state for one Kamaitachi link; Kamaitachi hands it back with the code, and it names the account the link is for.
 
     :param user_id: The Discord or site user id.
     :type user_id: str
-    :param site: Whether the link was started on the site, by someone signed in there: it then only finishes in their session.
-    :type site: bool
     :rtype: str
     """
     state = secrets.token_urlsafe(24)
@@ -338,8 +336,8 @@ def issue_kamaitachi_state(user_id: str, site: bool = False) -> str:
     try:
         with connection:
             connection.execute("DELETE FROM kamaitachi_states WHERE created_at < ?", ((now - LOGIN_CODE_TTL).isoformat(),))
-            connection.execute("INSERT INTO kamaitachi_states (state_hash, user_id, created_at, site) VALUES (?, ?, ?, ?)",
-                               (_hash_code(state), user_id, now.isoformat(), int(site)))
+            connection.execute("INSERT INTO kamaitachi_states (state_hash, user_id, created_at) VALUES (?, ?, ?)",
+                               (_hash_code(state), user_id, now.isoformat()))
     finally:
         connection.close()
     return state
@@ -348,9 +346,9 @@ def issue_kamaitachi_state(user_id: str, site: bool = False) -> str:
 def consume_kamaitachi_state(state: str, signed_in: Optional[str] = None) -> Optional[str]:
     """Whose link this is, spending the state; None when it is unknown, already used, or older than a login code's lifetime.
 
-    A link started on the site is also None in any browser but one signed in as the person who started it: sent to
-    someone else, it would otherwise attach their Kamaitachi profile to the sender's account. One started in Discord
-    comes back to a browser that may never have signed in here, so it is taken from anyone, as before.
+    It is also None in any browser but one signed in on the site as the person who started it, wherever they started
+    it: a link sent to someone else would otherwise attach their Kamaitachi profile to the sender's account. That
+    refusal leaves the state unspent, so the owner can sign in and open the same link again while it lasts.
 
     :param state: What Kamaitachi handed back as ``context``.
     :type state: str
@@ -363,8 +361,10 @@ def consume_kamaitachi_state(state: str, signed_in: Optional[str] = None) -> Opt
     connection = get_database_connection()
     try:
         with connection:
-            row = connection.execute("SELECT user_id, created_at, site FROM kamaitachi_states WHERE state_hash = ?", (_hash_code(state),)).fetchone()
-            if row is None or not connection.execute("DELETE FROM kamaitachi_states WHERE state_hash = ?", (_hash_code(state),)).rowcount:
+            row = connection.execute("SELECT user_id, created_at FROM kamaitachi_states WHERE state_hash = ?", (_hash_code(state),)).fetchone()
+            if row is None or str(row["user_id"]) != signed_in:
+                return None
+            if not connection.execute("DELETE FROM kamaitachi_states WHERE state_hash = ?", (_hash_code(state),)).rowcount:
                 return None
     finally:
         connection.close()
@@ -372,8 +372,6 @@ def consume_kamaitachi_state(state: str, signed_in: Optional[str] = None) -> Opt
         fresh = datetime.now() - datetime.fromisoformat(row["created_at"]) <= LOGIN_CODE_TTL
     except ValueError:
         fresh = False
-    if row["site"] and str(row["user_id"]) != signed_in:
-        return None
     return str(row["user_id"]) if fresh else None
 
 

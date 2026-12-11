@@ -85,7 +85,8 @@
     "signInErrors": {
       "discord": "Discord didn't confirm the sign-in. Try again.",
       "kamaitachi": "Kamaitachi didn't finish connecting, and nothing on your account changed. Connect again in a few minutes. If it keeps failing, check that your Kamaitachi profile has maimai DX scores.",
-      "kamaitachi_expired": "That Kamaitachi link is more than 10 minutes old or was already used. Connect again from the Account tab, or run /login region:Kamaitachi in Discord for a new link.",
+      "kamaitachi_expired": "That Kamaitachi link is more than 10 minutes old, was already used, or belongs to a different account than the one signed in here. Connect again from the Account tab, or run /login region:Kamaitachi in Discord for a new link.",
+      "kamaitachi_sign_in": "Sign in here with the Discord account you ran /login from, then open the link from /login again. It works for 10 minutes after you ran the command.",
       "kamaitachi_unconfigured": "Connecting Kamaitachi isn't set up on this server yet.",
       "oauth_unconfigured": "Sign-in isn't set up on this server yet.",
       "state": "That sign-in link expired. Try again.",
@@ -1570,7 +1571,7 @@
     "step3Title": "Start grinding",
     "step3": "Back in Discord, run <code>/analyze</code> to see what to play or <code>/plan</code> to plan your next thousand.",
     "japan": "<b>Japan account?</b> Run <code>/login region:Japan</code> and sign in with your SEGA ID.",
-    "kamaitachi": "<b>Scores on Kamaitachi?</b> Run <code>/login region:Kamaitachi</code> and approve Rasmai on Kamaitachi, or pick Kamaitachi on <dash>your dashboard</dash>.",
+    "kamaitachi": "<b>Scores on Kamaitachi?</b> Sign in here with Discord, run <code>/login region:Kamaitachi</code> and approve Rasmai on Kamaitachi, or pick Kamaitachi on <dash>your dashboard</dash>.",
     "already": "<b>Already linked?</b> <dash>Open your dashboard</dash> and sign in with Discord."
   },
   "extension": {

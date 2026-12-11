@@ -98,11 +98,6 @@ def get_database_connection() -> sqlite3.Connection:
                     )
                     """
                 )
-                try:
-                    # 1 for a link started on the site, by someone signed in there; 0 for one started in Discord
-                    setup.execute("ALTER TABLE kamaitachi_states ADD COLUMN site INTEGER NOT NULL DEFAULT 0")
-                except sqlite3.OperationalError:
-                    pass          # already there
                 setup.execute(
                     """
                     CREATE TABLE IF NOT EXISTS login_codes (

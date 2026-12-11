@@ -4,6 +4,7 @@ import base64
 import re
 import discord
 from rasmai.bot.ui import palette
+from rasmai.config import get_public_base_url
 import io
 
 from rasmai.bot.ui import emoji
@@ -379,13 +380,14 @@ def build_kamaitachi_card(expires: datetime) -> discord.Embed:
     :type expires: datetime
     :rtype: discord.Embed
     """
+    site = get_public_base_url()
     embed = discord.Embed(title="Connect your Kamaitachi account", description="Press the button below to open Kamaitachi.", color=palette.WAIT)
     embed.add_field(name="What you'll do there", inline=False, value=(
-        "1. Sign in to Kamaitachi, if it asks\n"
-        "2. Approve Rasmai\n"
-        "3. That's it: Rasmai reads the maimai DX scores on your profile, beside your maimai account or without one"))
+        f"1. Sign in to [{site.split('://', 1)[-1]}]({site}/me/) with this Discord account, in the browser the button opens\n"
+        "2. Sign in to Kamaitachi, if it asks\n"
+        "3. Approve Rasmai. Rasmai then reads the maimai DX scores on your profile, beside your maimai account or without one"))
     embed.add_field(name="Keep this link to yourself", inline=False,
-                    value="It works once. Whoever approves through it connects their Kamaitachi profile to your Rasmai account.")
+                    value="It works once, and only in a browser signed in to the site as you.")
     embed.add_field(name="Link expires", value=stamp(expires, "R"), inline=True)
     embed.set_footer(text="This card updates itself once you are connected")
     return embed

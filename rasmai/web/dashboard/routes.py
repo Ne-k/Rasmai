@@ -333,7 +333,7 @@ def handle_post(handler: Any, path: str, user: Dict[str, Any], payload: Optional
             # the link makes the account when there is none, so a session that outlived a deleted one must not bring it back
             handler._send_json(404, {"ok": False, "error": "not_found"})
             return True
-        handler._send_json(200, {"ok": True, "url": authorize_url(issue_kamaitachi_state(user["id"], site=True))})
+        handler._send_json(200, {"ok": True, "url": authorize_url(issue_kamaitachi_state(user["id"]))})
         return True
     account = get_connected_account(user["id"])
     if account is None:
@@ -448,10 +448,11 @@ def kamaitachi_callback(handler: Any, payload: Any, user: Optional[Dict[str, Any
     if not link_ready():
         handler._send_json(503, {"ok": False, "error": "kamaitachi_unconfigured"})
         return
-    user_id = consume_kamaitachi_state(body.get("state"), (user or {}).get("id"))
+    signed_in = (user or {}).get("id")
+    user_id = consume_kamaitachi_state(body.get("state"), signed_in)
     # a Discord id needs nothing stored to be someone; a site id names a person who may since have deleted the account
     if user_id is None or not (is_discord_id(user_id) or account_exists(user_id)):
-        handler._send_json(400, {"ok": False, "error": "expired"})
+        handler._send_json(400, {"ok": False, "error": "expired" if signed_in else "sign_in"})
         return
     if not kamaitachi_limiter.allow(user_id):
         handler._send_json(429, {"ok": False, "error": "rate_limited"})

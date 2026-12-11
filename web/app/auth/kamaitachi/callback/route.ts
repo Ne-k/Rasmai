@@ -18,7 +18,7 @@ export async function GET(request: Request) {
   const context = query.get("context") ?? "";
   if (context.length > 512 || !STATE.test(context)) return failed("kamaitachi_expired");
   if (!code || code.length > 512) return failed("kamaitachi");
-  // a link started on the site only finishes in the session that started it; one started in Discord has no site session and needs none
+  // a link only finishes in a session signed in as the account that started it, on the site or with /login
   let upstream: Response;
   try {
     upstream = await internal("/internal/kamaitachi/callback", { method: "POST", body: { code, state: context }, client, user: currentUser(request) });
@@ -28,6 +28,7 @@ export async function GET(request: Request) {
   if (upstream.ok) return redirect("/me/?kamaitachi=connected");
   const answer = (await upstream.json().catch(() => ({}))) as Record<string, unknown>;
   if (answer.error === "expired") return failed("kamaitachi_expired");
+  if (answer.error === "sign_in") return failed("kamaitachi_sign_in");
   if (answer.error === "rate_limited") return failed("rate_limited");
   return failed("kamaitachi");
 }

@@ -296,8 +296,11 @@ class _Posted:
         return self._body
 
 
-def _connect(user, username="someone", key="check-key", state=None):
-    """Finish a link the way the site's callback does, with Kamaitachi's side of the code exchange stood in for."""
+def _connect(user, username="someone", key="check-key", state=None, signed_in=...):
+    """Finish a link the way the site's callback does, with Kamaitachi's side of the code exchange stood in for.
+
+    The browser it comes back to is signed in as `user` unless `signed_in` names someone else, or is None for nobody.
+    """
     from rasmai.scraping import kamaitachi
     from rasmai.storage.db import issue_kamaitachi_state
     from rasmai.web.dashboard import routes
@@ -306,7 +309,8 @@ def _connect(user, username="someone", key="check-key", state=None):
     kamaitachi.exchange_code = lambda code: (username, key)
     try:
         with _configured():
-            routes.kamaitachi_callback(handler, {"code": "c0de", "state": issue_kamaitachi_state(user) if state is None else state}, {"id": user})
+            routes.kamaitachi_callback(handler, {"code": "c0de", "state": issue_kamaitachi_state(user) if state is None else state},
+                                       None if signed_in is None else {"id": user if signed_in is ... else signed_in})
     finally:
         kamaitachi.exchange_code = kept
     return handler.sent[0]
@@ -555,9 +559,13 @@ def _routes():
                 for bad in ("", "not-issued-by-us-0000000000", ["x"], 5):
                     if _connect(USER, state=bad) != (400, {"ok": False, "error": "expired"}):
                         problems.append(f"the state {bad!r} was accepted")
+                if _connect(USER, state=state, signed_in=None) != (400, {"ok": False, "error": "sign_in"}):
+                    problems.append("a link opened with nobody signed in was not sent to sign in")
+                if _connect(USER, state=state, signed_in="100000000000000009") != (400, {"ok": False, "error": "expired"}):
+                    problems.append("a link opened by someone else signed in was taken")
                 if asked:
                     problems.append("a refused state still read Kamaitachi")
-                status, body = _connect(USER, state=state)
+                status, body = _connect(USER, state=state)      # those refusals left it for its owner
                 if (status, body) != (200, {"ok": True, "username": "someone", "bests": 1, "plays": 0, "unmatched": 0, "seen": 1}):
                     problems.append(f"a good link answered {status} {body}")
                 if _connect(USER, state=state) != (400, {"ok": False, "error": "expired"}):
@@ -757,7 +765,7 @@ def _card():
 
     problems = []
     card = build_kamaitachi_card(datetime.now())
-    if not any("to yourself" in field.name and "your Rasmai account" in field.value for field in card.fields):
+    if not any("to yourself" in field.name and "signed in to the site as you" in field.value for field in card.fields):
         problems.append("the card no longer says to keep the link private")
     gone = discord.HTTPException(SimpleNamespace(status=404, reason="Not Found"), "gone")
     counts = {"bests": 2, "plays": 1, "unmatched": 0, "seen": 9}

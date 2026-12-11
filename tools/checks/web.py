@@ -3289,7 +3289,8 @@ def _favorites_presses_limited():
     return []
 
 
-@check("a Kamaitachi link started on the site finishes only in the session that started it, and one started in Discord finishes with nobody signed in")
+@check("a Kamaitachi link, from the site or /login, finishes only in a session signed in as the account that started it, and anyone else leaves it "
+       "for them")
 def _kamaitachi_state_bound():
     import pathlib, tempfile
     from rasmai.storage.db import connection as store
@@ -3298,13 +3299,11 @@ def _kamaitachi_state_bound():
     try:
         from rasmai.storage.db import consume_kamaitachi_state, issue_kamaitachi_state
         user, other = "100000000000000097", "100000000000000098"
-        spent = issue_kamaitachi_state(user, site=True)
-        answers = [consume_kamaitachi_state(issue_kamaitachi_state(user, site=True)), consume_kamaitachi_state(issue_kamaitachi_state(user, site=True), other),
-                   consume_kamaitachi_state(spent, other), consume_kamaitachi_state(spent, user),      # a refusal spends it too
-                   consume_kamaitachi_state(issue_kamaitachi_state(user, site=True), user),
-                   consume_kamaitachi_state(issue_kamaitachi_state(user)), consume_kamaitachi_state(issue_kamaitachi_state(user), other)]
-        if answers != [None, None, None, None, user, user, user]:
-            return [f"a site-started link finished outside its own session, or a Discord-started one was refused: {answers}"]
+        state = issue_kamaitachi_state(user)
+        answers = [consume_kamaitachi_state(state), consume_kamaitachi_state(state, other),
+                   consume_kamaitachi_state(state, user), consume_kamaitachi_state(state, user)]
+        if answers != [None, None, user, None]:
+            return [f"a link finished outside its owner's session, was spent by someone else, or finished twice: {answers}"]
     finally:
         store.DATABASE_PATH, store._database_ready = was, False
     return []

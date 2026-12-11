@@ -85,7 +85,8 @@
     "signInErrors": {
       "discord": "Discord がログインを確認しませんでした。もう一度お試しください。",
       "kamaitachi": "Kamaitachi との連携が完了しませんでした。アカウントは何も変わっていません。数分後にもう一度連携してください。何度も失敗する場合は、Kamaitachi のプロフィールにmaimaiでらっくすのスコアがあるか確認してください。",
-      "kamaitachi_expired": "この Kamaitachi の連携リンクは発行から10分を過ぎたか、すでに使われています。「アカウント」タブからもう一度連携するか、Discord で /login region:Kamaitachi を実行して新しいリンクを受け取ってください。",
+      "kamaitachi_expired": "この Kamaitachi の連携リンクは発行から10分を過ぎたか、すでに使われているか、ここでサインインしているアカウントのものではありません。「アカウント」タブからもう一度連携するか、Discord で /login region:Kamaitachi を実行して新しいリンクを受け取ってください。",
+      "kamaitachi_sign_in": "/login を実行した Discord アカウントでここにサインインしてから、/login のリンクをもう一度開いてください。リンクはコマンドの実行から10分間使えます。",
       "kamaitachi_unconfigured": "このサーバーではまだ Kamaitachi の連携が設定されていません。",
       "oauth_unconfigured": "このサーバーではまだログインが設定されていません。",
       "state": "ログインリンクの期限が切れました。もう一度お試しください。",
@@ -1570,7 +1571,7 @@
     "step3Title": "さあ、詰めよう",
     "step3": "Discord に戻って <code>/analyze</code> で遊ぶ譜面を確認するか、<code>/plan</code> で次の1000までの計画を立てましょう。",
     "japan": "<b>日本版アカウントの場合</b> <code>/login region:Japan</code> を実行し、SEGA ID でログインしてください。",
-    "kamaitachi": "<b>スコアが Kamaitachi にありますか？</b> <code>/login region:Kamaitachi</code> を実行して Kamaitachi で Rasmai を承認するか、<dash>ダッシュボード</dash>で Kamaitachi を選んでください。",
+    "kamaitachi": "<b>スコアが Kamaitachi にありますか？</b> Discord でここにサインインし、<code>/login region:Kamaitachi</code> を実行して Kamaitachi で Rasmai を承認するか、<dash>ダッシュボード</dash>で Kamaitachi を選んでください。",
     "already": "<b>連携済みですか？</b> <dash>ダッシュボードを開いて</dash> Discord でログインしてください。"
   },
   "extension": {
