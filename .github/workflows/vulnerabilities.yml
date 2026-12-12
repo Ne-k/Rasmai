@@ -1,0 +1,55 @@
+name: Vulnerability scan
+
+on:
+  schedule:
+    # daily; a failed run is emailed to whoever last edited this line
+    - cron: "17 13 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  scan:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # the published images, as the Mac mini pulls them: OS packages and every installed Python and Node package
+          - name: Bot image
+            target: registry:ghcr.io/${{ github.repository_owner }}/rasmai:latest
+            platform: --platform=linux/arm64
+          - name: Website image
+            target: registry:ghcr.io/${{ github.repository_owner }}/rasmai-web:latest
+            platform: --platform=linux/arm64
+          # the lock files in the repository, which also cover the Rust crates the images carry only as binaries
+          - name: Source
+            target: dir:/src
+            platform: ""
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Scan
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+          PLATFORM: ${{ matrix.platform }}
+          GRYPE_REGISTRY_AUTH_AUTHORITY: ghcr.io
+          GRYPE_REGISTRY_AUTH_USERNAME: ${{ github.actor }}
+          GRYPE_REGISTRY_AUTH_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+        # only what has a fix to move to, and the run fails at high or critical
+        # shortcut: anchore/grype:latest floats, pin a version tag if a bad release ever lands
+        run: |
+          docker run --rm -e GRYPE_REGISTRY_AUTH_AUTHORITY -e GRYPE_REGISTRY_AUTH_USERNAME -e GRYPE_REGISTRY_AUTH_PASSWORD \
+            -v "$PWD:/src:ro" anchore/grype:latest "$TARGET" $PLATFORM --only-fixed --fail-on high -o table | tee report.txt
+
+      - name: Summary
+        if: always()
+        shell: bash
+        env:
+          NAME: ${{ matrix.name }}
+        run: |
+          { echo "### $NAME"; echo '```'; cat report.txt 2>/dev/null || echo "no report"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
