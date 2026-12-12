@@ -610,6 +610,7 @@ def _routes():
 def _link():
     from datetime import timedelta
 
+    from rasmai.bot.builders import charts as charts_package
     from rasmai.bot.state.snapshots import CHART_FIELDS, analyzer_from_snapshot, snapshot_charts
     from rasmai.scraping import scraper
     from rasmai.scraping.kamaitachi import REGION, KamaitachiError
@@ -624,13 +625,14 @@ def _link():
     if "/internal/me/kamaitachi/unfollow" not in routes.WRITES:
         problems.append("the way to stop following is not in the route table")
     index = _index()
-    kept = scraper.MaimaiRatingAnalyzer
-    # the builder makes its own scraper, which here must stand on the sample chart database rather than the machine's
+    kept, kept_index = scraper.MaimaiRatingAnalyzer, charts_package.shared_index
+    # the builder makes its own scraper, which here must stand on the sample chart database rather than the machine's; a
+    # followed profile with no analysis held matches against the shared index, which is empty where no chart database is cached
     def sample():
         made = kept()
         made._chart_index = index
         return made
-    scraper.MaimaiRatingAnalyzer = sample
+    scraper.MaimaiRatingAnalyzer, charts_package.shared_index = sample, lambda: index
     kamaitachi_limiter._events.clear()
 
     def post(user, payload, what):
@@ -745,7 +747,7 @@ def _link():
             if USER in counted or expired in counted or counted.get(linked) != {"bringiton|dx|expert": 99.9}:
                 problems.append(f"an account with no sign-in is counted in the cohort, or one with a sign-in is not counted by what maimai showed alone: {counted}")
     finally:
-        scraper.MaimaiRatingAnalyzer = kept
+        scraper.MaimaiRatingAnalyzer, charts_package.shared_index = kept, kept_index
         kamaitachi_limiter._events.clear()
     return problems
 
