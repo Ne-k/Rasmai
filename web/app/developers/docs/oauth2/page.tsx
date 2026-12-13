@@ -188,7 +188,7 @@ Authorization: Bearer <access token>
         head={["Field", "What it is"]}
         rows={[
           ["maimai_clal", <>The player&apos;s sign-in. See <a href={`${base}/docs/sign-in/`}>Using the sign-in</a>.</>],
-          ["maimai_clal_expires_at", "When the sign-in runs out, in Unix seconds. 0 when not known."],
+          ["maimai_clal_expires_at", "The latest the sign-in can last, in Unix seconds, or 0 when not known. The gateway often stops accepting it sooner."],
           ["sub", "A name for this player that only your application gets. It changes when the player signs in to maimai again, so do not use it as a permanent ID."],
         ]}
       />

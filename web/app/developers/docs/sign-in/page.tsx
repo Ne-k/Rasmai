@@ -41,8 +41,12 @@ def maimai_session(clal: str) -> requests.Session:
 
       <h2 id="lasts">How long it lasts</h2>
       <p>
-        Until <code>maimai_clal_expires_at</code>, or until the player signs out on the gateway, whichever comes first. When it
-        stops working, send the player through <a href={`${base}/docs/oauth2/#authorize`}>authorize</a> again.
+        <code>maimai_clal_expires_at</code> is the latest it can last. SEGA&apos;s gateway often stops accepting a{" "}
+        <code>clal</code> well before then, and a player signing out on the gateway ends it too.
+      </p>
+      <p>
+        So don&apos;t plan around the expiry. Check the gateway&apos;s answer on every sign-in, as above, and when it isn&apos;t a
+        302, send the player through <a href={`${base}/docs/oauth2/#authorize`}>authorize</a> again.
       </p>
       <p>
         The cookie only exists if the player ticked <b>auto login</b> when they signed in. Without it the extension finds no
