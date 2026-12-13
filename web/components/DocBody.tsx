@@ -26,6 +26,7 @@ const PAGES = {
     whoElse: ["u01"],
     kept: ["p01", "u01", "p02"],
     security: ["u01"],
+    rights: ["p01", "u01"],
     age: ["p01"],
     changes: ["p01"],
   },

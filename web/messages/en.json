@@ -1216,6 +1216,17 @@
           "i06": "Sign-in attempts are rate-limited and gated by a human check."
         }
       },
+      "rights": {
+        "title": "Who runs it, and your rights",
+        "p01": "Rasmai's operator decides what Rasmai stores and why. Questions go to {contact}.",
+        "u01": {
+          "i01": "<b>Why Rasmai keeps it.</b> Rasmai keeps your account and scores to give you the service you asked for when you linked. The opt-ins (the public profile, <code>/compare</code>, <code>/leaderboard</code>, the daily read and favorites) rest on your consent, and switching one off takes that consent back. The anonymous statistics rest on Rasmai's interest in working out how hard charts are, and you can switch them off too.",
+          "i02": "<b>Where it lives.</b> The server is in the United States, so if you live elsewhere, Rasmai sends your data there and keeps it there.",
+          "i03": "<b>Your rights.</b> You can ask to see, correct, export or delete what Rasmai stores about you, or object to how it uses it. <code>/export</code>, the dashboard and <code>/delete-account</code> cover most of this, and anything else goes to {contact}. If you live in the EU, the UK, Japan or anywhere else with a data protection authority, you can also complain to it.",
+          "i04": "<b>Do Not Track.</b> Rasmai doesn't track you across sites, so it treats every browser the same, whatever its Do Not Track setting.",
+          "i05": "<b>If data leaks.</b> If stored data ever leaks, the operator tells the people affected and any data protection authority the law requires. The operator also replaces the server's encryption secret and asks the players whose sign-ins were in the leak to sign out on SEGA's site or change their SEGA password."
+        }
+      },
       "age": {
         "p01": "Rasmai is used through Discord, so Discord's minimum age applies. It is not directed at children.",
         "title": "Age"
