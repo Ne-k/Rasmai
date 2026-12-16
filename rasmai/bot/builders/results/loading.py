@@ -7,6 +7,7 @@ import logging
 from rasmai.engine import analysis
 from rasmai.bot.state import reads
 from rasmai.bot.state.cache import CachedAnalysis, cache_get
+from rasmai.bot.ui import cards
 from rasmai.bot.ui.progress import Progress
 from rasmai.config import RECHECK_AFTER
 from rasmai.storage.db import touch_account, save_play_counts
@@ -66,6 +67,15 @@ async def ensure_target_play_counts(interaction: discord.Interaction, cached: Ca
 _inflight: Dict[str, "asyncio.Future[Optional[CachedAnalysis]]"] = {}
 
 
+async def _say(interaction: discord.Interaction, text: str) -> None:
+    """Put words on the reply while the command waits: plain over a plain reply, so the progress bar can still follow them,
+    and a card over a reply that is one, which takes no content."""
+    if cards.on_card(interaction):
+        await cards.edit(interaction, [], cards.notice("", text))
+    else:
+        await interaction.edit_original_response(content=text, embed=None, attachments=[], view=None)
+
+
 async def load_analysis(interaction: discord.Interaction, force: bool = False) -> Optional[CachedAnalysis]:
     """The user's analysis, from memory, from the stored read, or from maimai DX NET, in that order.
 
@@ -96,21 +106,15 @@ async def load_analysis(interaction: discord.Interaction, force: bool = False) -
     running = _inflight.get(user_id)
     if running is not None:
         # another command of theirs is already reading: wait on that one rather than start a second
-        await interaction.edit_original_response(
-            content="Your scores are already being read for another command; this one follows it.",
-            embed=None, attachments=[], view=None,
-        )
+        await _say(interaction, "Your scores are already being read for another command; this one follows it.")
         return await asyncio.shield(running)
     began = datetime.now()      # before the claim, so a read that lands between the two still counts as new
     elsewhere = reads.claim(user_id, reads.DISCORD)
     if elsewhere is not None:
         # a read started somewhere this command does not own, usually the site's button: wait for it
         # and use what it read, rather than make the person run the command again
-        await interaction.edit_original_response(
-            content=f"Your scores are being read right now, started from **{elsewhere}**. "
-                    "This command will continue when that finishes.",
-            embed=None, attachments=[], view=None,
-        )
+        await _say(interaction, f"Your scores are being read right now, started from **{elsewhere}**. "
+                                "This command will continue when that finishes.")
         deadline = asyncio.get_running_loop().time() + reads.WAIT_LIMIT
         while elsewhere is not None and asyncio.get_running_loop().time() < deadline:
             await asyncio.sleep(reads.WAIT_POLL)
@@ -122,11 +126,8 @@ async def load_analysis(interaction: discord.Interaction, force: bool = False) -
             # that read failed or kept nothing, so this command reads for itself
             elsewhere = reads.claim(user_id, reads.DISCORD)
         if elsewhere is not None:
-            await interaction.edit_original_response(
-                content=f"Your scores are being read right now, started from **{elsewhere}**. "
-                        "Give it a moment and run this again; reading twice at once would only slow both down.",
-                embed=None, attachments=[], view=None,
-            )
+            await _say(interaction, f"Your scores are being read right now, started from **{elsewhere}**. "
+                                    "Give it a moment and run this again; reading twice at once would only slow both down.")
             return None
     task = asyncio.ensure_future(_fresh_analysis(interaction, user_id, force))
     _inflight[user_id] = task

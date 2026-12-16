@@ -1,5 +1,6 @@
 
 from tools.checks import ROOT, check
+from tools.checks.stubs import card_controls, card_text
 
 
 @check("an expired maimai session is flagged until the player links again")
@@ -56,10 +57,10 @@ def _relink_reminder():
             sent = []
 
             class Followup:
-                async def send(self, text, **options):
+                async def send(self, text=None, **options):
                     if fails:
                         raise discord.HTTPException(types.SimpleNamespace(status=404, reason="nope"), "never answered")
-                    sent.append((text, options))
+                    sent.append((text if text is not None else card_text(options.get("view")), options))
             interaction = types.SimpleNamespace(user=types.SimpleNamespace(id=user_id), followup=Followup(), extras={})
             asyncio.run(core.on_app_command_completion(interaction, types.SimpleNamespace(qualified_name=name)))
             return sent
@@ -80,7 +81,7 @@ def _relink_reminder():
             problems.append(f"someone who needs to link again was told {told} after a command")
         else:
             text, options = told[0]
-            buttons = [item for item in options["view"].children if getattr(item, "url", None)] if options.get("view") else []
+            buttons = [item for item in card_controls(options.get("view")) if getattr(item, "url", None)]
             if options.get("ephemeral") is not True or "needs to be relinked" not in text or "can't fetch anything new" not in text \
                     or not buttons or not buttons[0].url.endswith("/me/#relink"):
                 problems.append(f"the reminder was {text!r} with {options}")
@@ -120,8 +121,8 @@ def _relink_once():
             sent = []
 
             class Followup:
-                async def send(self, text, **options):
-                    sent.append((text, options))
+                async def send(self, text=None, **options):
+                    sent.append((text if text is not None else card_text(options.get("view")), options))
             return types.SimpleNamespace(user=types.SimpleNamespace(id=555), followup=Followup(), extras={}), sent
 
         async def from_store(user_id, account):
@@ -131,7 +132,7 @@ def _relink_once():
         first, sent = interaction()
         got = asyncio.run(stored._stale_analysis(first, "555", get_connected_account("555", False), SessionRejected("refused")))
         asyncio.run(core.on_app_command_completion(first, types.SimpleNamespace(qualified_name="analyze")))
-        buttons = [item for item in sent[0][1]["view"].children if getattr(item, "url", None)] if sent and sent[0][1].get("view") else []
+        buttons = [item for item in card_controls(sent[0][1].get("view")) if getattr(item, "url", None)] if sent else []
         if got != "the last read" or len(sent) != 1 or "needs to be relinked" not in sent[0][0] or "last read" not in sent[0][0] or not buttons \
                 or "refused" in sent[0][0]:
             problems.append(f"a command shown the last read sent {[text for text, _ in sent]}")
@@ -144,11 +145,13 @@ def _relink_once():
         bare, sent = interaction()
         reply = asyncio.run(view.failure_reply(bare, "Something went wrong while analyzing your account.", SessionRejected("refused")))
         asyncio.run(core.on_app_command_completion(bare, types.SimpleNamespace(qualified_name="analyze")))
-        if "needs to be relinked" not in reply["content"] or reply["view"] is None or sent:
-            problems.append(f"a command with nothing to show replied {reply['content']!r} and then sent {sent}")
+        relinks = [item for item in card_controls(reply["view"]) if getattr(item, "url", None)]
+        if reply["content"] is not None or "needs to be relinked" not in card_text(reply["view"]) or not relinks or sent:
+            problems.append(f"a command with nothing to show replied {card_text(reply['view'])!r} and then sent {sent}")
         plain = asyncio.run(view.failure_reply(bare, "Couldn't look that up.", ValueError("bad page")))
-        if not plain["content"].startswith("Couldn't look that up.") or plain["view"] is not None:
-            problems.append(f"another failure replied {plain}")
+        if plain["content"] is not None or not card_text(plain["view"]).startswith("### Couldn't look that up.") \
+                or any(getattr(item, "url", None) for item in card_controls(plain["view"])):
+            problems.append(f"another failure replied {card_text(plain['view'])!r}")
     finally:
         stored._analysis_from_store = kept
         store.DATABASE_PATH = was
@@ -527,8 +530,8 @@ def _play_button_signed_out():
         def __init__(self):
             self.sent = []
 
-        async def send(self, text, **kwargs):
-            self.sent.append((text, kwargs.get("view")))
+        async def send(self, text=None, **kwargs):
+            self.sent.append((text if text is not None else card_text(kwargs.get("view")), kwargs.get("view")))
 
     class Press:
         def __init__(self):
@@ -562,7 +565,7 @@ def _play_button_signed_out():
         if logged.records or not press.followup.sent or press.followup.sent[0][1] is None or "relink" not in press.followup.sent[0][0]:
             problems.append(f"a refused sign-in did not get the relink message and its button: {press.followup.sent}")
         reply = asyncio.run(view.failure_reply(None, "Something went wrong reading that play.", mid_read))
-        if errors() or "try again" not in (reply.get("content") or "").lower():
+        if errors() or reply.get("content") is not None or "try again" not in card_text(reply.get("view")).lower():
             problems.append(f"a command signed out mid-read was reported, or did not say to try again: {reply}")
         press = Press()
         asyncio.run(lastplay.play_failed(press, 3, ValueError("Failed to fetch official page: HTTP 503"), "playlog detail failed"))
@@ -985,13 +988,13 @@ def _recent_pages():
         listed = []
         for page in range(view.pages):
             _embed, _files, view = await recent.build_recent(cached, 1, page)
-            menu = next(item for item in view.children if hasattr(item, "options"))
+            menu = view.menu
             # by title and not by count, so a page that drew another page's image is caught
             titles = [markup.unescape(title) for title in re.findall(r'class="track-name"><b>(.*?)</b>', drawn[-1])]
             labels = [option.label for option in menu.options]
             if len(titles) != len(labels) or [f"{option.value}. {title}"[:100] for option, title in zip(menu.options, titles)] != labels:
                 problems.append(f"page {page + 1}: the image shows {titles} and the menu lists {labels}")
-            if (view.pages > 1) != any(getattr(item, "label", "") == "Next" for item in view.children):
+            if (view.pages > 1) != any(getattr(item, "label", "") == "Next" for item in card_controls(view)):
                 problems.append(f"page {page + 1} of {view.pages}: the page buttons are missing, or shown for a single page")
             listed += [int(option.value) for option in menu.options]
         before = len(drawn)
@@ -1001,7 +1004,7 @@ def _recent_pages():
         # the site's download asks with no owner, and gets every play in one image
         _embed, _files, view = await recent.build_recent(cached)
         held = drawn[-1].count('class="track sc-play"')
-        if view is not None or held != len(a.recent_songs):
+        if card_controls(view) or held != len(a.recent_songs):
             problems.append(f"the site's image holds {held} of the {len(a.recent_songs)} recent plays, or has buttons")
         if listed != list(range(1, len(a.recent_songs) + 1)):
             problems.append(f"the reply's pages do not list every play once, in order: {listed}")
@@ -1017,9 +1020,12 @@ def _recent_pages():
     return problems
 
 
-@check("with its image drawn a reply's embed keeps the links to its charts and leaves the figures to the image; without one it carries them")
+@check("with its image drawn a reply's card keeps the links to its charts and leaves the figures to the image; without one it carries them")
 def _embeds_lean_on_the_image():
     import asyncio, pathlib, re, sys, tempfile
+
+    import discord
+    from rasmai.bot.ui import cards
 
     from rasmai.bot.builders.charts import level, scores
     from rasmai.bot.builders.history import recent
@@ -1052,6 +1058,10 @@ def _embeds_lean_on_the_image():
     kept = [m.try_render for m in patched]
     was = store.DATABASE_PATH
 
+    def card(built):
+        # the results are a bare card their buttons go under; the lists come as the layout they are sent in
+        return built[0] if built[0] is not None else built[2]
+
     async def run():
         out = {}
         for name, build in {**results, **lists}.items():
@@ -1062,7 +1072,7 @@ def _embeds_lean_on_the_image():
                 for module in patched:
                     module.try_render = drawn
                 cached = CachedAnalysis(user_id="1", region="intl", analyzer=a, recommendations=a.found[0], value_charts=a.found[1])
-                out[name, bare] = (await build(cached, bare))[0]
+                out[name, bare] = card(await build(cached, bare))
         # a render that fails is the other way to have no image: asked for with its picture, answered without
         async def failed(html):
             return None
@@ -1070,7 +1080,7 @@ def _embeds_lean_on_the_image():
             module.try_render = failed
         for name, build in results.items():
             cached = CachedAnalysis(user_id="1", region="intl", analyzer=a, recommendations=a.found[0], value_charts=a.found[1])
-            out[name, "failed"] = (await build(cached, False))[0]
+            out[name, "failed"] = card(await build(cached, False))
         # the bot's own lines are longer than these: its tier marks are custom emoji, and a link with no cover spells out a whole
         # title. Every link is stretched until eight lines cannot share a field, to see that none is then dropped
         async def png(html):
@@ -1082,7 +1092,7 @@ def _embeds_lean_on_the_image():
         try:
             for name in LONG:
                 cached = CachedAnalysis(user_id="1", region="intl", analyzer=a, recommendations=a.found[0], value_charts=a.found[1])
-                out[name, "long"] = (await {**results, **lists}[name](cached, False))[0]
+                out[name, "long"] = card(await {**results, **lists}[name](cached, False))
         finally:
             formatting.chart_link = scores.chart_link = real
         return out
@@ -1095,21 +1105,24 @@ def _embeds_lean_on_the_image():
         for module, own in zip(patched, kept):
             module.try_render = own
     problems = []
-    said = lambda e: (e.description or "") + "".join(f.name + f.value for f in e.fields)
+    # the footer is left out: it is where a failed render says so
+    said = lambda e: "\n".join(item.content for item in e.walk_children() if isinstance(item, discord.ui.TextDisplay) and not isinstance(item, cards.Footer))
     # a figure is a percentage or a score's move to its target; a link's address is long but says nothing
     figures = lambda e: said(e).count("%") + said(e).count("→")
     for name in {**results, **lists}:
         lean, full = made[name, False], made[name, True]
         if figures(lean) > figures(full) or (name in results and figures(lean) == figures(full)):
-            problems.append(f"/{name}: the embed beside its image repeats the figures the image shows ({figures(lean)} of the {figures(full)} it has with no image)")
+            problems.append(f"/{name}: the card beside its image repeats the figures the image shows ({figures(lean)} of the {figures(full)} it has with no image)")
         if "](http" in said(full) and "](http" not in said(lean):
-            problems.append(f"/{name}: the embed beside its image lost the links to its charts")
+            problems.append(f"/{name}: the card beside its image lost the links to its charts")
         if name in results and said(made[name, "failed"]) != said(full):
-            problems.append(f"/{name}: when its image fails to render the embed is not the one that carries every figure")
-        for embed in (lean, full):
-            broken = [f.name for f in embed.fields if not f.name or not 0 < len(f.value) <= 1024]
-            if broken or len(embed) > 6000 or len(embed.fields) > 25 or len(embed.description or "") > 4096:
-                problems.append(f"/{name}: Discord would refuse this embed: {len(embed)} characters, {len(embed.fields)} fields, bad fields {broken}")
+            problems.append(f"/{name}: when its image fails to render the card is not the one that carries every figure")
+        for box in (lean, full):
+            layout = box if isinstance(box, discord.ui.LayoutView) else discord.ui.LayoutView().add_item(box)
+            empty = [item for item in layout.walk_children() if isinstance(item, discord.ui.TextDisplay) and not item.content.strip()]
+            if empty or layout.total_children_count > cards.COMPONENTS_MAX or layout.content_length() > cards.TEXT_ROOM:
+                problems.append(f"/{name}: Discord would refuse this card: {layout.content_length()} characters, "
+                                f"{layout.total_children_count} components, {len(empty)} empty texts")
     # a run of links, or a field of them, ends where the next would not fit: the numbers go on without a gap
     for name in LONG:
         numbers = [int(n) for n in re.findall(r"` *(\d+)`", said(made[name, "long"]))]
@@ -1117,17 +1130,17 @@ def _embeds_lean_on_the_image():
         if not numbers or runs:
             problems.append(f"/{name}: the links beside the image skip a number, so a chart on the image has no link: {numbers}")
     # a page past the image's rows says how many it holds: each has its line, none dropped at a field's cap
-    late = made["dxscore, past the image's rows", "long"]
-    span = re.search(r"(\d+)-(\d+) of", late.fields[0].name) if late.fields else None
-    held = sum(len(re.findall(r"^` *\d+`", f.value, re.M)) for f in late.fields)
+    late = said(made["dxscore, past the image's rows", "long"])
+    span = re.search(r"(\d+)-(\d+) of", late)
+    held = len(re.findall(r"^` *\d+`", late, re.M))
     if span and held != int(span[2]) - int(span[1]) + 1:
         problems.append(f"/dxscore: a page past the image's rows names {span[0][:-3]} and links {held} of them")
     # what the /analyze embed gave up is on its poster: how the player plays, and the best-50 cutoffs
     profile = (a.analysis_summary or {}).get("profile", {})
-    if any(f.name == "Style" for f in made["analyze", False].fields) or not any(f.name == "Style" for f in made["analyze", True].fields):
+    if "**Style**" in said(made["analyze", False]) or "**Style**" not in said(made["analyze", True]):
         problems.append("/analyze: the Style, Levels and Best-50 fields are not left to the poster when there is one, or are missing when there is none")
     if str(profile.get("comfortConstant")) not in pages.get("analyze", "") or "cutoffs" not in pages.get("analyze", "").lower():
-        problems.append("/analyze: the poster does not show the comfort level and best-50 cutoffs its embed no longer does")
+        problems.append("/analyze: the poster does not show the comfort level and best-50 cutoffs its card no longer does")
     return problems
 
 
@@ -1433,16 +1446,17 @@ def _deleted_reply():
         return types.SimpleNamespace(edit_original_response=edit_original_response, followup=types.SimpleNamespace(send=send),
                                      user=types.SimpleNamespace(id=1), command=types.SimpleNamespace(qualified_name="b50"), sent=sent)
 
-    embed, view = discord.Embed(title="Best 50"), discord.ui.View()
+    from rasmai.bot.ui import cards
+    view = cards.wrap(cards.card(0, "Best 50"))
     gone = interaction(10008)
-    landed = asyncio.run(deliver(gone, True, embed=embed, files=[discord.File(io.BytesIO(b"png"), filename="rasmai.png")], view=view))
+    landed = asyncio.run(deliver(gone, True, files=[discord.File(io.BytesIO(b"png"), filename="rasmai.png")], view=view))
     if landed != "new message" or len(gone.sent) != 1:
         problems.append(f"a deleted reply was not sent again: {landed!r}, {len(gone.sent)} sent")
-    elif gone.sent[0]["bytes"] != [b"png"] or gone.sent[0].get("embed") is not embed or gone.sent[0].get("view") is not view or gone.sent[0]["ephemeral"] is not True:
-        problems.append("the new message lost its picture, embed, buttons or privacy")
+    elif gone.sent[0]["bytes"] != [b"png"] or gone.sent[0].get("view") is not view or gone.sent[0]["ephemeral"] is not True:
+        problems.append("the new message lost its picture, card or privacy")
     other = interaction(10015)
     try:
-        asyncio.run(deliver(other, False, embed=embed, files=[], view=None))
+        asyncio.run(deliver(other, False, files=[], view=None))
         problems.append("an unknown webhook was answered with a new message instead of reaching the error handling")
     except discord.NotFound:
         pass
@@ -1613,7 +1627,7 @@ def _late_reply():
     from discord import app_commands
     from rasmai.bot import core
     from rasmai.bot.builders.results.view import failure_reply
-    from rasmai.bot.ui.views import OwnerOnlyView
+    from rasmai.bot.ui.views import OwnerOnlyLayout
 
     problems = []
     seen = []
@@ -1664,7 +1678,7 @@ def _late_reply():
         seen.clear()
         ordinary = interaction(minutes=1)
         reply = asyncio.run(failure_reply(ordinary, "Something went wrong.", ValueError("boom")))
-        if not errors() or ordinary.sent or "error ID" not in str(reply.get("content")):
+        if not errors() or ordinary.sent or reply.get("content") is not None or "error ID" not in card_text(reply.get("view")):
             problems.append(f"an ordinary failure was not reported with an ID, or a message was sent: {reply} {ordinary.sent}")
 
         # the handler every command falls to: a late reply is a message, a command never acknowledged in time is still an error, a real bug still is
@@ -1691,7 +1705,7 @@ def _late_reply():
         button = interaction()
 
         async def press():
-            view = OwnerOnlyView(4242, timeout=5)
+            view = OwnerOnlyLayout(4242, timeout=5)
             await view.on_error(button, gone(), discord.ui.Button())
         asyncio.run(press())
         if errors() or len(button.sent) != 1:
@@ -1907,7 +1921,7 @@ def _favorites_agreement():
             sent = press("Link", 2)
             if signed_in or site.gets or site.posts or favorites_agreed("1"):
                 problems.append(f"with {'an agreement to older wording' if wording else 'no agreement'}, DX NET was signed in to or read")
-            if not command.edits or favorites.AGREEMENT not in command.edits[0].get("content", "") or not isinstance(command.edits[0].get("view"), favorites.FavoritesAgreeView):
+            if not command.edits or favorites.AGREEMENT not in card_text(command.edits[0].get("view")) or not isinstance(command.edits[0].get("view"), favorites.FavoritesAgreeView):
                 problems.append(f"with {'an agreement to older wording' if wording else 'no agreement'}, /favorites did not ask for one")
             if sent != [favorites.OFF]:
                 problems.append(f"a favorites button pressed without an agreement answered {sent}")
@@ -1927,7 +1941,7 @@ def _favorites_agreement():
         if favorites_added("1") != [("Link", 2)]:
             problems.append(f"a song the player unticked themselves stayed in the record: {favorites_added('1')}")
         shown = command.edits[-1] if command.edits else {}
-        if "added by Rasmai" not in str(shown.get("content")) or "2 of 30" not in str(shown.get("content")):
+        if "added by Rasmai" not in card_text(shown.get("view")) or "2 of 30" not in card_text(shown.get("view")):
             problems.append("the tracker did not show two favorites of 30 with the one Rasmai added marked")
         sent = press("Link", 2)
         if site.ticked != {"v0"} or favorites_added("1") or "Removed" not in (sent or [""])[0]:
@@ -1956,12 +1970,12 @@ def _favorites_agreement():
 
         async def decline():
             view = favorites.FavoritesAgreeView(1)
-            linked.extend(str(item.url) for item in view.children if getattr(item, "label", None) == "Favorites privacy")
+            linked.extend(str(item.url) for item in card_controls(view) if getattr(item, "label", None) == "Favorites privacy")
             await view.decline.callback(declined)
         asyncio.run(decline())
         if len(linked) != 1 or not linked[0].endswith("/privacy/favorites/"):
             problems.append(f"the agreement does not link the favorites privacy page: {linked}")
-        if rows() or "Rasmai had added 1" not in str((declined.edits or [{}])[-1].get("content")):
+        if rows() or "Rasmai had added 1" not in card_text((declined.edits or [{}])[-1].get("view")):
             problems.append(f"saying no thanks left rows or didn't say a song Rasmai added stays: {rows()} {declined.edits}")
         upsert_connected_account("1", "intl", "cookie://x")
         favorites_agree("1")
@@ -2071,8 +2085,8 @@ def _favorites_tracker():
             pressed = Press()
             asyncio.run(favorites._show(pressed, 1))
             sent = pressed.edits[-1] if pressed.edits else {}
-            files, text = sent.get("attachments"), sent.get("content") or ""
-            if "embed" in sent or sent.get("embeds") != []:
+            files, text = sent.get("attachments"), card_text(sent.get("view"))
+            if sent.get("content") is not None or sent.get("embed") is not None or sent.get("embeds"):
                 problems.append(f"the tracker {'image' if shot else 'text'} still carried an embed: {sent}")
             if shot and (len(files or []) != 1 or "30 of 30, 2 added by Rasmai" not in (files[0].description or "")):
                 problems.append(f"the tracker image was not one attachment with a plain description: {files}")
@@ -2430,8 +2444,8 @@ def _presses_at_once():
     sources._flags = {"maintenance": False, "disabled": [], "deletions": True}      # no switch of the developer's is what is tested here
 
     async def presses():
-        view = views.OwnerOnlyView(1, timeout=60)
-        other = views.OwnerOnlyView(2, timeout=60)
+        view = views.OwnerOnlyLayout(1, timeout=60)
+        other = views.OwnerOnlyLayout(2, timeout=60)
         held = asyncio.Event()
 
         async def press(of, user_id):
@@ -2505,7 +2519,7 @@ def _login_card_followup():
         view.stop()
         return pressed, view
     login.build_login_session_payload = lambda *a, **k: {"connectUrl": "https://rasmai.example/connect?x=1"}
-    login.build_login_walkthrough_pages = lambda *a, **k: [discord.Embed(title="card")]
+    login.build_login_walkthrough_pages = lambda *a, **k: [["## card", "last"]]
     login.watch_login = watch
     try:
         pressed, view = asyncio.run(card())
@@ -2596,9 +2610,10 @@ def _leaderboard_names():
     social.accounts_with_setting, social.try_render = (lambda flag: list(opted)), no_image
     social._board_members.pop(Guild.id, None)
     try:
-        embed, _files, _view = asyncio.run(social.build_leaderboard(Guild(), 1))
-        if "\\[Free Nitro]" not in embed.description or "\\*\\*maimai\\*\\*" not in embed.description:
-            problems.append(f"a name's markdown was printed live: {embed.description}")
+        _embed, _files, view = asyncio.run(social.build_leaderboard(Guild(), 1))
+        board = card_text(view)
+        if "\\[Free Nitro]" not in board or "\\*\\*maimai\\*\\*" not in board:
+            problems.append(f"a name's markdown was printed live: {board}")
         asyncio.run(social.build_leaderboard(Guild(), 1))
         if len(asked) != 1:
             problems.append(f"a second board within minutes asked Discord again: {len(asked)} requests")
@@ -2632,7 +2647,7 @@ def _switched_off_buttons():
         """The gate, then a view made while the command answers, in one task as the command tree runs them."""
         ran = _Pressed(user_id)
         ran.type, ran.data = discord.InteractionType.application_command, {"name": name}
-        return views.OwnerOnlyView(user_id, timeout=60) if await dev.gate(ran) else None
+        return views.OwnerOnlyLayout(user_id, timeout=60) if await dev.gate(ran) else None
 
     async def press(view, user_id=1):
         pressed = _Pressed(user_id)
@@ -2641,7 +2656,7 @@ def _switched_off_buttons():
     async def redrawn(view):
         """A view made by a press, as a page turn makes one: it belongs to the same command."""
         await view.interaction_check(_Pressed(1))
-        return views.OwnerOnlyView(1, timeout=60).command
+        return views.OwnerOnlyLayout(1, timeout=60).command
     try:
         random, chart = asyncio.run(command("random")), asyncio.run(command("chart"))
         if (random.command, chart.command, asyncio.run(redrawn(random))) != ("random", "chart", "random"):

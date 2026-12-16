@@ -638,7 +638,7 @@ async def on_ready():
 RELINK_QUIET = {"login", "delete-account"}      # linking again, or leaving: a reminder to link would only get in the way
 
 
-def relink_reply(since: str, last_read: str = "") -> Tuple[str, discord.ui.View]:
+def _relink(since: str, last_read: str = "") -> Tuple[str, discord.ui.Button]:
     """The one message saying an account needs relinking, with the button to do it. ``since`` is when maimai first refused the
     login, for the deletion date; ``last_read`` is when the results shown with it were read, when there are any."""
     from rasmai.bot.ui.formatting import stamp
@@ -649,9 +649,14 @@ def relink_reply(since: str, last_read: str = "") -> Tuple[str, discord.ui.View]
             + (f" - these are from your last read {last_read}" if last_read else "")
             + ". Run `/login` or hit the button below."
             + (f" If it's not relinked by {stamp(datetime.fromisoformat(deletes), 'D')}, everything I've stored for it gets deleted." if deletes else ""))
-    view = discord.ui.View()
-    view.add_item(discord.ui.Button(label="Link it again", url=f"{PUBLIC_URL}/me/#relink"))
-    return text, view
+    return text, discord.ui.Button(label="Link it again", url=f"{PUBLIC_URL}/me/#relink")
+
+
+def relink_notice(since: str, last_read: str = "") -> discord.ui.LayoutView:
+    """The relink message as a card, which is what can replace a reply that is one, or be sent on its own."""
+    from rasmai.bot.ui import cards
+    text, button = _relink(since, last_read)
+    return cards.notice("", text, buttons=[button])
 
 
 def relink_told(interaction: discord.Interaction) -> None:
@@ -674,9 +679,8 @@ async def on_app_command_completion(interaction: discord.Interaction, command: A
         return
     if not since:
         return
-    text, view = relink_reply(since)
     try:
-        await interaction.followup.send(text, view=view, ephemeral=True)
+        await interaction.followup.send(view=relink_notice(since), ephemeral=True)
     except discord.HTTPException:
         pass          # the command never answered, so there is nothing to follow up
 

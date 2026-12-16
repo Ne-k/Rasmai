@@ -84,7 +84,7 @@ def _components():
             for level in [None] + list(NEW_LEVELS)[:3]:
                 for focus in (None, "weak", "strong"):
                     view = ResultsView(1, mode, difficulty=difficulty, level=level, focus=focus)
-                    for item in view.children:
+                    for item in view.controls:
                         if isinstance(item, discord.ui.Select):
                             chosen = [option for option in item.options if option.default]
                             if len(chosen) > item.max_values:
@@ -228,9 +228,17 @@ def _favorites():
     if "#" in favorites_url("intl", "宴会場") or "#" in favorites_url("intl"):
         problems.append("a genre the page has no anchor for, or no genre, still got one")
 
+    def controls(view):
+        if isinstance(view, ResultsView):
+            return view.controls
+        return view.charts + view.actions if isinstance(view, SongView) else view.links + view.openers
+
     def rows(view):
+        # the results controls keep the rows they are given; a chart page's chart buttons wrap five to a row and the row of actions under them may not
+        if not isinstance(view, ResultsView):
+            return {"actions": len(view.actions) if isinstance(view, SongView) else len(view.links)}
         counts = {}
-        for item in view.children:
+        for item in view.controls:
             counts[item.row] = counts.get(item.row, 0) + (5 if isinstance(item, discord.ui.Select) else 1)
         return counts
     refs = [ChartRef("Song", "dx", difficulty, 12.0, "12", 500, "maimai", "x", "c.png", 26) for difficulty in ("basic", "advanced", "expert", "master", "remaster")]
@@ -252,8 +260,8 @@ def _favorites():
                 counts = rows(view)
                 if any(n > 5 for n in counts.values()):
                     problems.append(f"{who} has a row with more than five buttons: {counts}")
-                links = [item.url for item in view.children if isinstance(item, discord.ui.Button) and item.label == "Favorites on DX NET"]
-                adds = [item for item in view.children
+                links = [item.url for item in controls(view) if isinstance(item, discord.ui.Button) and item.label == "Favorites on DX NET"]
+                adds = [item for item in controls(view)
                         if getattr(item, "label", None) == "Add or remove favorite" or "Add picks to favorites" in (getattr(item, "label", None), getattr(item, "placeholder", None))]
                 wanted = "profile" not in name and "traits" not in name
                 if bool(links) != (wanted and not agreed) or bool(adds) != (wanted and agreed):
@@ -266,7 +274,7 @@ def _favorites():
                     problems.append(f"{who} does not list the page's picks, any number of them at once")
         for mode in ("analyze", "new"):
             if any("Add picks to favorites" in (getattr(item, "label", None), getattr(item, "placeholder", None))
-                   for item in ResultsView(1, mode, region="intl").children):
+                   for item in ResultsView(1, mode, region="intl").controls):
                 problems.append(f"a {mode} results page with no picks offers a control that adds nothing")
     finally:
         store.DATABASE_PATH = was

@@ -1,15 +1,13 @@
 from datetime import datetime
 from typing import List, Dict, Optional, Tuple, Any
-import base64
-import re
 import discord
 from rasmai.bot.ui import palette
 from rasmai.config import get_public_base_url
 import io
 
-from rasmai.bot.ui import emoji
+from rasmai.bot.ui import cards, emoji
 from rasmai.engine import analysis
-from rasmai.storage.models import PlayerInfo, Recommendation
+from rasmai.storage.models import Recommendation
 
 
 def stamp(moment: datetime, style: str = "f") -> str:
@@ -28,33 +26,17 @@ def stamp(moment: datetime, style: str = "f") -> str:
     return f"<t:{int(moment.timestamp())}:{style}>"
 
 
-def message_files(player: PlayerInfo, image: Optional[bytes], image_name: str) -> Tuple[List[discord.File], Optional[str]]:
-    """Attachments for a command reply: the image plus the player's avatar.
-
-    The official avatar URL needs the maimai session cookie, so Discord cannot
-    fetch it; attaching the bytes we already downloaded is the only way the
-    author icon shows up. Returns (files, avatar attachment url or None).
+def image_files(image: Optional[bytes], image_name: str) -> List[discord.File]:
+    """The attachments of a reply that is a card: the image alone. A card shows only the files it names, and it names the
+    player in its heading, so the avatar is not sent with it.
 
     :param image: The rendered image, as PNG bytes.
     :type image: Optional[bytes]
     :param image_name: The file name to attach the image under.
     :type image_name: str
-    :param player: The player, as maimai DX NET describes them.
-    :type player: PlayerInfo
-    :rtype: Tuple[List[discord.File], Optional[str]]
+    :rtype: List[discord.File]
     """
-    files: List[discord.File] = []
-    if image:
-        files.append(discord.File(io.BytesIO(image), filename=image_name))
-    avatar_url = None
-    avatar_b64 = getattr(player, "avatar_base64", "") or ""
-    if avatar_b64:
-        try:
-            files.append(discord.File(io.BytesIO(base64.b64decode(avatar_b64)), filename="avatar.png"))
-            avatar_url = "attachment://avatar.png"
-        except (ValueError, TypeError):
-            pass
-    return files, avatar_url
+    return [discord.File(io.BytesIO(image), filename=image_name)] if image else []
 
 
 def progress_bar(done: int, needed: int, width: int = 12) -> str:
@@ -128,7 +110,7 @@ def chart_link(title: str, chart_type: str = "", difficulty: str = "", cover: st
 
 def format_picks_markdown(recommendations: List[Recommendation], limit: int = 8, start: int = 1, stats: bool = True) -> str:
     """The 'play these now' list, one line per chart, numbered from `start` as the image numbers them. Without `stats` a line
-    is the chart's link alone, for a reply whose image already shows the figures, and every line is returned for add_link_run.
+    is the chart's link alone, for a reply whose image already shows the figures, and every line is returned.
 
     :param recommendations: The charts worth playing, best first.
     :type recommendations: List[Recommendation]
@@ -152,31 +134,6 @@ def format_picks_markdown(recommendations: List[Recommendation], limit: int = 8,
             + (" · one run, far under your usual here" if "one run" in str(rec.value_chart_reason or "") else "")
         )
     return _fit(lines) if stats else "\n".join(lines)
-
-
-def add_link_run(embed: discord.Embed, name: str, lines: List[str]) -> None:
-    """Link lines as one run under a heading in the description, each cut back to what leads up to its link: its number, or a
-    play's time. Beside an image that shows the rest, a column of link lines wraps at every title; a run reads across the embed.
-
-    :param embed: The embed being built.
-    :type embed: discord.Embed
-    :param name: The heading over the run.
-    :type name: str
-    :param lines: The link lines, as a field would have listed them.
-    :type lines: List[str]
-    """
-    # a number padded to line up down a column has nothing to line up with in a run
-    links = [re.sub(r"^` +", "`", match.group(0)) for match in (re.match(r".*?\]\([^)]*\)", line) for line in lines) if match]
-    if not links:
-        return
-    said = embed.description or ""
-    block = f"**{name}**\n"
-    for at, link in enumerate(links):
-        # Discord's cap on a description: a link that would cross it is left off whole, never cut in two
-        if len(said) + len(block) + len(link) + 4 > 4096:
-            break
-        block += (" · " if at else "") + link
-    embed.description = "\n".join(part for part in (said, block) if part)
 
 
 def format_try_markdown(recommendations: List[Recommendation], limit: int = 6) -> str:
@@ -225,52 +182,35 @@ def format_plan_markdown(plan: Optional["analysis.Plan"], limit: int = 12, start
     return _fit(lines) if stats else "\n".join(lines)
 
 
-def add_profile_fields(embed: discord.Embed, summary: Dict[str, Any]) -> None:
-    """How the player plays, as three side-by-side fields.
-
-    :param embed: The embed being built.
-    :type embed: discord.Embed
+def profile_text(summary: Dict[str, Any]) -> str:
+    """How the player plays: style, levels and best-50, each a bold name over its lines.
 
     :param summary: The figures the analysis produced.
     :type summary: Dict[str, Any]
+    :rtype: str
     """
     profile = summary.get("profile", {})
     best50 = summary.get("best50", {})
-    embed.add_field(
-        name="Style",
-        value=(
-            f"**{str(profile.get('style', 'unknown')).title()}**\n"
-            f"{profile.get('fcRate', 0) * 100:.0f}% FC · {profile.get('apRate', 0) * 100:.0f}% AP\n"
-            f"{profile.get('dxScoreRate', 0) * 100:.0f}% DX score\n"
-            f"leans {str(profile.get('favoriteChartType', '?')).upper()}"
-        ),
-        inline=True,
+    style = (
+        f"**{str(profile.get('style', 'unknown')).title()}**\n"
+        f"{profile.get('fcRate', 0) * 100:.0f}% FC · {profile.get('apRate', 0) * 100:.0f}% AP\n"
+        f"{profile.get('dxScoreRate', 0) * 100:.0f}% DX score\n"
+        f"leans {str(profile.get('favoriteChartType', '?')).upper()}"
     )
-    embed.add_field(
-        name="Levels",
-        value=(
-            f"comfort **{profile.get('comfortConstant', 0)}**\n"
-            f"reach **{profile.get('reachConstant', 0)}** · hardest S **{profile.get('hardestS', 0)}**\n"
-            f"{profile.get('expectedAt13', 0)}% on 13s\n"
-            f"{profile.get('expectedAt14', 0)}% on 14s"
-        ),
-        inline=True,
+    levels = (
+        f"comfort **{profile.get('comfortConstant', 0)}**\n"
+        f"reach **{profile.get('reachConstant', 0)}** · hardest S **{profile.get('hardestS', 0)}**\n"
+        f"{profile.get('expectedAt13', 0)}% on 13s\n"
+        f"{profile.get('expectedAt14', 0)}% on 14s"
     )
     open_slots = best50.get("newSlotsOpen", 0) + best50.get("oldSlotsOpen", 0)
     slots = f"\n**{open_slots} slots empty**" if open_slots else ""
-    embed.add_field(
-        name="Best-50",
-        value=(
-            f"**{best50.get('total', 0)}**\n"
-            f"{best50.get('newTotal', 0)} new + {best50.get('oldTotal', 0)} old\n"
-            f"cutoffs {best50.get('newCutoff', 0)} / {best50.get('oldCutoff', 0)}{slots}"
-        ),
-        inline=True,
+    best = (
+        f"**{best50.get('total', 0)}**\n"
+        f"{best50.get('newTotal', 0)} new + {best50.get('oldTotal', 0)} old\n"
+        f"cutoffs {best50.get('newCutoff', 0)} / {best50.get('oldCutoff', 0)}{slots}"
     )
-
-
-def add_row_break(embed: discord.Embed) -> None:
-    embed.add_field(name="\u200b", value="\u200b", inline=False)
+    return f"**Style**\n{style}\n**Levels**\n{levels}\n**Best-50**\n{best}"
 
 
 def format_plan_verdict(plan: Optional["analysis.Plan"]) -> str:
@@ -301,25 +241,21 @@ REGION_LABELS = {"intl": "International", "jp": "Japan", "cn": "China", "kamaita
 NOT_CONNECTED_MESSAGE = "It seems like you haven't created an account yet - run `/login` to get started."
 
 
-def build_login_walkthrough_pages(region: str, login_info: Dict[str, str]) -> List[discord.Embed]:
-    """The login card, one way of linking to a page, in the order the site's link page has them: the two with the Aime sign-in helper where there is a link for it, then by hand.
+def build_login_walkthrough_pages(region: str, login_info: Dict[str, str]) -> List[List[str]]:
+    """The login card's words, one way of linking to a page, in the order the site's link page has them: the two with the Aime sign-in helper where there is a link for it, then by hand.
 
     :param region: ``"intl"``, ``"jp"`` or ``"cn"``.
     :type region: str
     :param login_info: What ``build_login_link_payload`` made for this person.
     :type login_info: Dict[str, str]
-    :rtype: List[discord.Embed]
+    :returns: Each page as the card's texts in order: its heading, what to do, and last its small closing line.
+    :rtype: List[List[str]]
     """
     expires = stamp(datetime.fromisoformat(login_info["expiresAt"]), "R")
+    last = f"Region: {REGION_LABELS.get(region, region)} · Link expires {expires} · This card updates itself once you are connected"
 
-    def page(title: str, description: str, *fields: Tuple[str, str]) -> discord.Embed:
-        embed = discord.Embed(title=title, description=description, color=palette.WAIT)
-        for name, value in fields:
-            embed.add_field(name=name, value=value, inline=False)
-        embed.add_field(name="Region", value=REGION_LABELS.get(region, region), inline=True)
-        embed.add_field(name="Link expires", value=expires, inline=True)
-        embed.set_footer(text="This card updates itself once you are connected")
-        return embed
+    def page(title: str, description: str, *fields: Tuple[str, str]) -> List[str]:
+        return [cards.heading(title), description, *(f"**{name}**\n{value}" for name, value in fields), last]
 
     opening = "Press the button below to open the setup page."
     if region == "jp":
@@ -352,62 +288,56 @@ def build_login_walkthrough_pages(region: str, login_info: Dict[str, str]) -> Li
     ]
 
 
-def build_login_done_embed(name: str, region: str) -> discord.Embed:
+def build_login_done_card(name: str, region: str) -> discord.ui.LayoutView:
     """What the /login message turns into once the account is linked.
 
     :param name: The name to look up.
     :type name: str
     :param region: ``"intl"``, ``"jp"`` or ``"cn"``.
     :type region: str
-    :rtype: discord.Embed
+    :rtype: discord.ui.LayoutView
     """
-    embed = discord.Embed(
-        title="Connected",
-        description=f"Signed in as **{name or 'your maimai account'}** · {REGION_LABELS.get(region, region)}.",
-        color=palette.OK,
-    )
-    embed.add_field(name="Next", value="`/analyze` for what to play, `/plan` for the route to your next thousand, `/chart` to look anything up.", inline=False)
     # a Japan account is the one that gives its password: it is what Rasmai signs in with
     kept = "Your SEGA ID and password are kept encrypted" if region == "jp" else "Your password never reached the bot"
-    embed.set_footer(text=f"{kept}; /delete-account removes everything at any time")
-    return embed
+    return cards.notice(
+        "Connected", f"Signed in as **{discord.utils.escape_mentions(name) or 'your maimai account'}** · {REGION_LABELS.get(region, region)}.",
+        "**Next**\n`/analyze` for what to play, `/plan` for the route to your next thousand, `/chart` to look anything up.",
+        hint=f"{kept}; /delete-account removes everything at any time", colour=palette.OK)
 
 
-def build_kamaitachi_card(expires: datetime) -> discord.Embed:
+def build_kamaitachi_card(expires: datetime) -> discord.ui.Container:
     """The /login card for Kamaitachi, laid out as the maimai one is.
 
     :param expires: When the link under it stops working.
     :type expires: datetime
-    :rtype: discord.Embed
+    :rtype: discord.ui.Container
     """
     site = get_public_base_url()
-    embed = discord.Embed(title="Connect your Kamaitachi account", description="Press the button below to open Kamaitachi.", color=palette.WAIT)
-    embed.add_field(name="What you'll do there", inline=False, value=(
+    box = cards.add(
+        cards.card(palette.WAIT, "Connect your Kamaitachi account"), "Press the button below to open Kamaitachi.",
+        "**What you'll do there**\n"
         f"1. Sign in to [{site.split('://', 1)[-1]}]({site}/me/) with this Discord account, in the browser the button opens\n"
         "2. Sign in to Kamaitachi, if it asks\n"
-        "3. Approve Rasmai. Rasmai then reads the maimai DX scores on your profile, beside your maimai account or without one"))
-    embed.add_field(name="Keep this link to yourself", inline=False,
-                    value="It works once, and only in a browser signed in to the site as you.")
-    embed.add_field(name="Link expires", value=stamp(expires, "R"), inline=True)
-    embed.set_footer(text="This card updates itself once you are connected")
-    return embed
+        "3. Approve Rasmai. Rasmai then reads the maimai DX scores on your profile, beside your maimai account or without one",
+        "**Keep this link to yourself**\nIt works once, and only in a browser signed in to the site as you.")
+    return cards.footer(box, f"Link expires {stamp(expires, 'R')}", "This card updates itself once you are connected")
 
 
-def build_kamaitachi_done_embed(username: str, counts: Dict[str, int]) -> discord.Embed:
+def build_kamaitachi_done_card(username: str, counts: Dict[str, int]) -> discord.ui.LayoutView:
     """What the Kamaitachi card turns into once the profile is linked and read.
 
     :param username: The Kamaitachi username.
     :type username: str
     :param counts: What the read found, as ``record_pbs`` returns it.
     :type counts: Dict[str, int]
-    :rtype: discord.Embed
+    :rtype: discord.ui.LayoutView
     """
     seen, new = int(counts.get("seen") or 0), int(counts.get("bests") or 0) + int(counts.get("plays") or 0)
     read = f"Read **{seen}** {'score' if seen == 1 else 'scores'}; " + (f"**{new}** were new to Rasmai." if new else "none were new to Rasmai.")
-    embed = discord.Embed(title="Connected", description=f"Following **{discord.utils.escape_markdown(username)}** on Kamaitachi.\n{read}", color=palette.OK)
-    embed.add_field(name="Next", value="`/analyze` for what to play, `/b50` for your best 50, `/refresh` to read Kamaitachi again.", inline=False)
-    embed.set_footer(text="Rasmai only reads your Kamaitachi scores; /delete-account removes everything at any time")
-    return embed
+    return cards.notice(
+        "Connected", f"Following **{discord.utils.escape_mentions(discord.utils.escape_markdown(username))}** on Kamaitachi.", read,
+        "**Next**\n`/analyze` for what to play, `/b50` for your best 50, `/refresh` to read Kamaitachi again.",
+        hint="Rasmai only reads your Kamaitachi scores; /delete-account removes everything at any time", colour=palette.OK)
 
 
 def today() -> str:

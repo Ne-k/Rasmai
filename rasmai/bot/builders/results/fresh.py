@@ -8,6 +8,7 @@ from rasmai.bot.state.cache import CachedAnalysis, cache_put
 from rasmai.bot.state.forget import swept_if_deleted
 from rasmai.bot.core import SCRAPE_SEMAPHORE, fetch_snapshot_limited
 from rasmai.bot.tasks.chart_db import resolve_unknown
+from rasmai.bot.ui import cards
 from rasmai.bot.ui.formatting import stamp, NOT_CONNECTED_MESSAGE
 from rasmai.bot.ui.progress import Progress
 from rasmai.bot.state.snapshots import collect_judgements, persist_progress
@@ -130,7 +131,7 @@ async def _kamaitachi_analysis(interaction: discord.Interaction, user_id: str, a
         why = str(error) or "Kamaitachi has no user with that name any more."
         stored = await _analysis_from_store(user_id, account)
         if stored is None:
-            await interaction.edit_original_response(content=why, embed=None, attachments=[], view=None)
+            await cards.edit(interaction, [], cards.notice("", why))
             return None
         try:
             await interaction.followup.send(f"{why}\n-# Showing your last read instead.", ephemeral=True)
@@ -157,7 +158,7 @@ async def _fresh_analysis(interaction: discord.Interaction, user_id: str, force:
     if region not in MAIMAI_BASE_URLS:
         region = "intl"
     if not token:
-        await interaction.edit_original_response(content=NOT_CONNECTED_MESSAGE, embed=None, attachments=[], view=None)
+        await cards.edit(interaction, [], cards.notice("", NOT_CONNECTED_MESSAGE))
         return None
     down = downtime_note(region)
     if down:
@@ -170,8 +171,7 @@ async def _fresh_analysis(interaction: discord.Interaction, user_id: str, force:
             except discord.HTTPException:
                 pass
             return stored
-        await interaction.edit_original_response(content=f"{down} Try again once it is back; `/ping` shows the schedule.",
-                                                 embed=None, attachments=[], view=None)
+        await cards.edit(interaction, [], cards.notice("", f"{down} Try again once it is back; `/ping` shows the schedule."))
         return None
     progress = Progress(interaction)
     try:
@@ -181,7 +181,7 @@ async def _fresh_analysis(interaction: discord.Interaction, user_id: str, force:
             try:
                 stored = await _stored_analysis(interaction, user_id, account, token, region)
             except Deleted:
-                await interaction.edit_original_response(content=NOT_CONNECTED_MESSAGE, embed=None, attachments=[], view=None)
+                await cards.edit(interaction, [], cards.notice("", NOT_CONNECTED_MESSAGE))
                 return None
             finally:
                 slow.cancel()
@@ -229,7 +229,7 @@ async def _fresh_analysis(interaction: discord.Interaction, user_id: str, force:
     await asyncio.to_thread(persist_progress, user_id, analyzer)      # a first play rebuilds the old profile to store its guess
     # asked once every write is done, so a delete that landed during any of them is seen
     if await asyncio.to_thread(swept_if_deleted, user_id):
-        await interaction.edit_original_response(content=NOT_CONNECTED_MESSAGE, embed=None, attachments=[], view=None)
+        await cards.edit(interaction, [], cards.notice("", NOT_CONNECTED_MESSAGE))
         return None
     # the judgement pages of the plays just read, fetched behind the reply so the results are not held for them
     asyncio.get_running_loop().run_in_executor(None, _behind, collect_judgements, user_id, analyzer, analyzer.recent_songs, region)

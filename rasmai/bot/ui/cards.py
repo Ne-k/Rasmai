@@ -1,0 +1,258 @@
+from contextvars import ContextVar
+from typing import Any, Optional, Sequence, Tuple, Union
+import logging
+
+import discord
+
+from rasmai.bot.ui import palette
+from rasmai.scraping.news import COMPONENTS_MAX, TEXT_ROOM
+
+logger = logging.getLogger(__name__)
+
+# One row of a card: its words, or its words with the button or thumbnail that sits beside them.
+Row = Union[str, Tuple[str, Optional[discord.ui.Item]]]
+FOOTER_ROOM = 200       # characters a list leaves free for the footer line that follows it
+# The view whose button or menu is being answered, set by its check in the task that runs the press
+PRESSED: ContextVar[Optional[discord.ui.View]] = ContextVar("rasmai_pressed", default=None)
+
+
+class Footer(discord.ui.TextDisplay):
+    """A card's last small line, told apart from its other text so a note can be added to it later."""
+
+
+def heading(title: str, subtext: str = "", above: str = "", size: str = "##") -> str:
+    """A card's opening text: the title as a heading, with small lines over it (whose reply it is) and under it.
+
+    :param title: The heading, with its emoji in front when it has one.
+    :type title: str
+    :param subtext: Small lines under the heading, one a line.
+    :type subtext: str
+    :param above: Small lines over the heading, such as the player's name.
+    :type above: str
+    :param size: The markdown heading mark: ``##`` on a card, ``###`` on a notice.
+    :type size: str
+    :rtype: str
+    """
+    def small(words: str) -> str:
+        return "\n".join(f"-# {line}" for line in words.split("\n") if line.strip())
+    return "\n".join(part for part in (small(above), f"{size} {title}" if title else "", small(subtext)) if part)
+
+
+def add(box: Any, *parts: Any) -> Any:
+    """Put parts into a card, or a view, in order, and hand it back.
+
+    Words become a TextDisplay; ``(words, accessory)`` a Section with the button or Thumbnail beside the words, or plain words
+    when the accessory is None; any discord.ui item goes in as it is. None and "" are left out.
+
+    :param box: The Container or LayoutView being filled.
+    :param parts: What to add.
+    """
+    for part in parts:
+        if part is None or part == "":
+            continue
+        if isinstance(part, tuple):
+            words, accessory = part
+            part = discord.ui.Section(discord.ui.TextDisplay(words), accessory=accessory) if accessory is not None else words
+        box.add_item(discord.ui.TextDisplay(part) if isinstance(part, str) else part)
+    return box
+
+
+def card(colour: Union[discord.Colour, int], title: str, subtext: str = "", *, above: str = "", thumbnail: str = "") -> discord.ui.Container:
+    """A card with its stripe and heading, ready for rows.
+
+    :param colour: The stripe, one of :mod:`rasmai.bot.ui.palette`.
+    :param title: The heading, with its emoji in front when it has one.
+    :type title: str
+    :param subtext: Small lines under the heading.
+    :type subtext: str
+    :param above: Small lines over the heading, such as the player's name.
+    :type above: str
+    :param thumbnail: What an embed had as its thumbnail: ``attachment://name.png`` or an address, shown beside the heading.
+    :type thumbnail: str
+    :rtype: discord.ui.Container
+    """
+    return add(discord.ui.Container(accent_colour=colour), (heading(title, subtext, above), discord.ui.Thumbnail(thumbnail) if thumbnail else None))
+
+
+def listing(box: discord.ui.Container, rows: Sequence[Row], *, after: int) -> int:
+    """Add a list's rows to a card so the message stays inside Discord's 40 components and 4000 characters, and say how many went in.
+
+    A row with a button is a Section, three components; a row of words is one. When the rows do not fit as given, with
+    ``after`` components still to come, they lose their buttons, and when they do not fit even then they share one
+    TextDisplay. So a list whose buttons matter is given few enough rows to keep them, and one whose links are in its
+    words can be as long as its text allows. Rows past the text limit are left off and logged: the page size is what to shrink.
+
+    :param box: The card, already holding everything above the list.
+    :type box: discord.ui.Container
+    :param rows: The rows, each words or ``(words, button)``.
+    :type rows: Sequence[Row]
+    :param after: Components the message gets after the list: 1 for a separator, a footer line, a gallery, an ActionRow and each
+        control in it, and for a TextDisplay outside the card.
+    :type after: int
+    :returns: How many rows were added.
+    :rtype: int
+    """
+    pairs = [row if isinstance(row, tuple) else (row, None) for row in rows]
+    text_left = TEXT_ROOM - FOOTER_ROOM - box.content_length()
+    kept = []
+    for words, accessory in pairs:
+        text_left -= len(words) + 1
+        if text_left < 0:
+            logger.warning("a list of %d rows was cut to %d to fit a message's text", len(pairs), len(kept))
+            break
+        kept.append((words, accessory))
+    left = COMPONENTS_MAX - 1 - sum(1 for _ in box.walk_children()) - after
+    if not kept or left < 1:
+        return 0
+    if sum(3 if accessory is not None else 1 for _words, accessory in kept) <= left:
+        add(box, *kept)
+    elif len(kept) <= left:
+        add(box, *(words for words, _accessory in kept))
+    else:
+        add(box, "\n".join(words for words, _accessory in kept))
+    return len(kept)
+
+
+def image(box: discord.ui.Container, *names: Any) -> discord.ui.Container:
+    """Show attached files with a card, as a message shows its attachments: above the card, not inside it. The pictures go on
+    the card and :class:`Reply` puts them in the message when the card is added. A message shows no attachment it does not name.
+
+    :param box: The card.
+    :type box: discord.ui.Container
+    :param names: The attached files, or their file names; None is left out.
+    """
+    shown = [name for name in names if name]
+    if shown:
+        box.pictures = discord.ui.MediaGallery(*(discord.MediaGalleryItem(f"attachment://{getattr(name, 'filename', name)}",
+                                                                          description=getattr(name, "description", None))
+                                                 for name in shown))
+    return box
+
+
+def footer(box: discord.ui.Container, *parts: Any) -> discord.ui.Container:
+    """Close a card's text with a line and its small last words: the parts that say something, joined with dots.
+
+    :param box: The card.
+    :type box: discord.ui.Container
+    :param parts: What the footer says; empty ones are left out.
+    """
+    said = " · ".join(str(part) for part in parts if part)
+    return add(box, discord.ui.Separator(), Footer(f"-# {said}")) if said else box
+
+
+def footnote(reply: Any, note: str) -> None:
+    """Add a note to the footer of a card already built, or give it a footer when it has none and there is room.
+
+    :param reply: The LayoutView or Container.
+    :param note: What to add.
+    :type note: str
+    """
+    items = list(reply.walk_children())
+    used = sum(len(item.content) for item in items if isinstance(item, discord.ui.TextDisplay))
+    if used + len(note) + 8 > TEXT_ROOM:
+        return
+    last = next((item for item in items if isinstance(item, Footer)), None)
+    if last is not None:
+        last.content += f" · {note}"
+        return
+    box = reply if isinstance(reply, discord.ui.Container) else next((item for item in reply.children if isinstance(item, discord.ui.Container)), None)
+    if box is not None and len(items) + isinstance(reply, discord.ui.Container) < COMPONENTS_MAX:
+        # before the controls there is no place to put it, so a card that ends in controls gets it under them
+        box.add_item(Footer(f"-# {note}"))
+
+
+def controls(box: Any, *items: Optional[discord.ui.Item]) -> Any:
+    """Put buttons and menus under a card: buttons five to a row in the order given, a menu on a row of its own.
+
+    Each call starts a new row, so calling it twice is how two short rows are kept apart.
+
+    :param box: The Container, or the LayoutView for rows outside any card.
+    :param items: The buttons and selects; None is left out.
+    """
+    row: Optional[discord.ui.ActionRow] = None
+    for item in items:
+        if item is None:
+            continue
+        if row is None or sum(child.width for child in row.children) + item.width > 5:
+            row = discord.ui.ActionRow()
+            box.add_item(row)
+        row.add_item(item)
+    return box
+
+
+class Reply(discord.ui.LayoutView):
+    """A message of cards: a card given pictures by :func:`image` brings them along, set above it as attachments."""
+
+    def add_item(self, item: discord.ui.Item) -> "Reply":
+        pictures = getattr(item, "pictures", None)
+        if pictures is not None:
+            super().add_item(pictures)
+        return super().add_item(item)
+
+
+def wrap(*parts: Any) -> discord.ui.LayoutView:
+    """A view with nothing to time out, around a card whose buttons, if it has any, are links: ``wrap(box)``, or
+    ``wrap(intro, box)`` for words above the card, or ``wrap(words)`` for words alone.
+
+    :param parts: What the message holds, as :func:`add` takes them.
+    :rtype: discord.ui.LayoutView
+    """
+    return add(Reply(timeout=None), *parts)
+
+
+def notice(title: str, *lines: str, hint: str = "", colour: Union[discord.Colour, int] = palette.WAIT,
+           buttons: Sequence[discord.ui.Item] = ()) -> discord.ui.LayoutView:
+    """A short reply as a card: the state as a heading, a line or two, and a small hint. What a failure, an empty result or
+    "connected" is shown as, and what any words that replace a reply have to be: a reply that is a card takes no content.
+
+    :param title: The state in a few words; "" for a notice that is its lines alone.
+    :type title: str
+    :param lines: What there is to say about it.
+    :type lines: str
+    :param hint: Small words under the lines.
+    :type hint: str
+    :param colour: The stripe: amber unless it is good news.
+    :param buttons: Link buttons under the words.
+    :type buttons: Sequence[discord.ui.Item]
+    :rtype: discord.ui.LayoutView
+    """
+    words = "\n".join(part for part in (heading(title, size="###"), *lines, heading("", hint)) if part)
+    return wrap(controls(add(discord.ui.Container(accent_colour=colour), words[:TEXT_ROOM]), *buttons))
+
+
+def on_card(interaction: discord.Interaction) -> bool:
+    """Whether the message this interaction's edits land on is a card already. Such a message never takes content or an
+    embed again, so words edited into it have to be a card too.
+
+    :param interaction: A command, or a press on a button or menu.
+    :type interaction: discord.Interaction
+    :rtype: bool
+    """
+    message = getattr(interaction, "message", None)
+    if message is None or not message.flags.components_v2:
+        return False
+    # a press answered with a new message edits that one, not the message its button is on
+    return interaction.response.type not in (discord.InteractionResponseType.channel_message, discord.InteractionResponseType.deferred_channel_message)
+
+
+async def edit(interaction: discord.Interaction, files: Optional[Sequence[discord.File]],
+               view: Optional[discord.ui.LayoutView]) -> Optional[discord.Message]:
+    """Put a built reply, ``(None, files, layout)``, on the message the interaction answers.
+
+    :param interaction: The command or press, already answered or deferred.
+    :type interaction: discord.Interaction
+    :param files: The files the reply shows.
+    :type files: Optional[Sequence[discord.File]]
+    :param view: The card, or None for a picture alone.
+    :type view: Optional[discord.ui.LayoutView]
+    :returns: The message the reply is on.
+    :rtype: Optional[discord.Message]
+    """
+    # a mention in a card's text pings, which one in an embed never did
+    message = await interaction.edit_original_response(content=None, embed=None, attachments=list(files or []), view=view,
+                                                       allowed_mentions=discord.AllowedMentions.none())
+    pressed = PRESSED.get()
+    # a view whose card was replaced is stopped, or its timeout would draw its old card back over the new one
+    if pressed is not None and pressed is not view and interaction.message is not None and message.id == interaction.message.id:
+        pressed.stop()
+    return message

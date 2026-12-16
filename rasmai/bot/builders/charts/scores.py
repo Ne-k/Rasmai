@@ -1,19 +1,19 @@
 from typing import Any, Dict, List, Optional, Tuple
 import math
 import discord
-from rasmai.bot.ui import palette
+from rasmai.bot.ui import cards, palette
 
 from rasmai.engine.analysis import rank_for
 from rasmai.bot.state.cache import CachedAnalysis
-from rasmai.bot.ui.formatting import TIER_SHORT, _fit, add_link_run, chart_link, level_text, message_files, today
+from rasmai.bot.ui.formatting import TIER_SHORT, _fit, chart_link, image_files, level_text, today
 from rasmai.bot.state.snapshots import chart_key
 from rasmai.images.render import cover_html_factory
 from rasmai.bot.ui.emoji import dx_stars
 from rasmai.images.pages import STAR_STEPS, best50_image_html, dxscore_image_html, stars_for
 from rasmai.bot.builders.charts.index import songs_by_key
-from rasmai.bot.ui.views import PagedView, from_cache
+from rasmai.bot.ui.views import from_cache, paged_card
 
-PAGE = 8          # two-line entries per field: eight sit inside Discord's field cap
+PAGE = 8          # two-line entries per list: eight of each pool sit inside a card's text
 DRAWN = 30        # rows of /dxscore's table in the image
 
 
@@ -51,7 +51,7 @@ def dxscore_rows(cached: CachedAnalysis) -> Tuple[Dict[int, int], List[Dict[str,
 
 
 async def build_dxscore(cached: CachedAnalysis, owner_id: Optional[int] = None, page: int = 0
-                        ) -> Tuple[discord.Embed, List[discord.File], Optional[discord.ui.View]]:
+                        ) -> Tuple[None, List[discord.File], discord.ui.LayoutView]:
     from rasmai.bot.builders.results import _image
     a = cached.analyzer
     player = a.player
@@ -65,15 +65,13 @@ async def build_dxscore(cached: CachedAnalysis, owner_id: Optional[int] = None, 
             tiles, rows[:DRAWN], player.name, player.avatar_base64,
             cover_html_factory(a.jacket_path), average, date_text=today(),
         ))
-    files, avatar_url = message_files(player, shot, "rasmai-dxscore.png")
+    files = image_files(shot, "rasmai-dxscore.png")
     drawn = shot is not None
-    embed = discord.Embed(title="DX score", color=palette.LOOKUP)
-    embed.set_author(name=player.name, icon_url=avatar_url)
     total = sum(tiles.values())
-    if not drawn:
-        embed.description = (f"**{tiles[5]}** five-star charts of **{total}** · average **{average * 100:.1f}%** of max DX score\n"
-                             f"-# {dx_stars(5)} 97% · {dx_stars(4)} 95% · {dx_stars(3)} 93% · {dx_stars(2)} 90% · {dx_stars(1)} 85%")
-        embed.add_field(name="By star", value="\n".join(f"{dx_stars(s)} **{tiles[s]}**" for s in (5, 4, 3, 2, 1, 0)), inline=True)
+    box = cards.card(palette.LOOKUP, "DX score", "" if drawn else (
+        f"**{tiles[5]}** five-star charts of **{total}** · average **{average * 100:.1f}%** of max DX score\n"
+        f"{dx_stars(5)} 97% · {dx_stars(4)} 95% · {dx_stars(3)} 93% · {dx_stars(2)} 90% · {dx_stars(1)} 85%"), above=discord.utils.escape_markdown(player.name))
+    cards.add(box, discord.ui.Separator(), None if drawn else "**By star**\n" + "\n".join(f"{dx_stars(s)} **{tiles[s]}**" for s in (5, 4, 3, 2, 1, 0)))
 
     def line(index: int, r: Dict[str, Any]) -> str:
         name = f"{chart_link(r['title'], r['chart_type'], r['difficulty'], r.get('cover', ''))} {TIER_SHORT.get(r['difficulty'], '')} {level_text(r['level'], r.get('constant'))}"
@@ -86,16 +84,12 @@ async def build_dxscore(cached: CachedAnalysis, owner_id: Optional[int] = None, 
 
     lines = [line(index, r) for index, r in enumerate(rows[page * PAGE:(page + 1) * PAGE], page * PAGE + 1)]
     name = ("Closest to the next star" if drawn else "Points short of the next star") + (f" · {page * PAGE + 1}-{min((page + 1) * PAGE, len(rows))} of {len(rows)}" if len(rows) > PAGE else "")
-    if drawn and lines and page * PAGE + len(lines) <= DRAWN:
-        add_link_run(embed, name, lines)
-    else:
-        # lines with figures are twice the length, so a page of them is two fields
-        halves = [lines[:PAGE // 2], lines[PAGE // 2:]] if drawn and lines else [lines]
-        for at, half in enumerate([h for h in halves if h] or [[]]):
-            embed.add_field(name="\u200b" if at else name, value=_fit(half) if half else "Every chart is already five stars.", inline=True)
-    embed.set_footer(text="max DX score = notes × 3, from otoge-db" + (f" · page {page + 1}/{pages}" if pages > 1 else "") + " · closest thirty in the image, forty-eight in the text")
-    view = PagedView(owner_id, page, pages, from_cache(owner_id, lambda c, p: build_dxscore(c, owner_id, p))) if owner_id is not None and pages > 1 else None
-    return embed, files, view
+    paged = owner_id is not None and pages > 1
+    # after the lines: the image, the footer and its line, and the page buttons
+    cards.listing(cards.add(box, f"**{name}**"), lines or ["Every chart is already five stars."], after=(1 if shot else 0) + 2 + (4 if paged else 0))
+    cards.image(box, *files)
+    cards.footer(box, "max DX score = notes × 3, from otoge-db" + (f" · page {page + 1}/{pages}" if pages > 1 else "") + " · closest thirty in the image, forty-eight in the text")
+    return None, files, paged_card(box, owner_id, page, pages, from_cache(owner_id, lambda c, p: build_dxscore(c, owner_id, p)))
 
 
 def best50_entries(cached: CachedAnalysis) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
@@ -124,7 +118,7 @@ def best50_entries(cached: CachedAnalysis) -> Tuple[List[Dict[str, Any]], List[D
 
 
 async def build_b50(cached: CachedAnalysis, owner_id: Optional[int] = None, page: int = 0
-                    ) -> Tuple[discord.Embed, List[discord.File], Optional[discord.ui.View]]:
+                    ) -> Tuple[None, List[discord.File], discord.ui.LayoutView]:
     from rasmai.bot.builders.results import _image
     a = cached.analyzer
     player = a.player
@@ -136,15 +130,13 @@ async def build_b50(cached: CachedAnalysis, owner_id: Optional[int] = None, page
         new_entries, old_entries, player.name, player.avatar_base64,
         cover_html_factory(a.jacket_path), b50.new_pool.total, b50.old_pool.total, date_text=today(),
     ))
-    files, avatar_url = message_files(player, shot, "rasmai-b50.png")
+    files = image_files(shot, "rasmai-b50.png")
     drawn = shot is not None
-    embed = discord.Embed(title=f"Best 50 · {b50.total}", color=palette.RATING)
-    embed.set_author(name=player.name, icon_url=avatar_url)
-    if not drawn:
-        embed.description = (f"**{b50.new_pool.total}** from {len(new_entries)} current-version charts · "
-                             f"**{b50.old_pool.total}** from {len(old_entries)} older charts\n"
-                             f"-# cutoffs {b50.new_pool.cutoff} / {b50.old_pool.cutoff}"
-                             + (f" · {b50.new_pool.headroom() + b50.old_pool.headroom()} slots open" if b50.new_pool.headroom() + b50.old_pool.headroom() else ""))
+    box = cards.card(palette.RATING, f"Best 50 · {b50.total}", "" if drawn else (
+        f"**{b50.new_pool.total}** from {len(new_entries)} current-version charts · **{b50.old_pool.total}** from {len(old_entries)} older charts\n"
+        f"cutoffs {b50.new_pool.cutoff} / {b50.old_pool.cutoff}"
+        + (f" · {b50.new_pool.headroom() + b50.old_pool.headroom()} slots open" if b50.new_pool.headroom() + b50.old_pool.headroom() else "")),
+        above=discord.utils.escape_markdown(player.name))
 
     start = page * PAGE
 
@@ -159,11 +151,11 @@ async def build_b50(cached: CachedAnalysis, owner_id: Optional[int] = None, page
     def span(entries: List[Dict[str, Any]]) -> str:
         return f" · {start + 1}-{min(start + PAGE, len(entries))} of {len(entries)}" if len(entries) > PAGE and len(entries) > start else ""
 
-    for name, entries in (("New charts", new_entries), ("Old charts", old_entries)):
-        if drawn:
-            add_link_run(embed, name + span(entries), lines(entries).split("\n"))
-        else:
-            embed.add_field(name=name + span(entries), value=lines(entries), inline=True)
-    embed.set_footer(text=(f"page {page + 1}/{pages} · " if pages > 1 else "") + "all 50 in the image")
-    view = PagedView(owner_id, page, pages, from_cache(owner_id, lambda c, p: build_b50(c, owner_id, p))) if owner_id is not None and pages > 1 else None
-    return embed, files, view
+    paged = owner_id is not None and pages > 1
+    # the two pools stacked, each a bold name over its lines; after them the image, the footer and its line, and the page buttons
+    cards.listing(cards.add(box, discord.ui.Separator()), [f"**{name}{span(entries)}**\n{lines(entries)}" for name, entries in
+                                                            (("New charts", new_entries), ("Old charts", old_entries))],
+                  after=(1 if shot else 0) + 2 + (4 if paged else 0))
+    cards.image(box, *files)
+    cards.footer(box, (f"page {page + 1}/{pages} · " if pages > 1 else "") + "all 50 in the image")
+    return None, files, paged_card(box, owner_id, page, pages, from_cache(owner_id, lambda c, p: build_b50(c, owner_id, p)))

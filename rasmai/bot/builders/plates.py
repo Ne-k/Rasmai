@@ -2,11 +2,11 @@ from typing import Any, Dict, List, Optional, Tuple
 import asyncio
 
 import discord
-from rasmai.bot.ui import palette
+from rasmai.bot.ui import cards, palette
 
 from rasmai.bot.state.cache import CachedAnalysis
-from rasmai.bot.ui.formatting import TIER_SHORT, add_link_run, chart_link, level_text, message_files, today
-from rasmai.bot.ui.views import OwnerOnlyView
+from rasmai.bot.ui.formatting import TIER_SHORT, chart_link, image_files, level_text, today
+from rasmai.bot.ui.views import OwnerOnlyLayout
 from rasmai.engine.plates import GOAL_LABELS, ORDERS, PLATE_KEYS, chance_text, plate_choices, plate_missing, plate_overview, plate_standing
 from rasmai.images.pages import plate_detail_image_html, plates_image_html
 from rasmai.images.render import cover_html_factory
@@ -27,7 +27,7 @@ def _line(plate: Dict[str, Any]) -> str:
 
 
 async def build_plates(cached: CachedAnalysis, owner_id: int, plate: Optional[str] = None, goal: Optional[str] = None,
-                       order: str = "likely") -> Tuple[discord.Embed, List[discord.File], "PlatesView"]:
+                       order: str = "likely") -> Tuple[None, List[discord.File], "PlatesView"]:
     """Every plate at a glance with its picture, or with `plate` the charts one plate still needs.
 
     :param cached: The player's analysis, held in memory.
@@ -40,38 +40,38 @@ async def build_plates(cached: CachedAnalysis, owner_id: int, plate: Optional[st
     :type goal: Optional[str]
     :param order: ``"likely"`` to list the charts most likely to meet it first, ``"unlikely"`` the longest shots first.
     :type order: str
-    :rtype: Tuple[discord.Embed, List[discord.File], PlatesView]
+    :rtype: Tuple[None, List[discord.File], PlatesView]
     """
     a = cached.analyzer
     plates = [p for p in await asyncio.to_thread(plate_overview, a.songs, a.chart_index) if p["required"]]
     order = order if order in ORDERS else "likely"
     if plate in PLATE_KEYS:
-        embed, files, goal = await _detail(cached, plates, plate, goal, order)
-        return embed, files, PlatesView(owner_id, plate, goal, order)
+        files, goal, box = await _detail(cached, plates, plate, goal, order)
+        view = PlatesView(owner_id, plate, goal, order)
+        return None, files, view.fill(box)
     from rasmai.bot.builders.results import _image
     player = a.player
     shot = await _image(cached, "plates", lambda: plates_image_html(plates, player.name, player.avatar_base64, date_text=today()))
-    files, avatar_url = message_files(player, shot, "rasmai-plates.png")
-    embed = discord.Embed(title="Version plates", color=palette.RATING)
-    embed.set_author(name=player.name, icon_url=avatar_url)
     earned, closest = plate_standing(plates)
     near = ""
     if closest:
         nearest, nearest_goal = closest
         near = (f" · closest: **{nearest_goal['title'] or nearest['name'] + ' ' + nearest_goal['label']}**, "
                 f"{nearest_goal['required'] - nearest_goal['met']} to go")
-    head = f"**{earned}** earned{near}\n"
-    if shot is not None:
-        # the image carries every plate's bars and counts
-        embed.description = head + "-# pick a plate below to list the charts it still needs"
-    else:
-        embed.description = head + "\n" + "\n".join(_line(p) for p in plates) + "\n" + LEGEND
-    embed.set_footer(text="BASIC to MASTER of every chart in the version; Mai is every standard chart to FiNALE, Re:MASTER too")
-    return embed, files, PlatesView(owner_id, None, None, order)
+    head = f"**{earned}** earned{near}"
+    files = image_files(shot, "rasmai-plates.png")
+    # the image carries every plate's bars and counts
+    box = cards.card(palette.RATING, "Version plates", head + ("\n-# pick a plate below to list the charts it still needs" if shot is not None else ""),
+                     above=discord.utils.escape_markdown(player.name))
+    cards.add(box, discord.ui.Separator())
+    if shot is None:
+        cards.add(box, "\n".join(_line(p) for p in plates), LEGEND)
+    cards.footer(cards.image(box, *files), "BASIC to MASTER of every chart in the version; Mai is every standard chart to FiNALE, Re:MASTER too")
+    return None, files, PlatesView(owner_id, None, None, order).fill(box)
 
 
 async def _detail(cached: CachedAnalysis, plates: List[Dict[str, Any]], key: str,
-                  goal: Optional[str], order: str) -> Tuple[discord.Embed, List[discord.File], str]:
+                  goal: Optional[str], order: str) -> Tuple[List[discord.File], str, discord.ui.Container]:
     a = cached.analyzer
     rule = PLATE_KEYS[key]
     progress = next((p for p in plates if p["key"] == key), None)
@@ -87,61 +87,65 @@ async def _detail(cached: CachedAnalysis, plates: List[Dict[str, Any]], key: str
         from rasmai.bot.builders.results import _image
         shot = await _image(cached, f"plate:{key}:{goal}:{order}", lambda: plate_detail_image_html(
             detail, a.player.name, a.player.avatar_base64, rows[:SHOWN], heading, date_text=today(), cover_html=cover_html_factory(a.jacket_path)))
-    files, avatar_url = message_files(a.player, shot, "rasmai-plate.png")
+    files = image_files(shot, "rasmai-plate.png")
     name = f"{detail['title']} · {detail['name']}" if detail["title"] else f"{detail['name']} {detail['label']}"
-    embed = discord.Embed(title=f"{name}: {detail['met']} of {detail['required']}" if detail["required"] and shot is None else name,
-                          color=palette.RATING)
-    embed.set_author(name=a.player.name, icon_url=avatar_url)
+    box = cards.card(palette.RATING, f"{name}: {detail['met']} of {detail['required']}" if detail["required"] and shot is None else name,
+                     above=discord.utils.escape_markdown(a.player.name))
     if not detail["required"]:
-        embed.description = "Your region has no charts for this plate yet."
-        return embed, files, goal
+        return files, goal, cards.add(box, "Your region has no charts for this plate yet.")
     if not rows:
-        embed.description = "Every chart meets it. Plate earned."
-        return embed, files, goal
+        return files, goal, cards.add(box, "Every chart meets it. Plate earned.")
+    cards.add(box, discord.ui.Separator())
+    # the plate's own controls: two plate menus, condition, sort, and the button back
+    after = 1 + 2 + 2 + 2 + 2 + 2 + 2
     if shot is not None:
         # the image draws each chart's level, what it lacks and its chance under the same number
-        embed.description = f"{len(rows)} to go"
-        add_link_run(embed, heading, [f"`{n}` {chart_link(r['title'], r['type'], r['difficulty'], r['cover'])}"
-                                              for n, r in enumerate(rows[:SHOWN], 1)])
-        return embed, files, goal
+        cards.add(box, f"{len(rows)} to go\n**{heading}**")
+        cards.listing(box, [f"`{n}` {chart_link(r['title'], r['type'], r['difficulty'], r['cover'])}" for n, r in enumerate(rows[:SHOWN], 1)], after=after)
+        cards.image(box, *files)
+        return files, goal, box
     lines = [f"{chart_link(r['title'], r['type'], r['difficulty'], r['cover'], limit=28)} "
              f"{TIER_SHORT.get(r['difficulty'], '')}{' DX' if r['type'] == 'dx' else ''} {level_text(r['level'], r['constant'])} · {r['need']}"
              + (f" · **{chance_text(r['chance'])}** chance" if r["chance"] is not None else "")
              for r in rows[:SHOWN]]
     more = len(rows) - len(lines)
-    body = "\n".join(lines)
-    while len(body) > 3700:          # long titles and links; the embed caps a description at 4096
-        lines.pop()
-        more += 1
-        body = "\n".join(lines)
-    embed.description = f"{len(rows)} to go, {heading.lower()}\n\n{body}" + (f"\n-# and {more} more" if more > 0 else "")
-    return embed, files, goal
+    cards.add(box, f"{len(rows)} to go, {heading.lower()}")
+    # listing keeps what the text room allows and logs the rest, so the count says how many were left off
+    kept = cards.listing(box, lines, after=after)
+    more += len(lines) - kept
+    return files, goal, cards.add(box, f"-# and {more} more" if more > 0 else "")
 
 
-class PlatesView(OwnerOnlyView):
+class PlatesView(OwnerOnlyLayout):
     def __init__(self, owner_id: int, plate: Optional[str], goal: Optional[str], order: str):
         super().__init__(owner_id, timeout=600)
         self.plate, self.goal, self.order = plate, goal, order
         # 28 plates is over a menu's 25, so the plates up to FiNALE and the DX ones get a menu each
         choices = plate_choices()
+        self.menus: List[discord.ui.Item] = []
         for row, (placeholder, older) in enumerate((("Plates to FiNALE", True), ("DX plates", False))):
             options = [discord.SelectOption(label=label, value=key, default=key == plate)
                        for label, key in choices if (PLATE_KEYS[key].versions[-1] < "200") == older]
-            pick = discord.ui.Select(placeholder=placeholder, row=row, options=options)
+            pick = discord.ui.Select(placeholder=placeholder, options=options)
             pick.callback = self._picker(pick, plate=True)
-            self.add_item(pick)
+            self.menus.append(pick)
         if plate:
-            goals = discord.ui.Select(placeholder="Condition", row=2, options=[
+            goals = discord.ui.Select(placeholder="Condition", options=[
                 discord.SelectOption(label=GOAL_LABELS[g], value=g, default=g == goal) for g in PLATE_KEYS[plate].goals])
             goals.callback = self._picker(goals, plate=False)
-            self.add_item(goals)
-            sort = discord.ui.Select(placeholder="Sort", row=3, options=[
+            self.menus.append(goals)
+            sort = discord.ui.Select(placeholder="Sort", options=[
                 discord.SelectOption(label=label, value=value, default=value == order) for value, label in ORDER_LABELS.items()])
             sort.callback = self._sorter(sort)
-            self.add_item(sort)
-            back = discord.ui.Button(label="All plates", row=4, style=discord.ButtonStyle.secondary)
+            self.menus.append(sort)
+            back = discord.ui.Button(label="All plates", style=discord.ButtonStyle.secondary)
             back.callback = self._back
-            self.add_item(back)
+            self.menus.append(back)
+
+    def fill(self, box: discord.ui.Container) -> "PlatesView":
+        for item in self.menus:
+            cards.controls(box, item)
+        return self.add_item(box)
 
     async def _redraw(self, interaction: discord.Interaction, plate: Optional[str], goal: Optional[str], order: Optional[str] = None) -> None:
         from rasmai.bot.state.cache import cache_get
@@ -150,8 +154,8 @@ class PlatesView(OwnerOnlyView):
         if cached is None:
             await interaction.followup.send("Those results have expired - run the command again.", ephemeral=True)
             return
-        embed, files, view = await build_plates(cached, self.owner_id, plate, goal, order or self.order)
-        await interaction.edit_original_response(embed=embed, attachments=files, view=view)
+        _, files, view = await build_plates(cached, self.owner_id, plate, goal, order or self.order)
+        await cards.edit(interaction, files, view)
         view.message = self.message
 
     def _picker(self, select: discord.ui.Select, plate: bool):

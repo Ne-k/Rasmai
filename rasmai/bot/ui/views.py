@@ -1,11 +1,12 @@
 from contextvars import ContextVar
-from typing import Any, Awaitable, Callable, Dict, Optional, Sequence, Set
+from typing import Any, Awaitable, Callable, Dict, List, Optional, Sequence, Set
 import asyncio
 import logging
 import discord
 
 from rasmai.bot.state.cache import cache_get
 from rasmai.bot.state.forget import forget_user
+from rasmai.bot.ui import cards, palette
 from rasmai.config import get_public_base_url
 from rasmai.storage.db import delete_connected_account, get_connected_account
 from rasmai.security import LOGIN_CODE_TTL, public_reason
@@ -32,8 +33,11 @@ def _press_done(user_id: int, task: "asyncio.Task[Any]") -> None:
             del _pressing[user_id]
 
 
-class OwnerOnlyView(discord.ui.View):
-    """Components answer only to the user who ran the command."""
+class OwnerOnlyLayout(cards.Reply):
+    """A reply that is a card, its buttons and menus answering only to the user who ran the command.
+
+    A subclass makes its controls, puts them in the card with ``cards.controls`` or beside a row as its accessory, and adds
+    the card to itself; a button is checked against the owner wherever in the card it sits."""
 
     def __init__(self, owner_id: int, *, timeout: Optional[float]):
         super().__init__(timeout=timeout)
@@ -41,10 +45,15 @@ class OwnerOnlyView(discord.ui.View):
         self.command = COMMAND.get()
         self.message: Optional[discord.Message] = None
 
+    def disable(self) -> None:
+        """Grey out every button and menu, wherever in a card it sits."""
+        for item in self.walk_children():
+            if hasattr(item, "disabled"):
+                item.disabled = True
+
     async def on_timeout(self) -> None:
         """Grey the components out once they stop answering, so a dead button never looks live."""
-        for item in self.children:
-            item.disabled = True
+        self.disable()
         if self.message:
             try:
                 await self.message.edit(view=self)
@@ -90,6 +99,7 @@ class OwnerOnlyView(discord.ui.View):
                 return False
             running.add(task)
             task.add_done_callback(lambda done: _press_done(user_id, done))
+        cards.PRESSED.set(self)
         return True
 
 
@@ -97,29 +107,31 @@ class Expired(Exception):
     """The analysis behind a message is no longer held; the command has to be run again."""
 
 
-class PagedView(OwnerOnlyView):
-    """Prev and Next under a list that spans pages; `draw(page)` builds the page asked for.
-
-    The buttons only appear when there is more than one page, so a subclass can add its
-    own components either way."""
+class PagedLayout(OwnerOnlyLayout):
+    """A card whose list spans pages; `draw(page)` builds the page asked for. `pager` holds Prev, the page shown and Next, or
+    nothing when there is one page; the builder puts them in the card with ``cards.controls(box, *view.pager)`` and adds the
+    card to the view."""
 
     def __init__(self, owner_id: int, page: int, pages: int, draw: Callable[[int], Awaitable[Any]], timeout: float = 600):
         super().__init__(owner_id, timeout=timeout)
+        self.pager = self._pager(page, pages, draw)
+
+    def _pager(self, page: int, pages: int, draw: Callable[[int], Awaitable[Any]]) -> List[discord.ui.Button]:
+        """The three buttons, or none when there is one page, so a subclass can add its own components either way."""
         self.page, self.pages, self.draw = page, pages, draw
-        if pages > 1:
-            prev_button = discord.ui.Button(label="Prev", row=0, style=discord.ButtonStyle.secondary, disabled=page <= 0)
-            prev_button.callback = self._mover(-1)
-            self.add_item(prev_button)
-            self.add_item(discord.ui.Button(label=f"page {page + 1} of {pages}", row=0, style=discord.ButtonStyle.secondary, disabled=True))
-            next_button = discord.ui.Button(label="Next", row=0, style=discord.ButtonStyle.secondary, disabled=page >= pages - 1)
-            next_button.callback = self._mover(1)
-            self.add_item(next_button)
+        if pages <= 1:
+            return []
+        prev_button = discord.ui.Button(label="Prev", style=discord.ButtonStyle.secondary, disabled=page <= 0)
+        prev_button.callback = self._mover(-1)
+        next_button = discord.ui.Button(label="Next", style=discord.ButtonStyle.secondary, disabled=page >= pages - 1)
+        next_button.callback = self._mover(1)
+        return [prev_button, discord.ui.Button(label=f"page {page + 1} of {pages}", style=discord.ButtonStyle.secondary, disabled=True), next_button]
 
     def _mover(self, delta: int):
         async def callback(interaction: discord.Interaction) -> None:
             await interaction.response.defer()
             try:
-                embed, files, view = await self.draw(max(0, min(self.page + delta, self.pages - 1)))
+                _, files, view = await self.draw(max(0, min(self.page + delta, self.pages - 1)))
             except Expired:
                 await interaction.followup.send("Those results have expired - run the command again.", ephemeral=True)
                 return
@@ -127,10 +139,27 @@ class PagedView(OwnerOnlyView):
                 logger.exception("page turn failed")
                 await interaction.followup.send(f"Couldn't turn the page: {public_reason(error)}", ephemeral=True)
                 return
-            await interaction.edit_original_response(embed=embed, attachments=files, view=view)
+            await cards.edit(interaction, files, view)
             if view is not None:
                 view.message = self.message
         return callback
+
+
+def paged_card(box: discord.ui.Container, owner_id: Optional[int], page: int, pages: int, draw: Callable[[int], Awaitable[Any]]) -> discord.ui.LayoutView:
+    """The view a paged card is sent in: with Prev and Next under it for its owner, and with none when it is one page or
+    was built for nobody to press, such as a picture for the site.
+
+    :param box: The page's card, complete but for the page buttons.
+    :type box: discord.ui.Container
+    :param owner_id: The Discord user the buttons answer to, or None.
+    :type owner_id: Optional[int]
+    :param draw: Builds the reply for a page: ``draw(page)``.
+    :rtype: discord.ui.LayoutView
+    """
+    if owner_id is None or pages <= 1:
+        return cards.wrap(box)
+    view = PagedLayout(owner_id, page, pages, draw)
+    return view.add_item(cards.controls(box, *view.pager))
 
 
 def from_cache(owner_id: int, build: Callable[..., Awaitable[Any]]) -> Callable[[int], Awaitable[Any]]:
@@ -148,66 +177,70 @@ def from_cache(owner_id: int, build: Callable[..., Awaitable[Any]]) -> Callable[
     return draw
 
 
-class LoginView(OwnerOnlyView):
-    """The buttons under the login card. Where the card has a page a way of linking, a button a way shows its page, and the
+class LoginView(OwnerOnlyLayout):
+    """The login card and the buttons in it. Where the card has a page a way of linking, a button a way shows its page, and the
     link beside it opens the setup page on that same way.
 
     The pages are shown in this one view rather than each drawing a new one: the watcher and the timeout hold on to it."""
 
     # a page's own button, its link to the setup page and what that page is told to open, in the order of the card's pages
     WAYS = (("Approve in the extension", "Link with the extension", "extension"), ("Paste your link", "Open setup", "paste"), ("By hand", "Open setup", "hand"))
+    EXPIRED = "This link has expired. Run `/login` for a new one."
 
-    def __init__(self, owner_id: int, connect_url: str, region: str = "intl", pages: Sequence[discord.Embed] = ()):
+    def __init__(self, owner_id: int, connect_url: str, region: str = "intl", pages: Sequence[Sequence[str]] = (), intro: Optional[str] = None):
         super().__init__(owner_id, timeout=LOGIN_CODE_TTL.total_seconds())
-        self.pages, self.page = list(pages), 0
+        self.pages, self.page, self.intro = list(pages), 0, intro
         self.connect_url, self.region = connect_url, region
         self._draw()
 
-    def _draw(self) -> None:
-        """The buttons for the page shown."""
+    def _draw(self, expired: bool = False) -> None:
+        """The card for the page shown with its buttons, or once the link has expired, the words saying so over the buttons greyed out."""
         self.clear_items()
+        box = discord.ui.Container(accent_colour=palette.WAIT)
+        if expired:
+            cards.add(box, self.EXPIRED)
+        else:
+            *said, last = self.pages[self.page]
+            cards.footer(cards.add(box, *said), last)
         several = len(self.pages) == len(self.WAYS)
+        links = []
         if self.region != "jp":
             # a Japan account is linked with its SEGA ID on the setup page itself, with no gateway to sign in at first
             from rasmai.web.links import GATEWAY_LOGIN
-            self.add_item(discord.ui.Button(label="Sign in at the gateway", url=GATEWAY_LOGIN))
+            links.append(discord.ui.Button(label="Sign in at the gateway", url=GATEWAY_LOGIN))
         _name, label, way = self.WAYS[self.page] if several else ("", "Open setup", "")
-        self.add_item(discord.ui.Button(label=label, url=self.connect_url + (f"&way={way}" if way else "")))
+        links.append(discord.ui.Button(label=label, url=self.connect_url + (f"&way={way}" if way else "")))
         check = discord.ui.Button(label="Check connection", style=discord.ButtonStyle.success)
         check.callback = self._check
-        self.add_item(check)
+        cards.controls(box, *links, check)
+        ways = []
         if several:
             for at, (name, _label, _way) in enumerate(self.WAYS):
                 # the way shown is the one that cannot be pressed
-                button = discord.ui.Button(label=name, row=1, disabled=at == self.page,
+                button = discord.ui.Button(label=name, disabled=at == self.page,
                                            style=discord.ButtonStyle.primary if at == self.page else discord.ButtonStyle.secondary)
                 button.callback = self._show(at)
-                self.add_item(button)
+                ways.append(button)
+        cards.controls(box, *ways)
+        # the line saying why the card came stands above it, as the message's words stood above the embed
+        cards.add(self, None if expired else self.intro, box)
+        if expired:
+            self.disable()
 
     def _show(self, at: int):
         async def callback(interaction: discord.Interaction) -> None:
             self.page = at
             self._draw()
-            await interaction.response.edit_message(embed=self.pages[at], view=self)
+            await interaction.response.edit_message(view=self)
         return callback
 
     async def on_timeout(self) -> None:
-        for item in self.children:
-            item.disabled = True
+        self._draw(expired=True)
         if self.message:
             try:
-                await self.message.edit(content="This link has expired. Run `/login` for a new one.", embed=None, view=self)
+                await self.message.edit(view=self)
             except discord.HTTPException:
                 pass
-
-    def finished(self) -> "LoginView":
-        """The view once the link landed: nothing left to press.
-
-        :rtype: 'LoginView'
-        """
-        self.clear_items()
-        self.stop()
-        return self
 
     async def _check(self, interaction: discord.Interaction) -> None:
         account = get_connected_account(str(self.owner_id))
@@ -223,29 +256,37 @@ class LoginView(OwnerOnlyView):
             )
 
 
-class DeleteAccountView(OwnerOnlyView):
+class DeleteAccountView(OwnerOnlyLayout):
     def __init__(self, owner_id: int):
         super().__init__(owner_id, timeout=120)
+        self.said = discord.ui.TextDisplay(
+            "### Delete your maimai account?\nThis removes the stored session, your profile, scores, play history, "
+            "judgement pages, areas and settings. It cannot be undone.")
+        confirm = discord.ui.Button(label="Disconnect", style=discord.ButtonStyle.danger)
+        confirm.callback = self._confirm
+        cancel = discord.ui.Button(label="Keep it", style=discord.ButtonStyle.secondary)
+        cancel.callback = self._cancel
+        self.add_item(cards.controls(discord.ui.Container(self.said, accent_colour=palette.WAIT), confirm, cancel))
+
+    def _close(self, said: str) -> None:
+        """The card once the question is settled: what came of it, over the buttons greyed out."""
+        self.said.content = said
+        self.disable()
 
     async def on_timeout(self) -> None:
-        for item in self.children:
-            item.disabled = True
+        self._close("Nothing changed. Run `/delete-account` again if you still want to.")
         if self.message:
             try:
-                await self.message.edit(content="Nothing changed. Run `/delete-account` again if you still want to.", view=self)
+                await self.message.edit(view=self)
             except discord.HTTPException:
                 pass
 
-    @discord.ui.button(label="Disconnect", style=discord.ButtonStyle.danger)
-    async def confirm(self, interaction: discord.Interaction, _button: discord.ui.Button) -> None:
+    async def _confirm(self, interaction: discord.Interaction) -> None:
         delete_connected_account(str(self.owner_id))
         forget_user(str(self.owner_id))
-        for item in self.children:
-            item.disabled = True
-        await interaction.response.edit_message(content="Disconnected. Your session key and cached data are gone.", view=self)
+        self._close("Disconnected. Your session key and cached data are gone.")
+        await interaction.response.edit_message(view=self)
 
-    @discord.ui.button(label="Keep it", style=discord.ButtonStyle.secondary)
-    async def cancel(self, interaction: discord.Interaction, _button: discord.ui.Button) -> None:
-        for item in self.children:
-            item.disabled = True
-        await interaction.response.edit_message(content="Kept. Nothing changed.", view=self)
+    async def _cancel(self, interaction: discord.Interaction) -> None:
+        self._close("Kept. Nothing changed.")
+        await interaction.response.edit_message(view=self)

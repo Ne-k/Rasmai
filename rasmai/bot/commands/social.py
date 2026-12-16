@@ -2,13 +2,13 @@ from typing import Optional
 import logging
 
 import discord
-from rasmai.bot.ui import palette
+from rasmai.bot.ui import cards, palette
 from discord import app_commands
 
 from rasmai.bot.core import bot, heavy_cooldown, light_cooldown
 from rasmai.bot.state.prefs import NOTE_SPEEDS, TOUCH_SPEEDS, clean_speed, get_prefs, update_prefs
 from rasmai.bot.builders.results import run_simple_command
-from rasmai.bot.builders.social import build_compare, build_export, build_kamaitachi_export, build_leaderboard, settings_embed
+from rasmai.bot.builders.social import build_compare, build_export, build_kamaitachi_export, build_leaderboard, settings_card
 from rasmai.security import public_reason
 from rasmai.storage.db import get_guild_settings, set_guild_settings
 from rasmai.bot.commands.choices import CHALLENGE_CHOICES, DIFFICULTY_CHOICES, EXPORT_CHOICES, LAYOUT_CHOICES, speed_autocomplete
@@ -41,13 +41,13 @@ async def leaderboard(interaction: discord.Interaction):
         return
     await interaction.response.defer()
     try:
-        embed, files, view = await build_leaderboard(interaction.guild, interaction.user.id)
+        _, files, view = await build_leaderboard(interaction.guild, interaction.user.id)
     except Exception as error:
         logger.exception("leaderboard failed")
-        await interaction.edit_original_response(content=f"Couldn't build the leaderboard.\n-# Details: {public_reason(error)}")
+        await cards.edit(interaction, [], cards.notice("", "Couldn't build the leaderboard.", f"-# Details: {public_reason(error)}"))
         return
-    await interaction.edit_original_response(embed=embed, attachments=files, view=view)
-    if view is not None:
+    await cards.edit(interaction, files, view)
+    if hasattr(view, "message"):
         try:
             view.message = await interaction.original_response()
         except discord.HTTPException:
@@ -92,7 +92,7 @@ async def settings(interaction: discord.Interaction, layout: Optional[app_comman
     }
     changed = any(value is not None for value in changes.values())
     prefs = update_prefs(user_id, **changes) if changed else get_prefs(user_id)
-    await interaction.response.send_message(embed=settings_embed(prefs, changed, user_id=user_id), ephemeral=True)
+    await interaction.response.send_message(view=settings_card(prefs, changed, user_id=user_id), ephemeral=True)
 
 
 @bot.tree.command(name="server", description="Switches for this server: whether /leaderboard is available here")
@@ -112,6 +112,11 @@ async def server_settings(interaction: discord.Interaction, leaderboard: Optiona
         ephemeral=True)
 
 
+def export_card(title: str, text: str, file: discord.File) -> discord.ui.LayoutView:
+    """The words over the file, which a card shows only when it names it."""
+    return cards.wrap(cards.add(cards.card(palette.PLAYER, title), discord.ui.Separator(), text, discord.ui.File(f"attachment://{file.filename}")))
+
+
 @bot.tree.command(name="export", description="Download your scores as a file")
 @heavy_cooldown
 @app_commands.describe(format="File format")
@@ -123,13 +128,10 @@ async def export(interaction: discord.Interaction, format: Optional[app_commands
         if fmt == "kamaitachi":
             file, counts = build_kamaitachi_export(cached)
             note = f"\n-# {counts['skipped']} left out: Utage charts, and songs the chart database cannot name" if counts["skipped"] else ""
-            embed = discord.Embed(title="Your scores for Kamaitachi", color=palette.PLAYER, description=(
+            return None, [file], export_card("Your scores for Kamaitachi", (
                 f"{counts['charts']} best scores and {counts['plays']} plays. On Kamaitachi, Import Scores > Batch Manual, "
-                f"then choose this file. Only you can see this message.{note}"))
-            return embed, [file], None
+                f"then choose this file. Only you can see this message.{note}"), file)
         file = build_export(cached, fmt)
-        embed = discord.Embed(title="Your scores", description=f"Every chart with a score, as {fmt.upper()}. Only you can see this message.",
-                              color=palette.PLAYER)
-        return embed, [file], None
+        return None, [file], export_card("Your scores", f"Every chart with a score, as {fmt.upper()}. Only you can see this message.", file)
 
     await run_simple_command(interaction, "Something went wrong exporting.", build, ephemeral=True)

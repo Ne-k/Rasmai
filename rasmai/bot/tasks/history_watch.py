@@ -4,7 +4,7 @@ import asyncio
 import logging
 
 import discord
-from rasmai.bot.ui import palette
+from rasmai.bot.ui import cards, palette
 
 from rasmai.bot.tasks.presence import maintenance_at
 from rasmai.bot.state.cache import forget_analysis
@@ -90,12 +90,11 @@ class HistoryWatch:
                 lines.append(f"{chart_link(title, chart_type, difficulty, limit=40)} {tier} · {was}**{best['now']:.4f}%**")
             if len(bests) > len(shown):
                 lines.append(f"-# and {len(bests) - len(shown)} more")
-        embed = discord.Embed(title=f"{len(bests)} new best{'s' if len(bests) != 1 else ''} since the last read" if bests else "Your rating moved",
-                              description="\n".join(lines), color=palette.BRAND)
-        embed.set_footer(text="from the daily read · /settings notify:False turns these off")
+        box = cards.card(palette.BRAND, f"{len(bests)} new best{'s' if len(bests) != 1 else ''} since the last read" if bests else "Your rating moved")
+        cards.footer(cards.add(box, discord.ui.Separator(), "\n".join(lines)), "from the daily read · /settings notify:False turns these off")
         try:
             user = self.bot.get_user(int(user_id)) or await self.bot.fetch_user(int(user_id))
-            await user.send(embed=embed)
+            await user.send(view=cards.wrap(box))
         except (discord.HTTPException, ValueError) as error:
             logger.info("daily note to %s not delivered: %s", user_id, error)
             return

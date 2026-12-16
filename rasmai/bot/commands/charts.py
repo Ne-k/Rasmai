@@ -9,6 +9,7 @@ from rasmai.bot.builders.charts import (
 )
 from rasmai.bot.builders.charts.level import is_constant
 from rasmai.bot.core import bot, heavy_cooldown, light_cooldown, private_only
+from rasmai.bot.ui import cards
 from rasmai.bot.builders.areas import build_areas
 from rasmai.bot.builders.plates import build_plates
 from rasmai.bot.builders.history import build_lastplay, build_progress, build_recent
@@ -38,15 +39,12 @@ async def _lookup(interaction: discord.Interaction, what: str, build) -> None:
         built = await build_in_time(interaction, build, cached)
         if built is None:
             return
-        embed, files, view = built
-        await interaction.edit_original_response(content=None, embed=embed, attachments=files, view=view)
+        _, files, view = built
+        message = await cards.edit(interaction, files, view)
         if view is not None:
-            try:
-                view.message = await interaction.original_response()
-            except discord.HTTPException:
-                pass
+            view.message = message
     except Exception as error:
-        await interaction.edit_original_response(**await failure_reply(interaction, "Couldn't look that up.", error), embed=None, attachments=[])
+        await cards.edit(interaction, [], (await failure_reply(interaction, "Couldn't look that up.", error))["view"])
 
 
 @bot.tree.command(name="chart", description="One chart: your score, the prediction and what each rank is worth")

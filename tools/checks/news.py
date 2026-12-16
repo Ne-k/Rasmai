@@ -6,6 +6,7 @@ import tempfile
 import time
 
 from tools.checks import ROOT, check
+from tools.checks.stubs import card_controls, card_text
 
 URL = "https://discord.com/api/webhooks/123456789012345678/SECRETTOKEN-abcdefghijklmnopqrstuvwxyz"
 
@@ -1353,6 +1354,16 @@ class _Channel:
         return type("W", (), {"url": f"{URL}-made{self.id}-{self.created}"})()
 
 
+def _words(said):
+    """What the /news subscribe card says above its list of channels: what an embed had as its description."""
+    return said.split("**Getting news now**")[0]
+
+
+def _listed(said):
+    """The /news subscribe card's list of the channels getting news, and what each gets."""
+    return said.split("**Getting news now**\n", 1)[1] if "**Getting news now**\n" in said else ""
+
+
 class _Interaction:
     def __init__(self, guild_id=77, guild=None):
         self.user, self.guild_id, self.said, self.sent, self.drawn = type("U", (), {"id": 1})(), guild_id, [], [], []
@@ -1363,7 +1374,7 @@ class _Interaction:
         class Response:
             async def send_message(self, text=None, **options):
                 state["done"] = True
-                outer.said.append(text or "")
+                outer.said.append(text or card_text(options.get("view")))
                 outer.sent.append(options)
 
             async def send_modal(self, modal):
@@ -1375,19 +1386,19 @@ class _Interaction:
 
             async def edit_message(self, **options):
                 state["done"] = True
-                outer.drawn.append(options)
+                outer.drawn.append({**options, "said": card_text(options.get("view"))})       # the card's words as drawn, before the menu changes
 
             def is_done(self):
                 return state["done"]
 
         class Followup:
-            async def send(self, text, **options):
-                outer.said.append(text)
+            async def send(self, text=None, **options):
+                outer.said.append(text or card_text(options.get("view")))
                 outer.sent.append(options)
         self.response, self.followup = Response(), Followup()
 
     async def edit_original_response(self, **options):
-        self.drawn.append(options)
+        self.drawn.append({**options, "said": card_text(options.get("view"))})
 
     async def original_response(self):
         return None
@@ -1459,7 +1470,7 @@ def _command():
             channel, said = _Channel(5, bot_ok=False), _Interaction()
             asyncio.run(save(said, channel, every))
             view = said.sent[0].get("view")
-            link = view.children[0].url if view is not None and view.children else ""
+            link = next((item.url for item in card_controls(view) if getattr(item, "url", None)), "")
             query = parse_qs(urlparse(link).query)
             granted = int(query.get("permissions", ["0"])[0])
             if "I need" not in said.said[0] or "Manage Server" not in said.said[0] or "Server Settings" not in said.said[0]:
@@ -1532,16 +1543,16 @@ def _command():
             said = _Interaction()
             asyncio.run(subscribe.callback(said, 0))
             menu = said.sent[0].get("view") if said.sent else None
-            if not isinstance(menu, command.SubscribeMenu) or said.sent[0].get("ephemeral") is not True or "embed" not in said.sent[0]:
-                problems.append("/news subscribe did not answer privately with an embed and its menu")
+            if not isinstance(menu, command.SubscribeMenu) or said.sent[0].get("ephemeral") is not True or not said.said[0].startswith("## News"):
+                problems.append("/news subscribe did not answer privately with a card and its menu")
             else:
-                kinds = [type(item).__name__ for item in menu.children]
+                kinds = [type(item).__name__ for item in card_controls(menu)]
                 if kinds != ["ChannelSelect", "Select", "Button", "Button", "Button", "Select", "Select"] or not menu.save.disabled or not menu.test.disabled \
                         or menu.which.max_values != len(SOURCES) or menu.which.min_values != 0:
                     problems.append(f"the menu is {kinds}, Save and the test {'off' if menu.save.disabled else 'on'} before a channel: a channel picker, the accounts, Save and a test post")
-                field = said.sent[0]["embed"].fields[0] if said.sent[0]["embed"].fields else None
-                if field is None or field.name != "Getting news now" or "<#9>: Laundromai" not in field.value:
-                    problems.append(f"the menu did not list the channels getting news: {field}")
+                field = _listed(said.said[0])
+                if "<#9>: Laundromai" not in field:
+                    problems.append(f"the menu did not list the channels getting news: {said.said[0]!r}")
                 # picking a channel that follows some ticks just those, and shows them
                 followed = _Channel(12)
                 db.add_news_subscription("77", "12", "laundromai", URL)
@@ -1550,20 +1561,20 @@ def _command():
                 menu.where._values = [type("Picked", (), {"id": 12, "mention": "<#12>"})()]
                 pick = _Interaction(guild=guild)
                 asyncio.run(menu.pick_channel(pick))
-                if menu.ticked != ["laundromai"] or menu.save.disabled or menu.test.disabled or not pick.drawn or "doesn't get" in pick.drawn[0]["embed"].description:
+                if menu.ticked != ["laundromai"] or menu.save.disabled or menu.test.disabled or not pick.drawn or "doesn't get" in _words(pick.drawn[0]["said"]):
                     problems.append(f"picking a channel that follows Laundromai ticked {menu.ticked} and drew {pick.drawn}")
                 # ticking more and saving changes that channel
                 menu.which._values = ["laundromai", "maimai"]
                 asyncio.run(menu.pick_accounts(_Interaction(guild=guild)))
                 saved = _Interaction(guild=guild)
                 asyncio.run(menu.submit(saved))
-                if sorted(db.channel_sources("12")) != ["laundromai", "maimai"] or not saved.drawn or "now gets Maimai Official" not in saved.drawn[-1]["embed"].description:
+                if sorted(db.channel_sources("12")) != ["laundromai", "maimai"] or not saved.drawn or "now gets Maimai Official" not in _words(saved.drawn[-1]["said"]):
                     problems.append(f"saving the menu left {db.channel_sources('12')} and drew {saved.drawn}")
-                listed_now = saved.drawn[-1]["embed"].fields[0].value if saved.drawn and saved.drawn[-1]["embed"].fields else ""
+                listed_now = _listed(saved.drawn[-1]["said"]) if saved.drawn else ""
                 if "<#12>:" not in listed_now or "Maimai Official" not in listed_now.split("<#12>:")[1].split("\n")[0]:
                     problems.append(f"the list of channels was not brought up to date by saving: {listed_now!r}")
                 # one order everywhere, the picker's, and what the channel gets is said once, not again above the list
-                said_now = saved.drawn[-1]["embed"].description if saved.drawn else ""
+                said_now = _words(saved.drawn[-1]["said"]) if saved.drawn else ""
                 if "currently gets" in said_now or "Maimai Official, Laundromai" not in listed_now:
                     problems.append(f"after saving the menu said {said_now!r} over {listed_now!r}")
                 # a test post: the latest post of the account picked, any of them, through the channel's webhook, once in a while
@@ -1611,7 +1622,7 @@ def _command():
             db.add_news_subscription("77", "15", "kop", URL + "15")      # its channel was deleted: this menu is the only way left to stop it
             asyncio.run(unsubscribe.callback(listed))
             menu = listed.sent[0].get("view") if listed.sent else None
-            shown = listed.sent[0]["embed"].description if listed.sent and "embed" in listed.sent[0] else ""
+            shown = listed.said[0] if listed.said else ""
             if not isinstance(menu, command.UnsubscribeMenu) or "<#12>: Laundromai, Maimai Official" not in shown and "<#12>: Maimai Official, Laundromai" not in shown or "<#13>: Maimai Official" not in shown:
                 problems.append(f"/news unsubscribe showed {shown!r}")
             else:
@@ -1619,7 +1630,7 @@ def _command():
                 asyncio.run(menu.pick(_Interaction()))
                 done = _Interaction()
                 asyncio.run(menu.submit(done))
-                note = done.drawn[-1]["embed"].description if done.drawn else ""
+                note = done.drawn[-1]["said"] if done.drawn else ""
                 if db.channel_sources("13") or db.channel_sources("14") != ["maimai"] or ("deleted", URL + "13") not in fetched or "Manage Webhooks" not in note:
                     problems.append(f"stopping two channels, one the person may not manage, left {db.channel_sources('13')}, {db.channel_sources('14')} and said {note!r}")
                 if db.channel_sources("15"):
@@ -1661,7 +1672,7 @@ def _command():
                 said = _Interaction()
                 asyncio.run(core.on_app_command_error(said, error))
                 view = said.sent[0].get("view") if said.sent else None
-                link = view.children[0].url if view is not None and view.children else ""
+                link = next((item.url for item in card_controls(view) if getattr(item, "url", None)), "")
                 query = parse_qs(urlparse(link).query)
                 if len(said.said) != 1 or "<#31337>" not in said.said[0] or expect.lower() not in said.said[0].lower() or "went wrong" in said.said[0]:
                     problems.append(f"a channel the bot cannot see ({'member' if member else 'only installed to an account'}) was answered with {said.said}")
@@ -2036,8 +2047,8 @@ def _added():
             asyncio.run(menu.submit(saved))
             if fan.key not in db.channel_sources("40") or tasks.all_sources().get(fan.key) != fan:
                 problems.append(f"saving did not keep the added account: {db.channel_sources('40')}")
-            if not saved.drawn or "Fan Page" not in saved.drawn[-1]["embed"].description or "Fan Page" not in saved.drawn[-1]["embed"].fields[0].value:
-                problems.append(f"the saved account was not shown by name: {saved.drawn[-1]['embed'].description if saved.drawn else None}")
+            if not saved.drawn or "Fan Page" not in _words(saved.drawn[-1]["said"]) or "Fan Page" not in _listed(saved.drawn[-1]["said"]):
+                problems.append(f"the saved account was not shown by name: {saved.drawn[-1]['said'] if saved.drawn else None}")
             # the Bluesky stream is asked for it, and its posts go out whatever they are about; Preformai's still need to be about maimai
             if "did:plc:zz" not in asyncio.run(tasks.NewsWatch()._followed_bluesky()):
                 problems.append("the Bluesky stream would not be asked for an added account")
@@ -2132,9 +2143,9 @@ def _added():
                 asyncio.run(menu.remove_account(_Interaction()))
             finally:
                 command._drop_webhook = kept_drop
-            note = gone.drawn[-1]["embed"].description if gone.drawn else ""
+            note = _words(gone.drawn[-1]["said"]) if gone.drawn else ""
             left = {cid: db.channel_sources(cid) for cid in ("42", "43", "44", "45", "46")}
-            shown = gone.drawn[-1]["embed"].fields[0].value if gone.drawn else ""
+            shown = _listed(gone.drawn[-1]["said"]) if gone.drawn else ""
             if left != {"42": [], "43": ["maimai"], "44": [], "45": [fanx.key], "46": []} or sorted(dropped) != [URL, URL + "44", URL + "46"] \
                     or "Removed **Fan X** from" not in note or "Manage Webhooks" not in note or "<#41>" in note or "<#44>" in shown:
                 problems.append(f"removing an added account left {left}, deleted {len(dropped)} webhook(s) and said {note!r}")
@@ -2530,7 +2541,8 @@ def _maimai_choice():
             choice.pick._values = ["maimai"]
             chose = _Interaction(guild=guild)
             asyncio.run(choice.choose(chose))
-            listed = menu.embed().fields[0].value
+            menu.draw()        # what the menu's message is redrawn to once the choice lands
+            listed = _listed(card_text(menu))
             if db.news_channel_filters("maimai").get("4") is not True or "<#4>: Maimai Official (maimai only)" not in listed or not chose.drawn:
                 problems.append(f"choosing maimai only for a channel left {db.news_channel_filters('maimai')} and listed {listed!r}")
             menu.channel = _Channel(5, user_ok=False)
@@ -2856,7 +2868,7 @@ def _invite_buttons():
         for guild_id in (77, None):
             asked = _Interaction(guild_id=guild_id)
             asyncio.run(account.invite.callback(asked))
-            labels = {item.label: item.url for item in asked.sent[0]["view"].children}
+            labels = {item.label: item.url for item in card_controls(asked.sent[0]["view"])}
             link = labels.get("Invite (Server)", "")
             query = parse_qs(urlparse(link).query)
             if "Invite (App Install)" not in labels or not link:

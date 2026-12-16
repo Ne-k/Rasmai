@@ -6,9 +6,10 @@ import math
 
 from rasmai.engine import analysis
 from rasmai.bot.state.cache import ANALYSIS_TTL, CachedAnalysis, cache_get
-from rasmai.bot.core import command_context, interaction_gone, private_only, refresh_wait, relink_reply, relink_told, tell_it_is_ready
+from rasmai.bot.core import command_context, interaction_gone, private_only, refresh_wait, relink_notice, relink_told, tell_it_is_ready
 from rasmai.errors import report
-from rasmai.bot.ui.views import OwnerOnlyView
+from rasmai.bot.ui import cards
+from rasmai.bot.ui.views import OwnerOnlyLayout
 from rasmai.scraping.scraper import SessionRejected, SignedOutMidRead
 from rasmai.config import support_line
 from rasmai.security import public_reason
@@ -19,7 +20,7 @@ from rasmai.bot.builders.results.embeds import (
 )
 from rasmai.bot.builders.results.loading import ensure_target_play_counts, load_analysis
 from rasmai.bot.builders.results.stored import note_read_age
-from rasmai.bot.builders.traits import build_traits
+from rasmai.bot.builders.traits import traits_card
 from rasmai.bot.builders import favorites
 from rasmai.bot.builders.charts.details import favorites_button
 
@@ -45,32 +46,31 @@ async def failure_reply(interaction: discord.Interaction, failure: str, error: E
     :type failure: str
     :param error: What went wrong.
     :type error: Exception
-    :returns: The ``content`` and ``view`` to edit the reply to.
+    :returns: The ``content`` and ``view`` to edit the reply to: a notice card, which can replace a reply that is one.
     :rtype: dict
     """
     if isinstance(error, SessionRejected):
         user_id = str(interaction.user.id)
         account = await asyncio.to_thread(get_connected_account, user_id, False)
-        text, view = relink_reply((account or {}).get("sessionExpired") or "")
         relink_told(interaction)        # this reply says it, so the reminder after the command does not
-        return {"content": text, "view": view}
+        return {"content": None, "view": relink_notice((account or {}).get("sessionExpired") or "")}
     if isinstance(error, SignedOutMidRead):
         # the stored sign-in still works and only this read was signed out, so the reason's try-again is the reply and there is no bug to report
-        return {"content": f"{failure}\n-# {public_reason(error)}", "view": None}
+        return {"content": None, "view": cards.notice(failure, f"-# {public_reason(error)}")}
     if interaction_gone(error):
         # the read outlasted the fifteen minutes Discord keeps a command open for: nothing broke, and the reply cannot be edited any more,
         # so they are told by message. The edit this returns for will be refused too, which every caller already shrugs off
         await tell_it_is_ready(interaction)
         return {"content": None, "view": None}
     error_id = report(error, failure, await command_context(interaction))
-    return {"content": f"{failure}\n-# {public_reason(error)}\n{support_line(error_id)}", "view": None}
+    return {"content": None, "view": cards.notice(failure, f"-# {public_reason(error)}", support_line(error_id))}
 
 
 UNKNOWN_MESSAGE = 10008
 
 
-async def deliver(interaction: discord.Interaction, ephemeral: bool, *, embed: Optional[discord.Embed],
-                  files: Sequence[discord.File], view: Optional[discord.ui.View]) -> Optional[discord.Message]:
+async def deliver(interaction: discord.Interaction, ephemeral: bool, *, files: Sequence[discord.File],
+                  view: Optional[discord.ui.LayoutView]) -> Optional[discord.Message]:
     """Put a finished reply on the message the person is waiting at, or in a new one when that message is gone.
 
     The "thinking" message can be deleted while the scores are read, and Discord then refuses the edit as an unknown message.
@@ -80,17 +80,15 @@ async def deliver(interaction: discord.Interaction, ephemeral: bool, *, embed: O
     :type interaction: discord.Interaction
     :param ephemeral: Whether the reply was deferred as the person's alone.
     :type ephemeral: bool
-    :param embed: The reply's embed, or None for a picture alone.
-    :type embed: Optional[discord.Embed]
-    :param files: The image and avatar to attach.
+    :param files: The files to attach.
     :type files: Sequence[discord.File]
-    :param view: The buttons, or None.
-    :type view: Optional[discord.ui.View]
+    :param view: The card, or None for a picture alone.
+    :type view: Optional[discord.ui.LayoutView]
     :returns: The message the reply is on, or None when it could not be put anywhere.
     :rtype: Optional[discord.Message]
     """
     try:
-        return await interaction.edit_original_response(content=None, embed=embed, attachments=list(files), view=view)
+        return await cards.edit(interaction, files, view)
     except discord.NotFound as error:
         if error.code != UNKNOWN_MESSAGE:
             raise
@@ -98,11 +96,10 @@ async def deliver(interaction: discord.Interaction, ephemeral: bool, *, embed: O
                 getattr(interaction.command, "qualified_name", "?"), interaction.user.id)
     for file in files:
         file.reset()        # the refused edit read them to the end
-    extra = {"embed": embed} if embed is not None else {}
-    if view is not None:
-        extra["view"] = view
+    extra = {"view": view} if view is not None else {}
     try:
-        return await interaction.followup.send(files=list(files), ephemeral=ephemeral, wait=True, **extra)
+        return await interaction.followup.send(files=list(files), ephemeral=ephemeral, wait=True,
+                                               allowed_mentions=discord.AllowedMentions.none(), **extra)
     except discord.NotFound:
         return None         # the interaction is gone with it: there is nowhere left to answer
 
@@ -124,8 +121,9 @@ async def ensure_linked(interaction: discord.Interaction) -> bool:
 NEW_LEVELS = ("7+", "8", "8+", "9", "9+", "10", "10+", "11", "11+", "12", "12+", "13", "13+", "14", "14+", "15")
 
 
-class ResultsView(OwnerOnlyView):
-    """Switch between the four views of one analysis without scraping again."""
+class ResultsView(OwnerOnlyLayout):
+    """Switch between the four views of one analysis without scraping again. The controls are made here, each with the row it
+    takes, and go under the card with `holding`."""
 
     MODES = (("analyze", "Analyze"), ("plan", "Plan"), ("session", "Session"), ("new", "New charts"), ("profile", "Profile"), ("traits", "Traits"))
 
@@ -147,6 +145,7 @@ class ResultsView(OwnerOnlyView):
         self.page = page
         self.difficulty = difficulty
         self.message: Optional[discord.Message] = None
+        self.controls: List[discord.ui.Item] = []
 
         for key, label in self.MODES:
             button = discord.ui.Button(
@@ -155,25 +154,25 @@ class ResultsView(OwnerOnlyView):
                 disabled=key == mode,
             )
             button.callback = self._switcher(key)
-            self.add_item(button)
+            self.controls.append(button)
         refresh = discord.ui.Button(label="Refresh", row=4, style=discord.ButtonStyle.success)
         refresh.callback = self._refresh
-        self.add_item(refresh)
+        self.controls.append(refresh)
         if mode in ("analyze", "plan", "session", "new"):
             # the picks are played at the cabinet, where a favorite is one press away, so offer the DX NET page or, with favorites on, a menu that ticks them
-            self.add_item(self._favorites_item(region, mode))
+            self.controls.append(self._favorites_item(region, mode))
         if mode == "session":
             fewer = discord.ui.Button(label="- 1 credit", row=1, style=discord.ButtonStyle.secondary, disabled=self.credits <= 1)
             fewer.callback = self._credits(-1)
-            self.add_item(fewer)
-            self.add_item(discord.ui.Button(label=f"{self.credits} credit{'s' if self.credits != 1 else ''}", row=1,
-                                            style=discord.ButtonStyle.primary, disabled=True))
+            self.controls.append(fewer)
+            self.controls.append(discord.ui.Button(label=f"{self.credits} credit{'s' if self.credits != 1 else ''}", row=1,
+                                                   style=discord.ButtonStyle.primary, disabled=True))
             more = discord.ui.Button(label="+ 1 credit", row=1, style=discord.ButtonStyle.secondary, disabled=self.credits >= 20)
             more.callback = self._credits(1)
-            self.add_item(more)
+            self.controls.append(more)
             three = discord.ui.Button(label="+ 3", row=1, style=discord.ButtonStyle.secondary, disabled=self.credits >= 18)
             three.callback = self._credits(3)
-            self.add_item(three)
+            self.controls.append(three)
         if mode not in ("profile", "traits"):
             targets = discord.ui.Select(
                 placeholder=f"Targets: {analysis.challenge_for(self.challenge).label}", row=2, min_values=1, max_values=1,
@@ -186,22 +185,22 @@ class ResultsView(OwnerOnlyView):
                 ],
             )
             targets.callback = self._pick_challenge(targets)
-            self.add_item(targets)
+            self.controls.append(targets)
 
         if mode in ("plan", "new"):
             prev_button = discord.ui.Button(label="Prev", row=1 if mode == "plan" else 4, style=discord.ButtonStyle.secondary)
             prev_button.callback = self._pager(-1)
-            self.add_item(prev_button)
+            self.controls.append(prev_button)
             next_button = discord.ui.Button(label="Next", row=1 if mode == "plan" else 4, style=discord.ButtonStyle.secondary)
             next_button.callback = self._pager(1)
-            self.add_item(next_button)
+            self.controls.append(next_button)
         if mode == "plan":
             toggle = discord.ui.Button(
                 label="Grind targets" if stretch else "Stretch targets", row=1,
                 style=discord.ButtonStyle.success if stretch else discord.ButtonStyle.danger,
             )
             toggle.callback = self._toggle_stretch
-            self.add_item(toggle)
+            self.controls.append(toggle)
         if mode == "analyze":
             # hold the picks to one level; a single constant or a range is typed on the command itself
             options = [discord.SelectOption(label="Any level", value="lv:any", default=level is None, description="everything your scores reach")]
@@ -210,7 +209,7 @@ class ResultsView(OwnerOnlyView):
             shown_scope = analysis.describe_span(level) if level else "any level"
             level_select = discord.ui.Select(placeholder=f"Picks: {shown_scope}", row=1, min_values=1, max_values=1, options=options[:25])
             level_select.callback = self._pick_level(level_select)
-            self.add_item(level_select)
+            self.controls.append(level_select)
         if mode == "new":
             # one dropdown carries both filters: the difficulty tiers, then the levels; either half keeps the other as it is
             tiers = (("Expert and up", "any"), ("Master", "master"), ("Re:Master", "remaster"), ("Expert", "expert"),
@@ -229,7 +228,7 @@ class ResultsView(OwnerOnlyView):
                 extra.default = False          # one default, whatever a later edit adds to the menu
             select = discord.ui.Select(placeholder=f"{tier_label} · level {level or 'any'}", row=1, min_values=1, max_values=1, options=shown)
             select.callback = self._pick_difficulty(select)
-            self.add_item(select)
+            self.controls.append(select)
             focus = discord.ui.Select(
                 placeholder="Focus: " + (FOCUS_LABELS[self.focus] if self.focus else "none"), row=3, min_values=1, max_values=1,
                 options=[
@@ -241,7 +240,18 @@ class ResultsView(OwnerOnlyView):
                 ],
             )
             focus.callback = self._pick_focus(focus)
-            self.add_item(focus)
+            self.controls.append(focus)
+
+    @property
+    def cost(self) -> int:
+        """The components the controls take under a card: each, and the row holding it."""
+        return len(self.controls) + len({item.row for item in self.controls})
+
+    def holding(self, box: discord.ui.Container) -> "ResultsView":
+        """Put the controls under the card in the rows they had under an embed, and the card in the view."""
+        for row in range(5):
+            cards.controls(box, *(item for item in self.controls if item.row == row))
+        return self.add_item(box)
 
     def _favorites_item(self, region: str, mode: str) -> discord.ui.Item:
         """The DX NET link, or with the favorites feature on and picks on the page, a menu of them to tick; on /new,
@@ -363,8 +373,7 @@ class ResultsView(OwnerOnlyView):
         try:
             cached = await load_analysis(interaction, force=True)
         except Exception as error:
-            await interaction.edit_original_response(**await failure_reply(interaction, "Couldn't refresh your scores.", error),
-                                                     embed=None, attachments=[])
+            await cards.edit(interaction, [], (await failure_reply(interaction, "Couldn't refresh your scores.", error))["view"])
             return
         if cached:
             await show_results(interaction, cached, self.mode, target=self.target, stretch=self.stretch,
@@ -395,33 +404,32 @@ async def show_results(interaction: discord.Interaction, cached: CachedAnalysis,
     if mode not in ("profile", "traits"):
         await ensure_target_play_counts(interaction, cached, challenge)
     text_only = output == "embed"
+    state = dict(target=target, stretch=stretch, difficulty=difficulty, challenge=challenge, min_level=min_level,
+                 credits=credits, focus=focus, level=level, region=cached.region)
+    # the card leaves room for the controls under it, counting the favorites control at its largest: the page's picks come later
+    after = ResultsView(interaction.user.id, mode, page=page, output=output, picks=[("", 0)], **state).cost
     if mode == "traits":
-        embed, files, _view = await build_traits(cached, text_only=text_only)
+        box, files = await traits_card(cached, text_only=text_only)
     elif mode == "plan":
-        embed, files, page = await build_plan(cached, target, stretch, page, challenge, difficulty, min_level, text_only=text_only)
+        box, files, page = await build_plan(cached, target, stretch, page, challenge, difficulty, min_level, text_only=text_only, after=after)
     elif mode == "session":
-        embed, files = await build_session(cached, credits, challenge, difficulty, text_only=text_only)
+        box, files = await build_session(cached, credits, challenge, difficulty, text_only=text_only, after=after)
     elif mode == "new":
-        embed, files, page = await build_new(cached, difficulty, challenge, focus, level, page, text_only=text_only)
+        box, files, page = await build_new(cached, difficulty, challenge, focus, level, page, text_only=text_only, after=after)
     elif mode == "profile":
-        embed, files = await build_profile(cached, text_only=text_only)
+        box, files = await build_profile(cached, text_only=text_only, after=after)
     else:
-        embed, files = await build_analyze(cached, challenge, level, text_only=text_only)
-    note_read_age(embed, cached)
-    image_files = [f for f in files if f.filename != "avatar.png"]
-    if output == "image" and not image_files:
+        box, files = await build_analyze(cached, challenge, level, text_only=text_only, after=after)
+    note_read_age(box, cached)
+    if output == "image" and not files:
         output = "both"          # nothing rendered, so text is all there is
-    view = ResultsView(interaction.user.id, mode, target=target, stretch=stretch, page=page,
-                       difficulty=difficulty, output=output, challenge=challenge, min_level=min_level,
-                       credits=credits, focus=focus, level=level, region=cached.region, picks=page_picks(cached, mode))
     ephemeral = private_only(interaction)
     if output == "image":
         # the picture stands alone: buttons only travel with the text
-        await deliver(interaction, ephemeral, embed=None, files=image_files, view=None)
-    elif output == "embed":
-        view.message = await deliver(interaction, ephemeral, embed=embed, files=[f for f in files if f.filename == "avatar.png"], view=view)
-    else:
-        view.message = await deliver(interaction, ephemeral, embed=embed, files=files, view=view)
+        await deliver(interaction, ephemeral, files=files, view=None)
+        return
+    view = ResultsView(interaction.user.id, mode, page=page, output=output, picks=page_picks(cached, mode), **state).holding(box)
+    view.message = await deliver(interaction, ephemeral, files=files, view=view)
 
 
 async def run_view_command(interaction: discord.Interaction, mode: str, failure: str, **state) -> None:
@@ -436,7 +444,7 @@ async def run_view_command(interaction: discord.Interaction, mode: str, failure:
         await show_results(interaction, cached, mode, **state)
     except Exception as error:
         try:
-            await interaction.edit_original_response(**await failure_reply(interaction, failure, error), embed=None, attachments=[])
+            await cards.edit(interaction, [], (await failure_reply(interaction, failure, error))["view"])
         except discord.HTTPException:
             pass
 
@@ -470,8 +478,7 @@ async def build_in_time(interaction: discord.Interaction, build, cached: Optiona
             "/%s for user %s failed after running out of time", command, interaction.user.id, exc_info=done.exception()))
         logger.warning("/%s for user %s took over %ss to build; told them to try again", command, interaction.user.id, BUILD_LIMIT)
         try:
-            await interaction.edit_original_response(content="That took too long to put together. Please try again in a moment.",
-                                                     embed=None, attachments=[], view=None)
+            await cards.edit(interaction, [], cards.notice("", "That took too long to put together. Please try again in a moment."))
         except discord.HTTPException:
             pass
         return None
@@ -480,7 +487,7 @@ async def build_in_time(interaction: discord.Interaction, build, cached: Optiona
 async def run_simple_command(interaction: discord.Interaction, failure: str, build, *, ephemeral: bool = False) -> None:
     """Defer, make sure the analysis is loaded, then send whatever `build(cached)` returns.
 
-    `build` is an async callable returning (embed, files, view); the view may be None.
+    `build` is an async callable returning ``(None, files, layout)``.
 
     :param interaction: The Discord interaction the command arrived on.
     :type interaction: discord.Interaction
@@ -498,13 +505,13 @@ async def run_simple_command(interaction: discord.Interaction, failure: str, bui
         built = await build_in_time(interaction, build, cached)
         if built is None:
             return
-        embed, files, view = built
-        note_read_age(embed, cached)
-        message = await deliver(interaction, ephemeral, embed=embed, files=files or [], view=view)
+        _, files, view = built
+        note_read_age(view, cached)
+        message = await deliver(interaction, ephemeral, files=files or [], view=view)
         if view is not None and hasattr(view, "message"):
             view.message = message
     except Exception as error:
         try:
-            await interaction.edit_original_response(**await failure_reply(interaction, failure, error), embed=None, attachments=[])
+            await cards.edit(interaction, [], (await failure_reply(interaction, failure, error))["view"])
         except discord.HTTPException:
             pass

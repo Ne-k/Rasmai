@@ -7,9 +7,10 @@ import logging
 from rasmai.bot.state.cache import ANALYSIS_TTL, CachedAnalysis, cache_put
 from rasmai.bot.state.forget import swept_if_deleted
 from rasmai.errors import expected
-from rasmai.bot.core import relink_reply, relink_told, watch
+from rasmai.bot.core import relink_notice, relink_told, watch
 from rasmai.bot.tasks.chart_db import resolve_unknown_later
 from rasmai.bot.tasks.presence import maintenance_at
+from rasmai.bot.ui import cards
 from rasmai.bot.ui.formatting import stamp
 from rasmai.bot.state.snapshots import analyzer_from_snapshot, collect_judgements, record_plays
 from rasmai.scraping.scraper import SessionRejected, MaimaiRatingAnalyzer
@@ -94,8 +95,7 @@ async def _stale_analysis(interaction: discord.Interaction, user_id: str, accoun
     try:
         if isinstance(error, SessionRejected):
             # one message for it, the relink one, rather than this note and then the reminder after the command
-            text, view = relink_reply(account.get("sessionExpired") or datetime.now().isoformat(timespec="seconds"), when)
-            await interaction.followup.send(text, view=view, ephemeral=True)
+            await interaction.followup.send(view=relink_notice(account.get("sessionExpired") or datetime.now().isoformat(timespec="seconds"), when), ephemeral=True)
             relink_told(interaction)
         else:
             await interaction.followup.send(f"{public_reason(error)}\n-# Showing your last read from {when} instead. Try `/refresh` later.", ephemeral=True)
@@ -282,18 +282,17 @@ def human_age(moment: Optional[datetime]) -> str:
     return f"{hours // 24} days ago"
 
 
-def note_read_age(embed: Optional[discord.Embed], cached: Optional[CachedAnalysis]) -> None:
+def note_read_age(reply: Any, cached: Optional[CachedAnalysis]) -> None:
     """Say in the footer when the scores behind a reply were read, when they were not read just now.
 
-    :param embed: The embed being built.
-    :type embed: Optional[discord.Embed]
+    :param reply: The card or the view holding it.
+    :type reply: Any
     :param cached: The player's analysis, held in memory.
     :type cached: Optional[CachedAnalysis]
     """
-    if embed is None or cached is None:
+    if reply is None or cached is None:
         return
     read_at = cached.extras.get("read_at")
     if not isinstance(read_at, datetime):
         return
-    current = getattr(getattr(embed, "footer", None), "text", None) or ""
-    embed.set_footer(text=(f"{current} · " if current else "") + f"scores as read {human_age(read_at)} · /refresh reads them again")
+    cards.footnote(reply, f"scores as read {human_age(read_at)} · /refresh reads them again")

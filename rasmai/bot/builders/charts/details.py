@@ -12,22 +12,21 @@ from rasmai.bot.ui import emoji
 from rasmai.scraping import wiki
 
 
-def unlock_field(embed: discord.Embed, page: Dict[str, Any], cached: Optional[CachedAnalysis] = None) -> None:
-    """The wiki's unlock notes as one field, when it has any.
+def unlock_text(page: Dict[str, Any], cached: Optional[CachedAnalysis] = None) -> str:
+    """The wiki's unlock notes as one of a card's texts, or "" when it has none.
 
     A note that names one of the player's own areas gets their distance there under it, so
     "reach 5,000 km in X" comes with how far along X they are.
 
-    :param embed: The embed being built.
-    :type embed: discord.Embed
-    :param page: Which page to show, counting from zero.
+    :param page: What the wiki holds for the song.
     :type page: Dict[str, Any]
     :param cached: The player's analysis, held in memory.
     :type cached: Optional[CachedAnalysis]
+    :rtype: str
     """
     lines = [str(line) for line in page.get("unlock") or []]
     if not lines:
-        return
+        return ""
     summary = None
     if cached is not None and getattr(cached.analyzer, "events_data", None):
         from rasmai.bot.builders.areas import area_summary
@@ -46,7 +45,7 @@ def unlock_field(embed: discord.Embed, page: Dict[str, Any], cached: Optional[Ca
                 standing += f", next reward at {int(area['milestone']):,} km"
             from rasmai.bot.builders.areas import area_title
             out.append(f"-# ↳ [you in {area_title(area)}: {standing}]({area_url(area['name'])})")
-    embed.add_field(name="How to unlock", value=_fit(out), inline=False)
+    return "**How to unlock**\n" + _fit(out)
 
 
 def video_button(ref: ChartRef, videos: Dict[Tuple[str, str], str], both_types: bool, row: int = 4) -> discord.ui.Button:
@@ -186,20 +185,20 @@ def _chart_credit(ref: ChartRef) -> str:
     return "\n-# " + " · ".join(parts) if parts else ""
 
 
-def _pattern_field(embed: discord.Embed, cached: Optional[CachedAnalysis], ref: ChartRef) -> None:
-    """The patterns mai-notes' editors put on this chart, marked where the player scores below their own curve on them.
+def _pattern_text(cached: Optional[CachedAnalysis], ref: ChartRef) -> str:
+    """The patterns mai-notes' editors put on this chart, marked where the player scores below their own curve on them, as
+    one of a card's texts, or "" when it has none.
 
-    :param embed: The embed being built.
-    :type embed: discord.Embed
     :param cached: The player's analysis, held in memory.
     :type cached: Optional[CachedAnalysis]
     :param ref: The chart being shown.
     :type ref: ChartRef
+    :rtype: str
     """
     from rasmai.engine import insights
     tags = insights.chart_tags(ref)
     if not tags:
-        return
+        return ""
     offsets = {}
     if cached is not None and getattr(cached.analyzer, "play_profile", None):
         offsets = {t["label"]: float(t["offset"]) for t in (cached.analyzer.play_profile.traits or [])}
@@ -217,22 +216,25 @@ def _pattern_field(embed: discord.Embed, cached: Optional[CachedAnalysis], ref: 
         lines.append(("-# from the chart itself · " if any(t["community"] for t in tags) else "-# ") + " · ".join(parts))
     lines.append("-# know these before the run, and afterwards ask which of them cost you"
                  + (" · `/charts pattern:` lists every chart with one" if any(t["community"] for t in tags) else ""))
-    embed.add_field(name="What it asks of you", value=_fit(lines), inline=False)
+    return "**What it asks of you**\n" + _fit(lines)
 
 
-def _song_chart_line(ref: ChartRef, row: Dict[str, Any], designer: str, stats: bool = True) -> str:
-    """One chart of the song, as a line of the /song embed. Without `stats` it is the chart's link alone, for a reply whose
-    card already shows the figures.
+def _song_chart_line(ref: ChartRef, row: Dict[str, Any], designer: str, stats: bool = True, kind: str = "") -> str:
+    """One chart of the song, as a row of the song card. Without `stats` it is the chart's link and the player's best alone,
+    for a reply whose picture already shows the figures.
 
     :param ref: The chart being shown.
     :type ref: ChartRef
     :param row: One row of the table.
     :type row: Dict[str, Any]
+    :param kind: The chart type to name beside the link, for a song with both.
+    :type kind: str
     :rtype: str
     """
     head = f"{emoji.difficulty(ref.difficulty)} [**{TIER_NAMES.get(ref.difficulty, ref.difficulty.upper())} {ref.level}**]({chart_url(ref.title, ref.chart_type, ref.difficulty, ref.cover)})".strip()
+    head += f" {kind}" if kind else ""
     if not stats:
-        return head
+        return head + (f"\n-# you: **{row['accuracy']:.4f}%** {row['rank']}" if row.get("played") else "")
     facts = [f"const {ref.constant:.1f}"]
     if ref.notes:
         facts.append(f"{ref.notes:,} notes")

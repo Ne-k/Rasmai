@@ -1,12 +1,13 @@
 from typing import Any, Dict, List, Optional, Tuple
+import re
 
 import discord
-from rasmai.bot.ui import palette
+from rasmai.bot.ui import cards, palette
 
 from rasmai.bot.state.cache import CachedAnalysis, cache_get
-from rasmai.bot.ui.formatting import TIER_SHORT, _fit, add_link_run, chart_link, level_text, message_files, stamp, today
+from rasmai.bot.ui.formatting import TIER_SHORT, chart_link, image_files, level_text, stamp, today
 from rasmai.bot.ui import emoji
-from rasmai.bot.ui.views import PagedView, from_cache
+from rasmai.bot.ui.views import PagedLayout, from_cache
 from rasmai.storage.db import count_play_history
 from rasmai.images.render import cover_html_factory
 from rasmai.images.pages import recent_image_html, recent_pages
@@ -15,7 +16,7 @@ from rasmai.bot.builders.history.plays import _day_label, _short_day, recent_pla
 
 
 async def build_recent(cached: CachedAnalysis, owner_id: Optional[int] = None, page: int = 0
-                       ) -> Tuple[discord.Embed, List[discord.File], Optional[discord.ui.View]]:
+                       ) -> Tuple[None, List[discord.File], discord.ui.LayoutView]:
     from rasmai.bot.builders.results import _image
     a = cached.analyzer
     player = a.player
@@ -40,19 +41,20 @@ async def build_recent(cached: CachedAnalysis, owner_id: Optional[int] = None, p
             split[page], player.name, cached.start_rating, player.avatar_base64, cover_html_factory(a.jacket_path), pbs, date_text=today(),
             page=page, pages=pages, total=len(plays), span=len(days),
         ))
-    files, avatar_url = message_files(player, shot, "rasmai-recent.png")
+    files = image_files(shot, "rasmai-recent.png")
     drawn = shot is not None
-    embed = discord.Embed(title="Recent plays", color=palette.LOOKUP)
-    embed.set_author(name=player.name, icon_url=avatar_url)
+    above = discord.utils.escape_markdown(player.name)
     if not plays:
-        embed.description = "No recent plays on the account yet."
-        return embed, files, None
+        return None, files, cards.wrap(cards.card(palette.LOOKUP, "Recent plays", "No recent plays on the account yet.", above=above))
     scored = [p["achievement"] for p in plays if p["achievement"] is not None]
     average = sum(scored) / len(scored) if scored else 0.0
     b50_hits = sum(1 for p in plays if p["in_b50"])
-    if not drawn:
-        embed.description = (f"**{len(plays)}** plays across **{len(days)}** day{'s' if len(days) != 1 else ''} · "
-                             f"**{pbs}** new best{'s' if pbs != 1 else ''} · {b50_hits} on best-50 charts · average **{average:.2f}%**")
+    summary = "" if drawn else (f"**{len(plays)}** plays across **{len(days)}** day{'s' if len(days) != 1 else ''} · "
+                                f"**{pbs}** new best{'s' if pbs != 1 else ''} · {b50_hits} on best-50 charts · average **{average:.2f}%**")
+    box = cards.card(palette.LOOKUP, "Recent plays", summary, above=above)
+    cards.add(box, discord.ui.Separator())
+    rows: List[str] = []
+    held: List[int] = []        # plays in each row, to count what the rows left off held
     for label, group, _whole in split[page]:
         lines = []
         for p in group:
@@ -67,22 +69,34 @@ async def build_recent(cached: CachedAnalysis, owner_id: Optional[int] = None, p
             lines.append(f"{clock} {chart_link(p['title'], p['chart_type'], p['difficulty'], p.get('cover', ''), limit=16)} {flags}\n-# {short} {level_text(p['level'], p.get('constant'))} · {score}")
         name = f"{_short_day(label)} · {len(group)}"
         if drawn:
-            add_link_run(embed, name, lines)
+            # a column of link lines wraps at every title; a run reads across the card, cut back to what leads up to each link
+            links = [re.sub(r"^` +", "`", m.group(0)) for m in (re.match(r".*?\]\([^)]*\)", line) for line in lines) if m]
+            rows.append(f"**{name}**\n" + " · ".join(links))
+            held.append(len(group))
             continue
-        # six plays to a field, side by side, keep each under Discord's 1024 characters, so a long day loses none of its plays
+        # six plays to a row, so a page too long for one message loses a few plays at its end rather than a whole day
         for at in range(0, len(lines), 6):
-            value = _fit(lines[at:at + 6])
-            if len(embed.fields) < 25 and len(embed) + len(name) + len(value) <= 6000:
-                embed.add_field(name=name if not at else f"{_short_day(label)} · continued", value=value, inline=True)
+            rows.append(f"**{name if not at else f'{_short_day(label)} · continued'}**\n" + "\n".join(lines[at:at + 6]))
+            held.append(len(lines[at:at + 6]))
     stored = count_play_history(cached.user_id)
     kept = f" · {stored} plays kept in your history" if stored else ""
     legend = "" if drawn else "PB = matches your current best · B50 = counts toward your rating · "
-    embed.set_footer(text=(f"page {page + 1}/{pages} · " if pages > 1 else "") + f"{legend}days are JST{kept}")
-    view = RecentView(owner_id, shown, page, pages, from_cache(owner_id, lambda c, p: build_recent(c, owner_id, p))) if owner_id is not None else None
-    return embed, files, view
+    draw = from_cache(owner_id, lambda c, p: build_recent(c, owner_id, p)) if owner_id is not None else None
+    view = RecentView(owner_id, shown, page, pages, draw) if owner_id is not None else cards.wrap()
+    missed = sum(held[cards.listing(box, rows, after=1 + 2 + (4 if pages > 1 else 0) + 2):])
+    cards.image(box, *files)
+    cards.footer(box, (f"page {page + 1}/{pages} · " if pages > 1 else "") + f"{legend}days are JST{kept}",
+                 f"{missed} more play{'s' if missed != 1 else ''} not shown" if missed else "")
+    if owner_id is None:
+        view.add_item(box)
+        return None, files, view
+    cards.controls(box, *view.pager)
+    cards.controls(box, view.menu)
+    view.add_item(box)
+    return None, files, view
 
 
-class RecentView(PagedView):
+class RecentView(PagedLayout):
     """Pages of the recent list, and a menu to open any play on the page in full, judgements and all."""
 
     def __init__(self, owner_id: int, plays: List[Dict[str, Any]], page: int, pages: int, draw):
@@ -93,9 +107,9 @@ class RecentView(PagedView):
             score = f"{p['achievement']:.4f}% {p['rank']}" if p["achievement"] is not None else "—"
             options.append(discord.SelectOption(label=f"{p['position']}. {p['title']}"[:100], value=str(p["position"]),
                                                 description=f"{short} {p['level']} · {score} · {p['day']} {p['time']}"[:100]))
-        menu = discord.ui.Select(placeholder="Open a play in full: judgements and what each note type cost", options=options, row=1)
+        menu = discord.ui.Select(placeholder="Open a play in full: judgements and what each note type cost", options=options, )
         menu.callback = self._open(menu)
-        self.add_item(menu)
+        self.menu = menu
 
     def _open(self, menu: discord.ui.Select):
         async def callback(interaction: discord.Interaction) -> None:
@@ -105,11 +119,11 @@ class RecentView(PagedView):
                 await interaction.followup.send("Those results have expired - run the command again.", ephemeral=True)
                 return
             try:
-                embed, files, view = await build_lastplay(cached, self.owner_id, int(menu.values[0]))
+                _, files, view = await build_lastplay(cached, self.owner_id, int(menu.values[0]))
             except Exception as error:
                 await play_failed(interaction, self.owner_id, error, "playlog detail failed")
                 return
-            await interaction.edit_original_response(embed=embed, attachments=files, view=view)
+            await cards.edit(interaction, files, view)
             if view is not None:
                 view.message = self.message
         return callback

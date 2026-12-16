@@ -240,7 +240,8 @@ def _button():
         async def built():
             return SongView(1, ref.title, [ref], [{"played": False}], 0, last_play=3)
         view = asyncio.run(built())
-        bottom = [item for item in view.children if item.row == 4]
+        # the chart page's last row is the row of actions under its chart buttons
+        bottom = view.actions
         labels = [getattr(item, "label", "") for item in bottom]
         # Preview is switched off on the chart page until it is tested; when it goes back, it must fit the row with the rest
         if "Preview" in labels or len(bottom) > 5:
@@ -525,9 +526,10 @@ def _video_button():
 
         async def built():
             return SongView(1, ref.title, [ref], [{"played": False}], 0, last_play=3)
-        rows = [(getattr(item, "label", ""), item.row) for item in asyncio.run(built()).children]
+        view = asyncio.run(built())
+        rows = [getattr(item, "label", "") for item in view.charts + view.actions]
         # Video is off in views.py for now, so the page must not offer it; flip the `in` back to `not in` when the button returns
-        if ("Video", 3) in rows or sum(1 for _, row in rows if row == 4) > 5:
+        if "Video" in rows or len(view.actions) > 5:
             problems.append(f"the chart page offers Video while it is off, or its last row is over five places: {rows}")
         if not shutil.which("ffmpeg"):
             return problems

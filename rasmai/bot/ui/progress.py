@@ -5,6 +5,7 @@ import time
 
 import discord
 
+from rasmai.bot.ui import cards
 from rasmai.config import PROGRESS_EDITS_PER_SECOND
 
 logger = logging.getLogger(__name__)
@@ -174,8 +175,12 @@ class Progress:
             return
         self._dirty = False
         self._last_edit = time.monotonic()
+        # a reply that is a card takes no content, so over one the bar is a card's text; over anything else it stays plain,
+        # which either kind of reply can then replace
+        said = self.render()
+        shown = {"view": cards.wrap(said)} if cards.on_card(self.interaction) else {"content": said, "embed": None, "view": None}
         try:
-            await self.interaction.edit_original_response(content=self.render(), embed=None, attachments=[], view=None)
+            await self.interaction.edit_original_response(attachments=[], **shown)
         except discord.HTTPException as error:
             logger.debug(f"progress edit skipped: {error}")
 

@@ -1,16 +1,16 @@
-from typing import Dict, Iterable, List, Optional, Set
+from typing import Dict, Iterable, List, Optional, Set, Union
 import asyncio
 import logging
 import time
 
 import aiohttp
 import discord
-from rasmai.bot.ui import palette
+from rasmai.bot.ui import cards, palette
 from discord import app_commands
 
 from rasmai.bot.core import bot, cannot_see_channel, news_watch, server_invite_url
 from rasmai.bot.tasks.news import NO_MENTIONS, all_sources, load_sources
-from rasmai.bot.ui.views import OwnerOnlyView
+from rasmai.bot.ui.views import OwnerOnlyLayout
 from rasmai.config import ADMIN_USER_ID, CONTROL_GUILD_ID
 from rasmai.scraping import news as feeds
 from rasmai.scraping.news import SOURCES, Source
@@ -66,27 +66,29 @@ def _channel_label(guild: discord.Guild, channel_id: str) -> str:
     return f"#{channel.name}" if channel is not None else "A deleted channel"
 
 
-async def _reply(interaction: discord.Interaction, text: str, view: Optional[discord.ui.View] = None) -> None:
-    """Answer only the person who asked, and never let anything in the text ping anyone."""
+async def _reply(interaction: discord.Interaction, text: Optional[str], view: Optional[Union[discord.ui.View, discord.ui.LayoutView]] = None) -> None:
+    """Answer only the person who asked, and never let anything in the text ping anyone. A reply that is a card holds its own words, so ``text`` is None."""
     options = {"ephemeral": True, "allowed_mentions": NO_MENTIONS}
     if view is not None:
         options["view"] = view
+    words = [text] if text else []
     if interaction.response.is_done():
-        await interaction.followup.send(text, **options)
+        await interaction.followup.send(*words, **options)
     else:
-        await interaction.response.send_message(text, **options)
+        await interaction.response.send_message(*words, **options)
 
 
 async def _ask_for_permission(interaction: discord.Interaction, channel: discord.TextChannel) -> None:
     """The bot cannot give itself a permission, so say what to do: a fresh invite link for this server, or the permission by hand."""
-    view = discord.ui.View()
-    view.add_item(discord.ui.Button(label="Give Rasmai Manage Webhooks", url=server_invite_url(channel.guild.id, channel.guild.me.guild_permissions)))
+    button = discord.ui.Button(label="Give Rasmai Manage Webhooks", url=server_invite_url(channel.guild.id, channel.guild.me.guild_permissions))
     await _reply(
-        interaction,
-        f"I need **Manage Webhooks** to post news in {channel.mention}. Either:\n"
-        "- Someone with **Manage Server** uses the button below to add me again with it (nothing else changes)\n"
-        f"- Or give my role **Manage Webhooks** in Server Settings > Roles, or in {channel.mention}'s permissions\n"
-        "Then try again.", view)
+        interaction, None,
+        cards.notice(
+            "",
+            f"I need **Manage Webhooks** to post news in {channel.mention}. Either:\n"
+            "- Someone with **Manage Server** uses the button below to add me again with it (nothing else changes)\n"
+            f"- Or give my role **Manage Webhooks** in Server Settings > Roles, or in {channel.mention}'s permissions\n"
+            "Then try again.", buttons=[button]))
 
 
 async def _webhook_for(channel: discord.TextChannel) -> str:
@@ -270,7 +272,7 @@ class TestPosts(discord.ui.Modal, title="Send test posts"):
         await self.menu.send_test(interaction, self.key, self.count.value)
 
 
-class MaimaiOnly(OwnerOnlyView):
+class MaimaiOnly(OwnerOnlyLayout):
     """Which of a channel's accounts send it only their posts about maimai, applied as soon as they are picked."""
 
     def __init__(self, menu: "SubscribeMenu"):
@@ -280,7 +282,8 @@ class MaimaiOnly(OwnerOnlyView):
         self.pick = discord.ui.Select(placeholder="Only maimai posts from...", min_values=0, max_values=max(1, len(menu.current)),
                                       options=[discord.SelectOption(label=_name(key, plain=True)[:100], value=key, default=key in on) for key in menu.current[:MAX_CHOICES]])
         self.pick.callback = self.choose
-        self.add_item(self.pick)
+        self.said = discord.ui.TextDisplay(f"Pick the accounts that should send {menu.channel.mention} only their posts about maimai.")
+        self.add_item(cards.controls(discord.ui.Container(self.said, accent_colour=palette.LOOKUP), self.pick))
 
     async def choose(self, interaction: discord.Interaction) -> None:
         menu, channel = self.menu, self.menu.channel
@@ -295,15 +298,17 @@ class MaimaiOnly(OwnerOnlyView):
         await menu.reload()
         text = (f"{channel.mention} now gets only the maimai posts from {_names(chosen)}, and everything from the rest."
                 if chosen else f"{channel.mention} now gets every post from all its accounts.")
-        await interaction.response.edit_message(content=text, view=self, allowed_mentions=NO_MENTIONS)
+        self.said.content = text
+        await interaction.response.edit_message(view=self, allowed_mentions=NO_MENTIONS)
         if menu.message is not None:
+            menu.draw()
             try:
-                await menu.message.edit(embed=menu.embed(), view=menu)       # the menu's list shows the change too
+                await menu.message.edit(view=menu)       # the menu's list shows the change too
             except discord.HTTPException:
                 pass
 
 
-class SubscribeMenu(OwnerOnlyView):
+class SubscribeMenu(OwnerOnlyLayout):
     """Where the news goes and from which accounts: a channel, the accounts ticked for it, and Save.
 
     Picking a channel that already gets news ticks what it follows, so this is also where accounts are switched on and off.
@@ -320,19 +325,22 @@ class SubscribeMenu(OwnerOnlyView):
         self.current: List[str] = []
         self.added: Dict[str, Source] = {}      # typed in here and not followed by any channel yet
         self.filtered: Dict[str, Set[str]] = {}     # for each channel here, the accounts it gets only the maimai posts of
-        self.where = discord.ui.ChannelSelect(placeholder="Pick a channel", channel_types=CHANNEL_TYPES, row=0)
-        self.which = discord.ui.Select(placeholder="Pick the accounts", min_values=0, row=1)
-        self.save = discord.ui.Button(label="Save", style=discord.ButtonStyle.success, row=2, disabled=True)
-        self.test = discord.ui.Select(placeholder="Send a test post from...", row=4, disabled=True)
-        self.add = discord.ui.Button(label="Add an account", style=discord.ButtonStyle.secondary, row=2)
-        self.only = discord.ui.Button(label="Maimai posts only...", style=discord.ButtonStyle.secondary, row=2, disabled=True)
+        self.where = discord.ui.ChannelSelect(placeholder="Pick a channel", channel_types=CHANNEL_TYPES)
+        self.which = discord.ui.Select(placeholder="Pick the accounts", min_values=0)
+        self.save = discord.ui.Button(label="Save", style=discord.ButtonStyle.success, disabled=True)
+        self.test = discord.ui.Select(placeholder="Send a test post from...", disabled=True)
+        self.add = discord.ui.Button(label="Add an account", style=discord.ButtonStyle.secondary)
+        self.only = discord.ui.Button(label="Maimai posts only...", style=discord.ButtonStyle.secondary, disabled=True)
         self.only.callback = self.open_only
-        self.drop = discord.ui.Select(placeholder="Remove an added account", row=3)
+        self.drop = discord.ui.Select(placeholder="Remove an added account")
         self.where.callback, self.which.callback, self.save.callback, self.test.callback = self.pick_channel, self.pick_accounts, self.submit, self.pick_test
         self.add.callback, self.drop.callback = self.open_add, self.remove_account
-        for item in (self.where, self.which, self.save, self.add, self.only, self.drop, self.test):
-            self.add_item(item)
+        self.said, self.now = discord.ui.TextDisplay("## News"), discord.ui.TextDisplay("**Getting news now**")
+        box = cards.add(discord.ui.Container(accent_colour=palette.LOOKUP), self.said, discord.ui.Separator(), self.now)
+        cards.footer(box, f"Bluesky posts show up within a minute and X posts within about 5. They come through a webhook called \"{WEBHOOK_NAME}\".")
+        self.add_item(cards.controls(box, self.where, self.which, self.save, self.add, self.only, self.drop, self.test))
         self._fill(set(SOURCES))
+        self.draw()
 
     def choices(self) -> Dict[str, Source]:
         """The accounts the picker lists: the built-in ones, the ones a channel here follows, and the ones typed in here."""
@@ -357,18 +365,17 @@ class SubscribeMenu(OwnerOnlyView):
     def ticked(self) -> List[str]:
         return [option.value for option in self.which.options if option.default]
 
-    def embed(self, note: str = "") -> discord.Embed:
+    def draw(self, note: str = "") -> None:
+        """Write the card's words again from what the menu holds, with ``note`` under them."""
         lines = [self.INTRO]
         # what a channel gets is in the list below and in the ticks, so it is only said here when there is nothing to list
         if self.channel is not None and not self.current:
             lines.append(f"\n{self.channel.mention} doesn't get any news yet.")
         if note:
             lines.append("\n" + note)
-        embed = discord.Embed(title="News", description="\n".join(lines), color=palette.LOOKUP)
+        self.said.content = "## News\n" + "\n".join(lines)
         where = [f"<#{cid}>: {_names(keys, maimai_only=self.filtered.get(cid, set()))}" for cid, keys in self.following.items()]
-        embed.add_field(name="Getting news now", value="\n".join(where)[:1024] if where else "No channels yet.", inline=False)
-        embed.set_footer(text=f"Bluesky posts show up within a minute and X posts within about 5. They come through a webhook called \"{WEBHOOK_NAME}\".")
-        return embed
+        self.now.content = "**Getting news now**\n" + ("\n".join(where)[:1024] if where else "No channels yet.")
 
     async def pick_channel(self, interaction: discord.Interaction) -> None:
         chosen = self.where.values[0]
@@ -388,7 +395,8 @@ class SubscribeMenu(OwnerOnlyView):
         self._fill(set(self.current) or set(SOURCES))       # a channel that gets nothing yet starts with every built-in account ticked
         self.save.disabled = False
         self.test.disabled = self.only.disabled = not self.current
-        await interaction.response.edit_message(embed=self.embed(), view=self)
+        self.draw()
+        await interaction.response.edit_message(view=self)
 
     async def pick_accounts(self, interaction: discord.Interaction) -> None:
         chosen = set(self.which.values)
@@ -409,7 +417,8 @@ class SubscribeMenu(OwnerOnlyView):
         self.added = {key: source for key, source in self.added.items() if key not in all_sources()}
         self._fill(set(self.ticked))
         self.test.disabled = self.only.disabled = not self.current
-        await interaction.edit_original_response(embed=self.embed(done), view=self)
+        self.draw(done)
+        await cards.edit(interaction, [], self)
 
     async def reload(self) -> None:
         """Read again which channels here get news, from what, and which of it only about maimai."""
@@ -420,7 +429,7 @@ class SubscribeMenu(OwnerOnlyView):
         if self.channel is None or not self.current:
             await _reply(interaction, "Save a channel with at least one account first.")
             return
-        await _reply(interaction, f"Pick the accounts that should send {self.channel.mention} only their posts about maimai.", MaimaiOnly(self))
+        await _reply(interaction, None, MaimaiOnly(self))
 
     async def open_add(self, interaction: discord.Interaction) -> None:
         await interaction.response.send_modal(AddAccount(self))
@@ -459,7 +468,8 @@ class SubscribeMenu(OwnerOnlyView):
             return
         where = self.channel.mention if self.channel is not None else "the channel you pick"
         note = f"Added **{_name(key) if same else discord.utils.escape_markdown(source.label)}** and ticked it. Hit **Save** to start it in {where}."
-        await interaction.edit_original_response(embed=self.embed(note), view=self)
+        self.draw(note)
+        await cards.edit(interaction, [], self)
 
     async def remove_account(self, interaction: discord.Interaction) -> None:
         """Stop an added account in every channel here that gets it, or drop it from the list when no channel does yet."""
@@ -470,7 +480,8 @@ class SubscribeMenu(OwnerOnlyView):
         source = self.choices().get(key)
         if source is None or key in SOURCES:
             self._fill(set(self.ticked))
-            await interaction.edit_original_response(embed=self.embed("Nothing to remove - no channel here gets that account any more."), view=self)
+            self.draw("Nothing to remove - no channel here gets that account any more.")
+            await cards.edit(interaction, [], self)
             return
         removed, refused = [], []
         for channel_id, keys in self.following.items():
@@ -493,7 +504,8 @@ class SubscribeMenu(OwnerOnlyView):
         self._fill({k for k in self.ticked if k != key or k in self.current})
         note = f"Removed **{discord.utils.escape_markdown(source.label)}**" + (f" from {', '.join(removed)}" if removed else "") + "." + \
                (f" You need **Manage Webhooks** in {', '.join(refused)} to remove it there." if refused else "")
-        await interaction.edit_original_response(embed=self.embed(note), view=self)
+        self.draw(note)
+        await cards.edit(interaction, [], self)
 
     async def pick_test(self, interaction: discord.Interaction) -> None:
         """Ask how many posts to send from the account picked."""
@@ -532,18 +544,19 @@ class SubscribeMenu(OwnerOnlyView):
         await _reply(interaction, f"Sending the {what} to {self.channel.mention} so you can see how it looks. It can take a moment.")
 
 
-class UnsubscribeMenu(OwnerOnlyView):
+class UnsubscribeMenu(OwnerOnlyLayout):
     """Every channel here that gets news and from what, with a picker of channels to stop it in."""
 
     def __init__(self, owner_id: int, guild: discord.Guild, following: Dict[str, List[str]]):
         super().__init__(owner_id, timeout=MENU_TIMEOUT)
         self.guild, self.following = guild, following
-        self.which = discord.ui.Select(placeholder="Pick the channels to stop", row=0)
-        self.stop_button = discord.ui.Button(label="Stop news", style=discord.ButtonStyle.danger, row=1, disabled=True)
+        self.which = discord.ui.Select(placeholder="Pick the channels to stop")
+        self.stop_button = discord.ui.Button(label="Stop news", style=discord.ButtonStyle.danger, disabled=True)
         self.which.callback, self.stop_button.callback = self.pick, self.submit
-        self.add_item(self.which)
-        self.add_item(self.stop_button)
+        self.said = discord.ui.TextDisplay("## News in this server")
+        self.add_item(cards.controls(discord.ui.Container(self.said, accent_colour=palette.LOOKUP), self.which, self.stop_button))
         self._fill()
+        self.draw()
 
     def _fill(self) -> None:
         self.which.options = [discord.SelectOption(label=_channel_label(self.guild, cid)[:100], value=cid, description=_names(keys, plain=True)[:100])
@@ -553,7 +566,8 @@ class UnsubscribeMenu(OwnerOnlyView):
         if not self.which.options:
             self.which.options = [discord.SelectOption(label="Nothing left", value="none")]       # a select needs one, even greyed out
 
-    def embed(self, note: str = "") -> discord.Embed:
+    def draw(self, note: str = "") -> None:
+        """Write the card's words again from the channels the menu holds, with ``note`` under them."""
         if self.following:
             lines = [f"<#{cid}>: {_names(keys)}" for cid, keys in self.following.items()]
             lines.append("\nPick the channels to stop. To turn single accounts on or off, use `/news subscribe` and pick the channel.")
@@ -561,7 +575,7 @@ class UnsubscribeMenu(OwnerOnlyView):
             lines = ["No channels here get news right now. Use `/news subscribe` to set one up."]
         if note:
             lines.append("\n" + note)
-        return discord.Embed(title="News in this server", description="\n".join(lines), color=palette.LOOKUP)
+        self.said.content = "## News in this server\n" + "\n".join(lines)
 
     async def pick(self, interaction: discord.Interaction) -> None:
         chosen = set(self.which.values)
@@ -585,7 +599,8 @@ class UnsubscribeMenu(OwnerOnlyView):
         self._fill()
         note = (f"Stopped news in {', '.join(stopped)}." if stopped else "") + \
                (f" You need **Manage Webhooks** in {', '.join(refused)} to stop it there." if refused else "")
-        await interaction.edit_original_response(embed=self.embed(note.strip()), view=self)
+        self.draw(note.strip())
+        await cards.edit(interaction, [], self)
 
 
 # the group's default permission is only where Discord starts: a server can let anyone run the commands in its settings, so it is checked here too
@@ -597,7 +612,8 @@ async def subscribe(interaction: discord.Interaction, previous: app_commands.Ran
     following = await asyncio.to_thread(guild_news, str(interaction.guild_id))
     menu = SubscribeMenu(interaction.user.id, interaction.guild_id or 0, following, previous)
     menu.filtered = await asyncio.to_thread(guild_maimai_only, str(interaction.guild_id))
-    await interaction.response.send_message(embed=menu.embed(), view=menu, ephemeral=True, allowed_mentions=NO_MENTIONS)
+    menu.draw()
+    await interaction.response.send_message(view=menu, ephemeral=True, allowed_mentions=NO_MENTIONS)
     menu.message = await interaction.original_response()
 
 
@@ -610,7 +626,7 @@ async def unsubscribe(interaction: discord.Interaction):
         await _reply(interaction, "No channels here get news right now. Use `/news subscribe` to set one up.")
         return
     menu = UnsubscribeMenu(interaction.user.id, interaction.guild, following)
-    await interaction.response.send_message(embed=menu.embed(), view=menu, ephemeral=True, allowed_mentions=NO_MENTIONS)
+    await interaction.response.send_message(view=menu, ephemeral=True, allowed_mentions=NO_MENTIONS)
     menu.message = await interaction.original_response()
 
 

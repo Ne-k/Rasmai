@@ -11,8 +11,9 @@ import discord
 from rasmai.bot.core import try_render
 from rasmai.bot.state.cache import cache_get
 from rasmai.bot.state.snapshots import snapshot_charts
+from rasmai.bot.ui import cards, palette
 from rasmai.bot.ui.formatting import TIER_SHORT, today
-from rasmai.bot.ui.views import OwnerOnlyView
+from rasmai.bot.ui.views import OwnerOnlyLayout
 from rasmai.config import get_public_base_url
 from rasmai.engine.analysis import loose_title, rank_for
 from rasmai.images.pages import favorites_image_html
@@ -342,59 +343,64 @@ async def _show(interaction: discord.Interaction, owner_id: int, choose=lambda p
     shot = await try_render(await asyncio.to_thread(favorites_image_html, board.songs, board.name, board.avatar,
                                                     cover_html_factory(board.jacket_path), today()))
     lost = lost_text(done) if done.lost else None
-    view = FavoritesView(owner_id, board.added)
     if shot is None:
-        head = f"{lost}\n\n" if lost else ""
-        content, files = head + tracker_text(board, 2000 - len(head)), []
+        files = []
+        box = cards.add(discord.ui.Container(accent_colour=palette.PLAYER), lost, tracker_text(board, 2000 - len(lost or "")))
     else:
-        content, files = lost, [discord.File(io.BytesIO(shot), filename="rasmai-favorites.png", description=alt_text(board))]
-    view.message = await interaction.edit_original_response(content=content, embeds=[], attachments=files, view=view)
+        files = [discord.File(io.BytesIO(shot), filename="rasmai-favorites.png", description=alt_text(board))]
+        box = cards.image(cards.add(cards.card(palette.PLAYER, "Favorites on DX NET", read_note(len(board.songs))), discord.ui.Separator(), lost),
+                          *files)
+    view = FavoritesView(owner_id, board.added, box)
+    view.message = await cards.edit(interaction, files, view)
 
 
-class FavoritesAgreeView(OwnerOnlyView):
+class FavoritesAgreeView(OwnerOnlyLayout):
     """The favorites agreement's two answers."""
 
-    def __init__(self, owner_id: int):
+    def __init__(self, owner_id: int, again: bool = False):
         super().__init__(owner_id, timeout=600)
-        self.add_item(discord.ui.Button(label="Favorites privacy", style=discord.ButtonStyle.link, url=f"{get_public_base_url()}/privacy/favorites/"))
+        self.agree = discord.ui.Button(label="I agree, turn it on", style=discord.ButtonStyle.success)
+        self.decline = discord.ui.Button(label="No thanks", style=discord.ButtonStyle.secondary)
+        self.agree.callback, self.decline.callback = self._agree, self._decline
+        words = ("-# The wording changed since you agreed, so Rasmai is asking again.\n" if again else "") + AGREEMENT
+        privacy = discord.ui.Button(label="Favorites privacy", style=discord.ButtonStyle.link, url=f"{get_public_base_url()}/privacy/favorites/")
+        self.add_item(cards.controls(cards.add(discord.ui.Container(accent_colour=palette.WAIT), words), self.agree, self.decline, privacy))
 
-    @discord.ui.button(label="I agree, turn it on", style=discord.ButtonStyle.success)
-    async def agree(self, interaction: discord.Interaction, _button: discord.ui.Button) -> None:
+    async def _agree(self, interaction: discord.Interaction) -> None:
         await interaction.response.defer()
         await asyncio.to_thread(favorites_agree, str(self.owner_id))
         await _show(interaction, self.owner_id)
 
-    @discord.ui.button(label="No thanks", style=discord.ButtonStyle.secondary)
-    async def decline(self, interaction: discord.Interaction, _button: discord.ui.Button) -> None:
+    async def _decline(self, interaction: discord.Interaction) -> None:
         await interaction.response.defer()
         # an agreement to older wording goes too: saying no to the new one leaves nothing switched on
         left = len(await turn_off(str(self.owner_id)))
-        await interaction.edit_original_response(
-            content="Favorites stay off. Nothing was read or changed." + (
-                f" Rasmai had added {left} song{'s' if left != 1 else ''} to your favorites on DX NET. Any still there stay, and Rasmai no "
-                "longer knows which ones they were."
-                if left else ""), embed=None, view=None)
+        await cards.edit(interaction, [], cards.notice("Favorites stay off", "Nothing was read or changed." + (
+            f" Rasmai had added {left} song{'s' if left != 1 else ''} to your favorites on DX NET. Any still there stay, and Rasmai no "
+            "longer knows which ones they were."
+            if left else "")))
 
 
-class FavoritesView(OwnerOnlyView):
+class FavoritesView(OwnerOnlyLayout):
     """Under the tracker: take back some or all of the songs Rasmai added, or turn the feature off."""
 
-    def __init__(self, owner_id: int, added: List[Song], leaving: bool = False):
+    def __init__(self, owner_id: int, added: List[Song], box: discord.ui.Container, leaving: bool = False):
         super().__init__(owner_id, timeout=600)
         if added and not leaving:
             # shortcut: a menu holds 25 options, so past 25 added songs only the first 25 can be picked; the button still removes all
-            self.pick = discord.ui.Select(placeholder="Pick songs Rasmai added to remove", row=0, min_values=1, max_values=min(len(added), 25),
+            self.pick = discord.ui.Select(placeholder="Pick songs Rasmai added to remove", min_values=1, max_values=min(len(added), 25),
                                           options=[discord.SelectOption(label=title[:100], value=str(n)) for n, (title, _genre) in enumerate(added[:25])])
             self.pick.callback = self._remove_picked
-            self.add_item(self.pick)
+            cards.controls(box, self.pick)
+        buttons = []
         if added:
-            remove = discord.ui.Button(label="Remove the ones Rasmai added", row=1,
-                                       style=discord.ButtonStyle.primary if leaving else discord.ButtonStyle.secondary)
+            remove = discord.ui.Button(label="Remove the ones Rasmai added", style=discord.ButtonStyle.primary if leaving else discord.ButtonStyle.secondary)
             remove.callback = self._remove
-            self.add_item(remove)
-        off = discord.ui.Button(label="Turn off and leave them" if leaving else "Turn off", style=discord.ButtonStyle.danger, row=1)
+            buttons.append(remove)
+        off = discord.ui.Button(label="Turn off and leave them" if leaving else "Turn off", style=discord.ButtonStyle.danger)
         off.callback = self._off
-        self.add_item(off)
+        cards.controls(box, *buttons, off)
+        self.add_item(box)
         self.added, self.leaving = added, leaving
 
     async def _remove(self, interaction: discord.Interaction, only: Optional[List[Song]] = None) -> None:
@@ -411,16 +417,17 @@ class FavoritesView(OwnerOnlyView):
     async def _off(self, interaction: discord.Interaction) -> None:
         if self.added and not self.leaving:
             # turning off forgets which songs Rasmai added, so this is the last chance to take them back
-            await interaction.response.edit_message(
-                content=(f"Rasmai added {len(self.added)} of your favorites on DX NET. Turning this off leaves them there and forgets "
-                         "which ones they were. Remove them first?"),
-                embed=None, attachments=[], view=FavoritesView(self.owner_id, self.added, leaving=True))
+            words = (f"Rasmai added {len(self.added)} of your favorites on DX NET. Turning this off leaves them there and forgets "
+                     "which ones they were. Remove them first?")
+            view = FavoritesView(self.owner_id, self.added, cards.add(discord.ui.Container(accent_colour=palette.WAIT), words), leaving=True)
+            await interaction.response.edit_message(attachments=[], view=view)
+            view.message = self.message
+            self.stop()
             return
         await interaction.response.defer()
         await turn_off(str(self.owner_id))
-        await interaction.edit_original_response(
-            content="Favorites are off. Rasmai forgot the songs it added and your agreement. Your favorites on DX NET stay as they are.",
-            embed=None, attachments=[], view=None)
+        await cards.edit(interaction, [], cards.notice(
+            "Favorites are off", "Rasmai forgot the songs it added and your agreement. Your favorites on DX NET stay as they are."))
 
 
 async def open_favorites(interaction: discord.Interaction) -> None:
@@ -432,13 +439,12 @@ async def open_favorites(interaction: discord.Interaction) -> None:
     user_id = str(interaction.user.id)
     account = await asyncio.to_thread(get_connected_account, user_id, False)
     if not (account or {}).get("token"):
-        await interaction.edit_original_response(content="Favorites need a maimai DX NET sign-in, and this account has none. Run `/login` to link one.")
+        await cards.edit(interaction, [], cards.notice("", "Favorites need a maimai DX NET sign-in, and this account has none. Run `/login` to link one."))
         return
     if not await asyncio.to_thread(favorites_agreed, user_id):
         again = await asyncio.to_thread(favorites_agreement, user_id)
-        view = FavoritesAgreeView(interaction.user.id)
-        view.message = await interaction.edit_original_response(
-            content=("-# The wording changed since you agreed, so Rasmai is asking again.\n" if again else "") + AGREEMENT, view=view)
+        view = FavoritesAgreeView(interaction.user.id, bool(again))
+        view.message = await cards.edit(interaction, [], view)
         return
     await _show(interaction, interaction.user.id)
 

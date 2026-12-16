@@ -1,5 +1,5 @@
 from tools.checks import ROOT, check
-from tools.checks.stubs import stub_get
+from tools.checks.stubs import card_controls, card_text, stub_get
 
 
 @check("a public profile carries only what its owner turned on")
@@ -2280,8 +2280,7 @@ def _regions():
             problems.append(f"a Japan code was given a helper link, though it has no cookie to hand over: {jp_info['helperLink']}")
         def card(region):
             """Everything the card says, each page's words in turn."""
-            return [" ".join([page.title or "", page.description or ""] + [str(field.value) for field in page.fields])
-                    for page in build_login_walkthrough_pages(region, intl_info)]
+            return [" ".join(page) for page in build_login_walkthrough_pages(region, intl_info)]
         if not any(f"`{helper}`" in words for words in card("intl")):
             problems.append("the International /login card does not carry the helper link")
         # the instructions say where the extension is added from: the site's short address, which the site sends on to the store
@@ -2302,20 +2301,25 @@ def _regions():
         intl_pages = build_login_walkthrough_pages("intl", intl_info)
         shown = []
 
+        names = [name for name, _label, _way in LoginView.WAYS]
+
         def drawn(view):
-            ways = [item for item in view.children if item.row == 1]
-            return [button.disabled for button in ways], [item.url for item in view.children if "/connect/" in (getattr(item, "url", None) or "")]
+            ways = [item for item in card_controls(view) if getattr(item, "label", None) in names]
+            return [button.disabled for button in ways], [item.url for item in card_controls(view) if "/connect/" in (getattr(item, "url", None) or "")]
+
+        def heading(view):
+            return next((line for line in card_text(view).split("\n") if line.startswith("## ")), "")
 
         async def turn():
             view = LoginView(1, intl_info["connectUrl"], "intl", intl_pages)
             first = drawn(view)
 
-            async def edit_message(embed=None, view=None):
-                shown.append((embed.title, *drawn(view), view))
+            async def edit_message(view=None):
+                shown.append((heading(view), *drawn(view), view))
             press = types.SimpleNamespace(response=types.SimpleNamespace(edit_message=edit_message))
             for at in (2, 1, 0):
-                await [item for item in view.children if item.row == 1][at].callback(press)
-            return view, first, len(LoginView(1, intl_info["connectUrl"], "jp", build_login_walkthrough_pages("jp", jp_info)).children)
+                await [item for item in card_controls(view) if getattr(item, "label", None) in names][at].callback(press)
+            return view, first, len(card_controls(LoginView(1, intl_info["connectUrl"], "jp", build_login_walkthrough_pages("jp", jp_info))))
         import asyncio
         import types
         view, first, japan_buttons = asyncio.run(turn())
@@ -2324,10 +2328,10 @@ def _regions():
         # paste is on the page for pasting it and no other
         if len(intl_pages) != 3 or any("auto login" not in words for words in card("intl")) or [helper in words for words in card("intl")] != [False, True, False] \
                 or [intl_info["helperInstall"] in words for words in card("intl")] != [True, True, False]:
-            problems.append(f"the International /login card is not three pages, a way of linking each: {[p.title for p in intl_pages]}")
+            problems.append(f"the International /login card is not three pages, a way of linking each: {[p[0] for p in intl_pages]}")
         if first != ([True, False, False], [setup + "&way=extension"]) or [s[:3] for s in shown] != [
-                (intl_pages[2].title, [False, False, True], [setup + "&way=hand"]), (intl_pages[1].title, [False, True, False], [setup + "&way=paste"]),
-                (intl_pages[0].title, [True, False, False], [setup + "&way=extension"])] or any(s[3] is not view for s in shown):
+                (intl_pages[2][0], [False, False, True], [setup + "&way=hand"]), (intl_pages[1][0], [False, True, False], [setup + "&way=paste"]),
+                (intl_pages[0][0], [True, False, False], [setup + "&way=extension"])] or any(s[3] is not view for s in shown):
             problems.append(f"the /login card's buttons do not show each way's page in the same view, with its own link to the setup page: {first} {[s[:3] for s in shown]}")
         if len(build_login_walkthrough_pages("jp", jp_info)) != 1 or japan_buttons != 2:
             problems.append("the Japan /login card, which is one page, has ways to pick between")
@@ -2335,8 +2339,8 @@ def _regions():
         if any("/api/link/" in words for words in card("jp")):
             problems.append("the Japan /login card carries a helper link")
         # a Japan account gives Rasmai its password, and the command that deletes it is /delete-account: there is no /logout
-        from rasmai.bot.ui.formatting import build_login_done_embed
-        if "never reached" in build_login_done_embed("x", "jp").footer.text or "never reached" not in build_login_done_embed("x", "intl").footer.text \
+        from rasmai.bot.ui.formatting import build_login_done_card
+        if "never reached" in card_text(build_login_done_card("x", "jp")) or "never reached" not in card_text(build_login_done_card("x", "intl")) \
                 or any("/logout" in words for words in card("jp") + card("intl")):
             problems.append("a login card says a Japan account's password never reached the bot, or names /logout, a command there is none of")
         # the value pasted with its label, or with spaces around it, is the value
@@ -2541,7 +2545,7 @@ def _error_reports():
         # the person: a command's own failure, a command that raised, and a broken button all give them the id
         from rasmai.bot import core
         from rasmai.bot.builders.results import view
-        from rasmai.bot.ui.views import OwnerOnlyView
+        from rasmai.bot.ui.views import OwnerOnlyLayout
 
         class Response:
             def __init__(self):
@@ -2560,14 +2564,14 @@ def _error_reports():
         try:
             interaction = types.SimpleNamespace(user=types.SimpleNamespace(id=1), response=Response(), followup=None, command=None)
             reply = asyncio.run(view.failure_reply(interaction, "Couldn't look that up.", ValueError("bad page")))
-            if not re.search(r"send your error ID `[0-9A-F]{8}` along with it", reply["content"]):
-                problems.append(f"a command's failure told the person {reply['content']!r}")
+            if reply["content"] is not None or not re.search(r"send your error ID `[0-9A-F]{8}` along with it", card_text(reply["view"])):
+                problems.append(f"a command's failure told the person {card_text(reply['view'])!r}")
             interaction.command = types.SimpleNamespace(name="analyze", qualified_name="analyze")
             asyncio.run(core.on_app_command_error(interaction, discord.app_commands.CommandInvokeError(interaction.command, RuntimeError("boom"))))
             if not interaction.response.said or not re.search(r"send your error ID `[0-9A-F]{8}` along with it", interaction.response.said[-1]):
                 problems.append(f"a command that raised told the person {interaction.response.said}")
             errors._seen.clear()           # the button's report in full, not as a repeat of the command's above
-            menu = OwnerOnlyView(1, timeout=None)
+            menu = OwnerOnlyLayout(1, timeout=None)
             pressed = types.SimpleNamespace(user=types.SimpleNamespace(id=1), response=Response(), followup=None)
             asyncio.run(menu.on_error(pressed, RuntimeError("boom"), discord.ui.Button(label="Refresh")))
             if not pressed.response.said or not re.search(r"send your error ID `[0-9A-F]{8}` along with it", pressed.response.said[-1]):

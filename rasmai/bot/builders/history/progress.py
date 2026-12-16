@@ -4,11 +4,11 @@ import asyncio
 import logging
 
 import discord
-from rasmai.bot.ui import palette
+from rasmai.bot.ui import cards, palette
 
 from rasmai.engine.insights import plan_credits, rating_forecast
 from rasmai.bot.state.cache import CachedAnalysis
-from rasmai.bot.ui.formatting import message_files, stamp, today
+from rasmai.bot.ui.formatting import image_files, stamp, today
 from rasmai.storage.db import load_rating_history
 from rasmai.images.pages import progress_image_html
 
@@ -27,18 +27,16 @@ def _point_before(points: List[Dict[str, Any]], moment: datetime) -> Optional[Di
     return best
 
 
-async def build_progress(cached: CachedAnalysis) -> Tuple[discord.Embed, List[discord.File], None]:
+async def build_progress(cached: CachedAnalysis) -> Tuple[None, List[discord.File], discord.ui.LayoutView]:
     from rasmai.bot.builders.results import _image
     a = cached.analyzer
     player = a.player
     points = load_rating_history(cached.user_id)
-    embed = discord.Embed(title="Progress", color=palette.RATING)
+    above = discord.utils.escape_markdown(player.name)
     if len(points) < 2:
-        files, avatar_url = message_files(player, None, "")
-        embed.set_author(name=player.name, icon_url=avatar_url)
-        embed.description = (f"Rating **{player.rating}** recorded today as your first reading. "
-                             "Every `/analyze` after a session adds a point - come back after your next one to see the line.")
-        return embed, files, None
+        return None, [], cards.wrap(cards.card(palette.RATING, "Progress", (
+            f"Rating **{player.rating}** recorded today as your first reading. "
+            "Every `/analyze` after a session adds a point - come back after your next one to see the line."), above=above))
     now = datetime.now()
     latest = points[-1]
     deltas: List[Tuple[str, str]] = []
@@ -73,8 +71,7 @@ async def build_progress(cached: CachedAnalysis) -> Tuple[discord.Embed, List[di
     shot = await _image(cached, "progress", lambda: progress_image_html(
         points, deltas, player.name, player.avatar_base64, date_text=today(), forecast=outlook,
     ))
-    files, avatar_url = message_files(player, shot, "rasmai-progress.png")
-    embed.set_author(name=player.name, icon_url=avatar_url)
+    files = image_files(shot, "rasmai-progress.png")
     first = points[0]
     try:
         since = stamp(datetime.fromisoformat(str(first["recorded_at"])), "D")
@@ -85,15 +82,16 @@ async def build_progress(cached: CachedAnalysis) -> Tuple[discord.Embed, List[di
         lines = [f"First reading {since}"] if since else []
         if forecast and forecast.get("flat"):
             lines.append("`/session` or `/plan` is where the next points are.")
-        embed.description = "\n".join(lines) or None
-        embed.set_footer(text="a reading is taken on every /analyze")
-        return embed, files, None
-    embed.description = (f"**{latest['rating']}** now · **{int(latest['rating']) - int(first['rating']):+d}** since {since or 'the first reading'} "
-                         f"over **{max(0, int(latest['plays']) - int(first['plays']))}** plays · {len(points)} readings")
-    for label, value in deltas:
-        embed.add_field(name=label, value=f"**{value}**", inline=True)
-    embed.add_field(name="Best-50 now", value=f"**{latest['best50']}** · {latest['new_total']} new + {latest['old_total']} old", inline=False)
+        box = cards.card(palette.RATING, "Progress", "\n".join(lines), above=above)
+        cards.add(box, discord.ui.Separator())
+        cards.footer(cards.image(box, *files), "a reading is taken on every /analyze")
+        return None, files, cards.wrap(box)
+    summary = (f"**{latest['rating']}** now · **{int(latest['rating']) - int(first['rating']):+d}** since {since or 'the first reading'} "
+                f"over **{max(0, int(latest['plays']) - int(first['plays']))}** plays · {len(points)} readings")
+    box = cards.card(palette.RATING, "Progress", summary, above=above)
+    cards.add(box, discord.ui.Separator(), *(f"**{label}**\n**{value}**" for label, value in deltas),
+              f"**Best-50 now**\n**{latest['best50']}** · {latest['new_total']} new + {latest['old_total']} old")
     if forecast_lines:
-        embed.add_field(name="At this pace", value="\n".join(f"- {line}" for line in forecast_lines), inline=False)
-    embed.set_footer(text="a reading is taken on every /analyze · the line is in the image")
-    return embed, files, None
+        cards.add(box, "**At this pace**\n" + "\n".join(f"- {line}" for line in forecast_lines))
+    cards.footer(box, "a reading is taken on every /analyze · the line is in the image")
+    return None, files, cards.wrap(box)

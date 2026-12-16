@@ -5,7 +5,8 @@ import logging
 
 import discord
 
-from rasmai.bot.ui.formatting import build_kamaitachi_card, build_kamaitachi_done_embed, build_login_done_embed, build_login_walkthrough_pages
+from rasmai.bot.ui import cards
+from rasmai.bot.ui.formatting import build_kamaitachi_card, build_kamaitachi_done_card, build_login_done_card, build_login_walkthrough_pages
 from rasmai.bot.ui.views import LoginView
 from rasmai.security import LOGIN_CODE_TTL
 from rasmai.storage.db import get_connected_account, is_discord_id
@@ -25,9 +26,9 @@ async def watch_login(user_id: str, view: LoginView, edit: Edit, every: float = 
 
     :param user_id: The Discord user id.
     :type user_id: str
-    :param view: The components under the card.
+    :param view: The card and its buttons.
     :type view: LoginView
-    :param edit: Edits the card; called with ``embed=`` and ``view=``.
+    :param edit: Edits the card; called with ``view=``.
     :type edit: Edit
     :param every: Seconds between looks.
     :type every: float
@@ -46,10 +47,9 @@ async def watch_login(user_id: str, view: LoginView, edit: Edit, every: float = 
         if updated < started - timedelta(seconds=5):
             continue
         profile = account.get("officialProfile") or {}
+        view.stop()         # the link landed: nothing left to press
         try:
-            await edit(content=None,
-                       embed=build_login_done_embed(str(profile.get("name") or ""), str(account.get("region", "intl"))),
-                       view=view.finished())
+            await edit(view=build_login_done_card(str(profile.get("name") or ""), str(account.get("region", "intl"))))
         except discord.HTTPException as error:
             logger.info("login card could not be updated: %s", error)
         return
@@ -70,9 +70,7 @@ async def send_login_card(interaction: discord.Interaction, region: str = "intl"
     :rtype: LoginView
     """
     login_info = build_login_session_payload(str(interaction.user.id), region, f"{interaction.user.name} on Discord")
-    pages = build_login_walkthrough_pages(region, login_info)
-    embed = pages[0]
-    view = LoginView(interaction.user.id, login_info["connectUrl"], region, pages)
+    view = LoginView(interaction.user.id, login_info["connectUrl"], region, build_login_walkthrough_pages(region, login_info), intro)
     if interaction.response.is_done() and interaction.response.type is discord.InteractionResponseType.deferred_channel_message:
         # a public "thinking" placeholder cannot carry the card: the link on it is personal
         try:
@@ -80,13 +78,13 @@ async def send_login_card(interaction: discord.Interaction, region: str = "intl"
         except discord.HTTPException:
             pass
         # the reply was just deleted, so this followup is the message the watcher and the timeout have to edit
-        view.message = await interaction.followup.send(content=intro, embed=embed, view=view, ephemeral=True, wait=True)
+        view.message = await interaction.followup.send(view=view, ephemeral=True, wait=True)
         edit: Edit = view.message.edit
     else:
         if interaction.response.is_done():
-            await interaction.edit_original_response(content=intro, embed=embed, attachments=[], view=view)
+            await cards.edit(interaction, [], view)
         else:
-            await interaction.response.send_message(content=intro, embed=embed, view=view, ephemeral=True)
+            await interaction.response.send_message(view=view, ephemeral=True)
         try:
             view.message = await interaction.original_response()
         except discord.HTTPException:
@@ -115,9 +113,8 @@ async def dm_login_card(bot: discord.Client, user_id: str, region: str, intro: s
     try:
         user = bot.get_user(int(user_id)) or await bot.fetch_user(int(user_id))
         login_info = build_login_session_payload(user_id, region, f"{user.name} on Discord")
-        pages = build_login_walkthrough_pages(region, login_info)
-        view = LoginView(int(user_id), login_info["connectUrl"], region, pages)
-        message = await user.send(content=intro, embed=pages[0], view=view)
+        view = LoginView(int(user_id), login_info["connectUrl"], region, build_login_walkthrough_pages(region, login_info), intro)
+        message = await user.send(view=view)
     except (discord.HTTPException, ValueError) as error:
         logger.info("login card could not be sent to %s: %s", user_id, error)
         return False
@@ -139,9 +136,8 @@ async def send_kamaitachi_card(interaction: discord.Interaction, url: str) -> No
     :type url: str
     """
     now = datetime.now()
-    view = discord.ui.View()
-    view.add_item(discord.ui.Button(label="Connect Kamaitachi", url=url))
-    await interaction.response.send_message(embed=build_kamaitachi_card(now + LOGIN_CODE_TTL), view=view, ephemeral=True)
+    card = cards.controls(build_kamaitachi_card(now + LOGIN_CODE_TTL), discord.ui.Button(label="Connect Kamaitachi", url=url))
+    await interaction.response.send_message(view=cards.wrap(card), ephemeral=True)
     for user_id, (_, sent) in list(_kamaitachi_cards.items()):
         if now - sent > LOGIN_CODE_TTL:
             _kamaitachi_cards.pop(user_id, None)
@@ -169,13 +165,13 @@ async def kamaitachi_linked(user_id: str, username: str, counts: Dict[str, int])
     if not kamaitachi_card_waiting(user_id):
         return
     interaction, _ = _kamaitachi_cards.pop(user_id)
-    embed = build_kamaitachi_done_embed(username, counts)
+    done = build_kamaitachi_done_card(username, counts)
     try:
-        await interaction.edit_original_response(embed=embed, view=None)
+        await interaction.edit_original_response(view=done)
         return
     except discord.HTTPException as error:
         logger.info("Kamaitachi card could not be updated: %s", error)
     try:
-        await interaction.user.send(embed=embed)
+        await interaction.user.send(view=done)
     except discord.HTTPException as error:
         logger.info("could not tell %s by direct message that Kamaitachi is connected: %s", user_id, error)

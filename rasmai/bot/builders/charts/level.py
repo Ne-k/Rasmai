@@ -1,13 +1,14 @@
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Tuple
 import math
 import re
 import discord
-from rasmai.bot.ui import palette
+from rasmai.bot.ui import cards, palette
 
 from rasmai.engine.analysis import DIFFICULTY_ORDER, rank_for
 from rasmai.bot.state.cache import CachedAnalysis
-from rasmai.bot.ui.formatting import TIER_SHORT, _fit, add_link_run, chart_link, message_files, today
-from rasmai.bot.ui.views import OwnerOnlyView
+from rasmai.bot.ui.formatting import TIER_SHORT, chart_link, image_files, today
+from rasmai.bot.ui.views import PagedLayout, from_cache
+from rasmai.web.links import chart_url
 from rasmai.images.render import cover_html_factory
 from rasmai.images.pages import level_image_html
 from rasmai.bot.builders.charts.index import loose_key, songs_by_key, songs_by_loose_key
@@ -17,7 +18,7 @@ from rasmai.bot.builders.charts.ladder import entry_note
 LEVEL_SORTS = {"weakest": "weakest first", "strongest": "strongest first", "unplayed": "unplayed first", "rating": "highest rating first"}
 
 
-LEVEL_PAGE = 12
+LEVEL_PAGE = 9      # a row with its button is three components: nine, the pager and the menu fill a card
 
 
 def is_constant(level: str) -> bool:
@@ -73,7 +74,7 @@ def level_rows(cached: CachedAnalysis, level: str, sort: str) -> List[Dict[str, 
     return rows
 
 
-async def build_level(cached: CachedAnalysis, owner_id: int, level: str, sort: str, page: int) -> Tuple[discord.Embed, List[discord.File], Optional[discord.ui.View]]:
+async def build_level(cached: CachedAnalysis, owner_id: int, level: str, sort: str, page: int) -> Tuple[None, List[discord.File], discord.ui.LayoutView]:
     from rasmai.bot.builders.results import _image
     a = cached.analyzer
     player = a.player
@@ -91,82 +92,52 @@ async def build_level(cached: CachedAnalysis, owner_id: int, level: str, sort: s
             player.avatar_base64, cover_html_factory(a.jacket_path), len(rows), played, start=page * LEVEL_PAGE + 1, date_text=today(),
             page=page + 1, pages=pages,
         ))
-    files, avatar_url = message_files(player, shot, "rasmai-level.png")
+    files = image_files(shot, "rasmai-level.png")
     drawn = shot is not None
-    embed = discord.Embed(title=f"{'Constant' if is_constant(level) else 'Level'} {level} · {LEVEL_SORTS[sort]}", color=palette.LOOKUP)
-    embed.set_author(name=player.name, icon_url=avatar_url)
+    title = f"{'Constant' if is_constant(level) else 'Level'} {level} · {LEVEL_SORTS[sort]}"
     if not rows:
-        embed.description = f"No charts at {level} in the database. Levels look like `13` or `13+`, constants like `13.8`."
-        return embed, files, None
-    if not drawn:
-        embed.description = f"**{played}** of **{len(rows)}** charts played" + (f" · {len(rows) - played} never played" if len(rows) > played else "")
-    lines: List[str] = []
+        return None, files, cards.notice(title, f"No charts at {level} in the database. Levels look like `13` or `13+`, constants like `13.8`.",
+                                         colour=palette.LOOKUP)
+    view = LevelView(owner_id, level, sort, page, pages)
+    shown = []
     for index, r in enumerate(rows[page * LEVEL_PAGE:(page + 1) * LEVEL_PAGE], page * LEVEL_PAGE + 1):
         short = TIER_SHORT.get(r["difficulty"], r["difficulty"][:3].upper())
+        head = f"{index} · {chart_link(r['title'], r['chart_type'], r['difficulty'], r.get('cover', ''))} {short} {r['chart_type'].upper()}"
         # the image's cards carry each chart's figures under the same number
         if drawn:
-            lines.append(f"`{index:>3}` {chart_link(r['title'], r['chart_type'], r['difficulty'], r.get('cover', ''))} {short} {r['chart_type'].upper()}")
+            words = head
         elif r["unplayed"]:
-            lines.append(f"`{index:>3}` {chart_link(r['title'], r['chart_type'], r['difficulty'], r.get('cover', ''))} {short} {r['chart_type'].upper()}\n-# never played · const {r['constant']:.1f}")
+            words = f"{head}\n-# never played · const {r['constant']:.1f}"
         else:
-            lines.append(f"`{index:>3}` {chart_link(r['title'], r['chart_type'], r['difficulty'], r.get('cover', ''))} {short} {r['chart_type'].upper()}\n-# {r['constant']:.1f} · **{r['accuracy']:.4f}** {r['rank']} · {r['rating']} · {r['note']}")
-    name = f"Charts {page * LEVEL_PAGE + 1}-{min((page + 1) * LEVEL_PAGE, len(rows))}"
-    if drawn:
-        add_link_run(embed, name, lines)
-    else:
-        half = math.ceil(len(lines) / 2)
-        embed.add_field(name=name, value=_fit(lines[:half]), inline=True)
-        if lines[half:]:
-            embed.add_field(name="​", value=_fit(lines[half:]), inline=True)
-    if not drawn:
-        embed.set_footer(text=f"page {page + 1}/{pages} · the image shows this page's charts")
-    return embed, files, LevelView(owner_id, level, sort, page, pages)
+            words = f"{head}\n-# {r['constant']:.1f} · **{r['accuracy']:.4f}** {r['rank']} · {r['rating']} · {r['note']}"
+        shown.append((words, discord.ui.Button(label="Song", url=chart_url(r["title"], r["chart_type"], r["difficulty"], r.get("cover", "")))))
+    box = cards.card(palette.LOOKUP, title, f"**{played}** of **{len(rows)}** charts played" + (f" · {len(rows) - played} never played" if len(rows) > played else ""),
+                     above=discord.utils.escape_markdown(player.name))
+    # after the rows: the image, the footer and its line, the pager's row and the menu's
+    cards.listing(cards.add(box, discord.ui.Separator()), shown, after=(1 if shot else 0) + 2 + (1 + len(view.pager) if view.pager else 0) + 2)
+    cards.image(box, "rasmai-level.png" if shot else None)
+    cards.footer(box, f"Charts {page * LEVEL_PAGE + 1}-{min((page + 1) * LEVEL_PAGE, len(rows))} of {len(rows)}")
+    cards.controls(box, *view.pager)
+    cards.controls(box, view.sort_menu)
+    return None, files, view.add_item(box)
 
 
-class LevelView(OwnerOnlyView):
+class LevelView(PagedLayout):
     def __init__(self, owner_id: int, level: str, sort: str, page: int, pages: int):
-        super().__init__(owner_id, timeout=600)
-        self.level, self.sort, self.page, self.pages = level, sort, page, pages
-        self.message: Optional[discord.Message] = None
-        prev_button = discord.ui.Button(label="Prev", row=0, style=discord.ButtonStyle.secondary, disabled=page <= 0)
-        prev_button.callback = self._mover(-1)
-        self.add_item(prev_button)
-        next_button = discord.ui.Button(label="Next", row=0, style=discord.ButtonStyle.secondary, disabled=page >= pages - 1)
-        next_button.callback = self._mover(1)
-        self.add_item(next_button)
-        select = discord.ui.Select(placeholder="Sort", row=1, options=[
+        super().__init__(owner_id, page, pages, from_cache(owner_id, lambda cached, at: build_level(cached, owner_id, level, sort, at)))
+        self.level, self.sort = level, sort
+        self.sort_menu = discord.ui.Select(placeholder="Sort", options=[
             discord.SelectOption(label=label.capitalize(), value=value, default=value == sort) for value, label in LEVEL_SORTS.items()
         ])
-        select.callback = self._sorter(select)
-        self.add_item(select)
+        self.sort_menu.callback = self._sort
 
-    async def _redraw(self, interaction: discord.Interaction, sort: str, page: int) -> None:
+    async def _sort(self, interaction: discord.Interaction) -> None:
         from rasmai.bot.state.cache import cache_get
         await interaction.response.defer()
         cached = cache_get(str(self.owner_id))
         if cached is None:
             await interaction.followup.send("Those results have expired - run the command again.", ephemeral=True)
             return
-        embed, files, view = await build_level(cached, self.owner_id, self.level, sort, page)
-        await interaction.edit_original_response(embed=embed, attachments=files, view=view)
-        if view is not None:
-            view.message = self.message
-
-    def _mover(self, delta: int):
-        async def callback(interaction: discord.Interaction) -> None:
-            await self._redraw(interaction, self.sort, self.page + delta)
-        return callback
-
-    def _sorter(self, select: discord.ui.Select):
-        async def callback(interaction: discord.Interaction) -> None:
-            await self._redraw(interaction, select.values[0], 0)
-        return callback
-
-    async def on_timeout(self) -> None:
-        for item in self.children:
-            item.disabled = True
-        if self.message:
-            try:
-                await self.message.edit(view=self)
-            except discord.HTTPException:
-                pass
+        _, files, view = await build_level(cached, self.owner_id, self.level, self.sort_menu.values[0], 0)
+        await cards.edit(interaction, files, view)
+        view.message = self.message

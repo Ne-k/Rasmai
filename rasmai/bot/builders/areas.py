@@ -3,10 +3,10 @@ from typing import Any, Dict, List, Optional, Tuple
 import asyncio
 
 import discord
-from rasmai.bot.ui import palette
+from rasmai.bot.ui import cards, palette
 
 from rasmai.bot.state.cache import CachedAnalysis
-from rasmai.bot.ui.formatting import _fit, message_files, progress_bar, stamp, today
+from rasmai.bot.ui.formatting import _fit, image_files, progress_bar, stamp, today
 from rasmai.engine.areas import summarise_areas
 from rasmai.images.pages import area_image_html
 from rasmai.scraping import wiki
@@ -160,39 +160,32 @@ def _travel_lines(area: Dict[str, Any], drawn: bool = False) -> List[str]:
     return [_heading(area), "-# " + " · ".join(bits)]
 
 
-def _add_packed(embed: discord.Embed, name: str, blocks: List[List[str]], limit: int = 1000, max_fields: int = 3) -> None:
-    """Add `blocks` of lines as one field, spilling into unnamed continuation fields at the character cap.
+def _packed(name: str, blocks: List[List[str]], limit: int = 800, max_texts: int = 2) -> List[str]:
+    """`blocks` of lines as one text under `name`, spilling into unnamed continuation texts at the character cap.
 
-    :param embed: The embed being built.
-    :type embed: discord.Embed
     :param name: The name to look up.
     :type name: str
     :param limit: Most entries to return.
     :type limit: int
+    :rtype: List[str]
     """
+    out: List[str] = []
     chunk: List[str] = []
     size = 0
-    title = name
-    fields = 0
+    title = f"**{name}**\n"
     for index, block in enumerate(blocks):
         text = "\n".join(block)
         if chunk and size + len(text) + 1 > limit:
-            fields += 1
-            if fields >= max_fields:
+            if len(out) + 1 >= max_texts:
                 chunk.append(f"-# and {len(blocks) - index} more in the image")
                 break
-            embed.add_field(name=title, value="\n".join(chunk), inline=False)
-            title, chunk, size = "\u200b", [], 0
+            out.append(title + "\n".join(chunk))
+            title, chunk, size = "", [], 0
         chunk.append(text)
         size += len(text) + 1
     if chunk:
-        embed.add_field(name=title, value="\n".join(chunk), inline=False)
-
-
-def _within_limits(embed: discord.Embed) -> None:
-    """Drop the least important fields from the end until the embed fits Discord's 6000 characters and 25 fields."""
-    while embed.fields and (len(embed) > 5900 or len(embed.fields) > 25):
-        embed.remove_field(len(embed.fields) - 1)
+        out.append(title + "\n".join(chunk))
+    return out
 
 
 def _names(items: List[Dict[str, Any]], detail=None, shown: int = 6) -> str:
@@ -212,7 +205,7 @@ def _names(items: List[Dict[str, Any]], detail=None, shown: int = 6) -> str:
     return _fit(lines, limit=600)
 
 
-async def build_areas(cached: CachedAnalysis) -> Tuple[discord.Embed, List[discord.File], None]:
+async def build_areas(cached: CachedAnalysis) -> Tuple[None, List[discord.File], discord.ui.LayoutView]:
     a = cached.analyzer
     player = a.player
     from rasmai.bot.builders.results import _image
@@ -232,16 +225,16 @@ async def build_areas(cached: CachedAnalysis) -> Tuple[discord.Embed, List[disco
             pictured_areas, player.name, cached.start_rating, player.avatar_base64, summary["counts"], summary.get("pace"),
             date_text=today(), readings=summary["readings"],
         ))
-    files, avatar_url = message_files(player, shot, "rasmai-area.png")
-    embed = discord.Embed(title="Area travel", url=area_url(), color=palette.LOOKUP)
-    embed.set_author(name=player.name, icon_url=avatar_url)
+    files = image_files(shot, "rasmai-area.png")
+    title = f"[Area travel]({area_url()})"
+    above = discord.utils.escape_markdown(player.name)
 
     areas = summary["areas"]
     events = summary["events"]
     if not areas and not events:
-        embed.description = ("Nothing read from the map pages yet. `/refresh` reads them with your scores; "
-                             "if this keeps happening the map pages may have changed shape.")
-        return embed, files, None
+        return None, [], cards.wrap(cards.card(palette.LOOKUP, title, (
+            "Nothing read from the map pages yet. `/refresh` reads them with your scores; "
+            "if this keeps happening the map pages may have changed shape."), above=above))
 
     counts = summary["counts"]
     head = f"**{counts['travelling']}** under way · **{counts['completed']}** completed · **{counts['untouched']}** not started"
@@ -250,48 +243,48 @@ async def build_areas(cached: CachedAnalysis) -> Tuple[discord.Embed, List[disco
         note = f"about **{summary['pace']} km** a play, from {readings} reading{'s' if readings != 1 else ''} of your map"
     else:
         note = "plays-to-go appear once the map moves between two reads"
-    embed.description = f"{head}\n-# {note}"
     # with the image drawn its header has the counts and the pace, and an area on a card keeps only its links here
     drawn = shot is not None
-    cards = pictured_areas if drawn else []
-    if drawn:
-        embed.description = None if summary.get("pace") else f"-# {note}"
+    carded = pictured_areas if drawn else []
+    subtext = (note if not summary.get("pace") else "") if drawn else f"{head}\n{note}"
 
     travelling = [x for x in areas if x["state"] == "in_progress"]
-    if travelling:
-        _add_packed(embed, "Under way", [_travel_lines(x, x in cards) for x in travelling])
     live_events = [x for x in events if x["state"] == "in_progress"]
+    # the artwork of the area under way, as the cabinet shows it, in the corner; the image below carries every area
+    pictured = travelling + live_events
+    corner = area_picture(pictured[0], "rasmai-area-art") if pictured else None
+    if corner:
+        files.append(corner)
+    box = cards.card(palette.LOOKUP, title, subtext, above=above, thumbnail=f"attachment://{corner.filename}" if corner else "")
+    cards.add(box, discord.ui.Separator())
+    rows: List[str] = []
+    if travelling:
+        rows += _packed("Under way", [_travel_lines(x, x in carded) for x in travelling])
     if live_events:
-        _add_packed(embed, "Events", [_travel_lines(x, x in cards) for x in live_events])
+        rows += _packed("Events", [_travel_lines(x, x in carded) for x in live_events])
 
     done = [x for x in areas + events if x["state"] == "completed"]
     if done:
-        embed.add_field(name=f"Completed · {len(done)}", value=_names(done, lambda x: _km(x["distance"])), inline=True)
+        rows.append(f"**Completed · {len(done)}**\n" + _names(done, lambda x: _km(x["distance"])))
     untouched = [x for x in areas if x["state"] == "not_started"]
     if untouched:
         def gift(x: Dict[str, Any]) -> str:
             step = x.get("firstGift") or {}
             return f"{step.get('kind', '')} {step.get('name', '')}".strip() if step.get("name") else ""
-        embed.add_field(name=f"Not started · {len(untouched)}", value=_names(untouched, gift), inline=True)
+        rows.append(f"**Not started · {len(untouched)}**\n" + _names(untouched, gift))
     waiting_events = [x for x in events if x["state"] == "not_started"]
     if waiting_events:
-        embed.add_field(name=f"Events ahead · {len(waiting_events)}",
-                        value=_names(waiting_events, lambda x: f"ends {_when(x.get('periodEnd'), 'R')}" if x.get("periodEnd") else ""), inline=True)
+        rows.append(f"**Events ahead · {len(waiting_events)}**\n"
+                    + _names(waiting_events, lambda x: f"ends {_when(x.get('periodEnd'), 'R')}" if x.get("periodEnd") else ""))
     ended = summary.get("ended") or []
     if ended:
-        embed.add_field(name=f"Ended events · {len(ended)}", value=_fit(["-# " + " · ".join(area_title(x) for x in ended)], limit=600), inline=False)
+        rows.append(f"**Ended events · {len(ended)}**\n" + _fit(["-# " + " · ".join(area_title(x) for x in ended)], limit=600))
 
-    # the artwork of the area under way, as the cabinet shows it, in the corner; the image below carries every area
-    pictured = travelling + live_events
-    if pictured:
-        corner = area_picture(pictured[0], "rasmai-area-art")
-        if corner:
-            files.append(corner)
-            embed.set_thumbnail(url=f"attachment://{corner.filename}")
-
-    _within_limits(embed)
+    # the least important texts are the last, and the ones listing leaves off when the message is out of room
+    cards.listing(box, rows, after=3)
+    cards.image(box, "rasmai-area.png" if shot is not None else None)
     from rasmai.bot.builders.results import human_age
     read_at = getattr(a, "events_read_at", None)
     when = f"map read {human_age(read_at)}" if isinstance(read_at, datetime) else "map as last read"
-    embed.set_footer(text=f"{when} · distances from maimai DX NET · reward and English names via SilentBlue RemyWiki")
-    return embed, files, None
+    cards.footer(box, f"{when} · distances from maimai DX NET · reward and English names via SilentBlue RemyWiki")
+    return None, files, cards.wrap(box)

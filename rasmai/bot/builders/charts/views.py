@@ -1,11 +1,12 @@
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 import discord
 import logging
+import math
 
 from rasmai.engine.analysis import ChartRef
 from rasmai.bot.ui.formatting import TIER_SHORT, level_text
-from rasmai.bot.ui import emoji
-from rasmai.bot.ui.views import OwnerOnlyView
+from rasmai.bot.ui import cards, emoji
+from rasmai.bot.ui.views import OwnerOnlyLayout
 from rasmai.scraping import wiki
 from rasmai.bot.builders.charts.page import DIFFICULTY_STYLE
 from rasmai.bot.builders.charts.song import build_song, build_song_details
@@ -18,33 +19,42 @@ from rasmai.security import public_reason
 logger = logging.getLogger(__name__)
 
 
-class SongDetailsView(OwnerOnlyView):
-    """One button per chart of the song; each opens that chart's /chart page in place."""
+def row_cost(buttons: Sequence[discord.ui.Button]) -> int:
+    """Components a run of buttons takes in a card: the buttons, and a row for every five."""
+    return len(buttons) + math.ceil(len(buttons) / 5)
+
+
+def _chart_button(ref: ChartRef, row: Dict[str, Any], both_types: bool, disabled: bool = False) -> discord.ui.Button:
+    """A chart's button: its tier, level and type, and the player's rank on it."""
+    label = f"{TIER_SHORT.get(ref.difficulty, ref.difficulty[:3].upper())} {level_text(ref.level, ref.constant)}"
+    if both_types:
+        label += f" {ref.chart_type.upper()}"
+    if row.get("played"):
+        label += f" · {row['rank']}"
+    return discord.ui.Button(label=label[:80], emoji=emoji.partial(f"diff_{ref.difficulty}"),
+                             style=DIFFICULTY_STYLE.get(ref.difficulty, discord.ButtonStyle.secondary), disabled=disabled)
+
+
+class SongDetailsView(OwnerOnlyLayout):
+    """The song card's buttons: one per chart, beside that chart's row, opening its /chart page in place, and the links under the card."""
 
     def __init__(self, owner_id: int, title: str, refs: List[ChartRef], rows: List[Dict[str, Any]],
                  official: Optional[str] = None, wiki_url: str = "", region: str = "intl"):
         super().__init__(owner_id, timeout=600)
         self.title = title
+        self.links: List[discord.ui.Button] = []
         if official:
-            self.add_item(discord.ui.Button(label="Official video", style=discord.ButtonStyle.link, row=4,
-                                            url=wiki.video_url(official)))
+            self.links.append(discord.ui.Button(label="Official video", style=discord.ButtonStyle.link, url=wiki.video_url(official)))
         if wiki_url:
-            self.add_item(discord.ui.Button(label="Wiki page", style=discord.ButtonStyle.link, row=4, url=wiki_url))
+            self.links.append(discord.ui.Button(label="Wiki page", style=discord.ButtonStyle.link, url=wiki_url))
         # where the song is ticked as a favorite, so it is one press away at the cabinet; a player who turned favorites on ticks it from here
-        self.add_item(favorite_button(owner_id, region, title, refs[0].genre if refs else ""))
+        self.links.append(favorite_button(owner_id, region, title, refs[0].genre if refs else ""))
         both_types = len({r.chart_type for r in refs}) > 1
+        self.openers: List[discord.ui.Button] = []
         for index, (ref, row) in enumerate(zip(refs, rows)):
-            label = f"{TIER_SHORT.get(ref.difficulty, ref.difficulty[:3].upper())} {level_text(ref.level, ref.constant)}"
-            if both_types:
-                label += f" {ref.chart_type.upper()}"
-            if row.get("played"):
-                label += f" · {row['rank']}"
-            button = discord.ui.Button(
-                label=label[:80], row=index // 5, emoji=emoji.partial(f"diff_{ref.difficulty}"),
-                style=DIFFICULTY_STYLE.get(ref.difficulty, discord.ButtonStyle.secondary),
-            )
+            button = _chart_button(ref, row, both_types)
             button.callback = self._opener(index)
-            self.add_item(button)
+            self.openers.append(button)
 
     def _opener(self, page: int):
         async def callback(interaction: discord.Interaction) -> None:
@@ -52,22 +62,22 @@ class SongDetailsView(OwnerOnlyView):
             await interaction.response.defer()
             cached = cache_get(str(self.owner_id))
             try:
-                embed, files, view = await build_song(cached, self.title, page, self.owner_id)
+                _, files, view = await build_song(cached, self.title, page, self.owner_id)
             except Exception as error:
                 logger.exception("song details button failed")
                 await interaction.followup.send(f"Couldn't open that chart: {public_reason(error)}", ephemeral=True)
                 return
-            await interaction.edit_original_response(embed=embed, attachments=files, view=view)
+            await cards.edit(interaction, files, view)
             if view is not None:
                 view.message = self.message
         return callback
 
 
-class SongView(OwnerOnlyView):
+class SongView(OwnerOnlyLayout):
     """A button per chart of the song; the one on screen is lit and disabled.
 
     In history mode the same buttons move between charts' score graphs, and the
-    row-4 toggle flips between the chart page and its history."""
+    toggle in the last row flips between the chart page and its history."""
 
     def __init__(self, owner_id: int, title: str, refs: List[ChartRef], rows: List[Dict[str, Any]], page: int,
                  history: bool = False, videos: Optional[Dict[Tuple[str, str], str]] = None, last_play: Optional[int] = None,
@@ -78,46 +88,48 @@ class SongView(OwnerOnlyView):
         self.page = page
         self.videos = videos or {}
         both_types = len({r.chart_type for r in refs}) > 1
+        self.charts: List[discord.ui.Button] = []
         if len(refs) > 1:
             for index, (ref, row) in enumerate(zip(refs, rows)):
-                label = f"{TIER_SHORT.get(ref.difficulty, ref.difficulty[:3].upper())} {level_text(ref.level, ref.constant)}"
-                if both_types:
-                    label += f" {ref.chart_type.upper()}"
-                if row.get("played"):
-                    label += f" · {row['rank']}"
-                button = discord.ui.Button(
-                    label=label[:80], row=index // 5, emoji=emoji.partial(f"diff_{ref.difficulty}"),
-                    style=DIFFICULTY_STYLE.get(ref.difficulty, discord.ButtonStyle.secondary),
-                    disabled=index == page,
-                )
+                button = _chart_button(ref, row, both_types, disabled=index == page)
                 button.callback = self._switcher(index)
-                self.add_item(button)
+                self.charts.append(button)
         toggle = discord.ui.Button(
-            label="Chart details" if history else "Score history", row=4,
+            label="Chart details" if history else "Score history",
             style=discord.ButtonStyle.success if history else discord.ButtonStyle.secondary,
             emoji=emoji.partial("up") if not history else None,
         )
         toggle.callback = self._toggle
-        self.add_item(toggle)
-        overview = discord.ui.Button(label="Song", row=4, style=discord.ButtonStyle.secondary)
+        overview = discord.ui.Button(label="Song", style=discord.ButtonStyle.secondary)
         overview.callback = self._overview
-        self.add_item(overview)
+        self.actions: List[discord.ui.Button] = [toggle, overview]
         if last_play:
             # the chart's newest run on the recent list: judgements, timing, what each note type cost
-            recent = discord.ui.Button(label="Last play", row=4, style=discord.ButtonStyle.secondary)
+            recent = discord.ui.Button(label="Last play", style=discord.ButtonStyle.secondary)
             recent.callback = self._last_play(last_play)
-            self.add_item(recent)
+            self.actions.append(recent)
         # Preview, a short looping picture of the chart's busiest stretch, is off until it is tested: its code is kept, and this puts the button back.
-        # Row 4 is full with it and Last play, so the favorites link moves to row 3 when it returns
+        # The last row is full with it and Last play, so the favorites link moves to a row of its own when it returns
         # preview = preview_button(refs[page])
         # if preview is not None:
-        #     self.add_item(preview)
-        # Video, the whole chart played with its song on row 3 as row 4 is full, is off until the AstroDX folders are back on the server: its code is kept, and this puts the button back
+        #     self.actions.append(preview)
+        # Video, the whole chart played with its song on a row of its own as the last row is full, is off until the AstroDX folders are back on the server: its code is kept, and this puts the button back
         # full_video = full_video_button(refs[page])
         # if full_video is not None:
-        #     self.add_item(full_video)
-        self.add_item(video_button(refs[page], self.videos, both_types))
-        self.add_item(favorite_button(owner_id, region, title, refs[page].genre))
+        #     self.actions.append(full_video)
+        self.actions.append(video_button(refs[page], self.videos, both_types))
+        self.actions.append(favorite_button(owner_id, region, title, refs[page].genre))
+
+    @property
+    def cost(self) -> int:
+        """Components its buttons take in the card."""
+        return row_cost(self.charts) + row_cost(self.actions)
+
+    def place(self, box: discord.ui.Container) -> "SongView":
+        """Put the chart buttons and the row under them at the foot of the card, and the card in this view."""
+        cards.controls(box, *self.charts)
+        cards.controls(box, *self.actions)
+        return self.add_item(box)
 
     async def _overview(self, interaction: discord.Interaction) -> None:
         """The song page: artist, BPM, version, every chart with a button to open it."""
@@ -125,12 +137,12 @@ class SongView(OwnerOnlyView):
         await interaction.response.defer()
         cached = cache_get(str(self.owner_id))
         try:
-            embed, files, view = await build_song_details(cached, self.title, owner_id=self.owner_id)
+            _, files, view = await build_song_details(cached, self.title, owner_id=self.owner_id)
         except Exception as error:
             logger.exception("song overview button failed")
             await interaction.followup.send(f"Couldn't open the song: {public_reason(error)}", ephemeral=True)
             return
-        await interaction.edit_original_response(embed=embed, attachments=files, view=view)
+        await cards.edit(interaction, files, view)
         if view is not None:
             view.message = self.message
 
@@ -140,14 +152,14 @@ class SongView(OwnerOnlyView):
         cached = cache_get(str(self.owner_id))
         try:
             if history:
-                embed, files, view = await build_song_history(cached, self.title, page, self.owner_id)
+                _, files, view = await build_song_history(cached, self.title, page, self.owner_id)
             else:
-                embed, files, view = await build_song(cached, self.title, page, self.owner_id)
+                _, files, view = await build_song(cached, self.title, page, self.owner_id)
         except Exception as error:
             logger.exception("song view button failed")
             await interaction.followup.send(f"Couldn't open that chart: {public_reason(error)}", ephemeral=True)
             return
-        await interaction.edit_original_response(embed=embed, attachments=files, view=view)
+        await cards.edit(interaction, files, view)
         if view is not None:
             view.message = self.message
 
@@ -167,11 +179,11 @@ class SongView(OwnerOnlyView):
                 await interaction.followup.send("Those results have expired - run the command again.", ephemeral=True)
                 return
             try:
-                embed, files, view = await build_lastplay(cached, self.owner_id, position)
+                _, files, view = await build_lastplay(cached, self.owner_id, position)
             except Exception as error:
                 await play_failed(interaction, self.owner_id, error, "last play button failed")
                 return
-            await interaction.edit_original_response(embed=embed, attachments=files, view=view)
+            await cards.edit(interaction, files, view)
             if view is not None:
                 view.message = self.message
         return callback

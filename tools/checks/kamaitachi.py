@@ -4,7 +4,7 @@ import glob
 import json
 
 from tools.checks import ROOT, check
-from tools.checks.stubs import stub_get
+from tools.checks.stubs import card_controls, card_text, stub_get
 
 USER = "100000000000000001"
 
@@ -755,7 +755,7 @@ def _link():
 @check("the Kamaitachi /login card warns its link is personal, turns into Connected or a direct message when the link lands, and raises "
        "nothing when neither works; an account shows whether it has a key, never the key")
 def _card():
-    import asyncio
+    import asyncio, re
     from datetime import datetime, timedelta
 
     import discord
@@ -767,7 +767,8 @@ def _card():
 
     problems = []
     card = build_kamaitachi_card(datetime.now())
-    if not any("to yourself" in field.name and "signed in to the site as you" in field.value for field in card.fields):
+    # the warning's bold name over its line, as an embed field had it
+    if not re.search(r"to yourself\*\*\n[^\n]*signed in to the site as you", card_text(card)):
         problems.append("the card no longer says to keep the link private")
     gone = discord.HTTPException(SimpleNamespace(status=404, reason="Not Found"), "gone")
     counts = {"bests": 2, "plays": 1, "unmatched": 0, "seen": 9}
@@ -794,8 +795,9 @@ def _card():
         return made
     try:
         made = land(True, True)
-        said = made.edits[0]["embed"].description if made.edits else ""
-        if made.sent or "some\\_one" not in said or "**9**" not in said or "**3**" not in said or made.edits[0].get("view") is not None:
+        said = card_text(made.edits[0].get("view")) if made.edits else ""
+        if made.sent or "Connected" not in said or "some\\_one" not in said or "**9**" not in said or "**3**" not in said \
+                or card_controls(made.edits[0].get("view")):
             problems.append(f"a landed link did not turn the card into Connected: {said!r}")
         made = land(False, True)
         if len(made.sent) != 1:

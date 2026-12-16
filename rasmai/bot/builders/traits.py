@@ -1,17 +1,17 @@
 from typing import Any, Dict, List, Tuple
 
 import discord
-from rasmai.bot.ui import palette
+from rasmai.bot.ui import cards, palette
 
 from rasmai.bot.state.cache import CachedAnalysis
-from rasmai.bot.ui.formatting import TIER_SHORT, _fit, chart_link, message_files, today
+from rasmai.bot.ui.formatting import TIER_SHORT, _fit, chart_link, image_files, today
 from rasmai.engine import insights
 from rasmai.engine.judgements import judgement_profile
 from rasmai.storage.db import load_judgements
 from rasmai.images.pages import traits_image_html
 from rasmai.scraping.mai_notes import english_label
 
-PRACTICE_TRAITS = 2       # weak patterns that get a practice list in the embed
+PRACTICE_TRAITS = 2       # weak patterns that get a practice list in the card
 PRACTICE_CHARTS = 3       # charts named for each
 GUESS_HEADING = f"{insights.GUESS_HEADING}: {insights.GUESS_NOTE}"
 
@@ -39,7 +39,7 @@ def _practice_lines(axis: Dict[str, Any], rows: List[Dict[str, Any]]) -> List[st
     return lines
 
 
-async def build_traits(cached: CachedAnalysis, text_only: bool = False) -> Tuple[discord.Embed, List[discord.File], None]:
+async def traits_card(cached: CachedAnalysis, text_only: bool = False) -> Tuple[discord.ui.Container, List[discord.File]]:
     """Where the player loses points and where they shine, what to practice, and what they play like everything else.
 
     Confirmed traits beat shuffled tags and keep their sign in both halves of the player's charts:
@@ -48,14 +48,15 @@ async def build_traits(cached: CachedAnalysis, text_only: bool = False) -> Tuple
     own heading, so a player always has something to work on and knows how far to trust it. Even
     traits sit inside the noise: knowing that streams are not a weakness is information too.
 
-    With the picture drawn, the embed leaves to it what it shows: the counts, the two lists and the judgements. Without one
-    (`text_only`, or a render that failed) the embed carries every figure.
+    With the picture drawn, the card leaves to it what it shows: the counts, the two lists and the judgements. Without one
+    (`text_only`, or a render that failed) the card carries every figure.
 
     :param cached: The player's analysis, held in memory.
     :type cached: CachedAnalysis
-    :param text_only: Leave the picture out, and say everything in the embed.
+    :param text_only: Leave the picture out, and say everything in the card.
     :type text_only: bool
-    :rtype: Tuple[discord.Embed, List[discord.File], None]
+    :returns: The card, for the results view to put its buttons in, and the picture it shows.
+    :rtype: Tuple[discord.ui.Container, List[discord.File]]
     """
     from rasmai.bot.builders.results import _image
     a = cached.analyzer
@@ -88,15 +89,14 @@ async def build_traits(cached: CachedAnalysis, text_only: bool = False) -> Tuple
             summary=counts,
             judgements=[*_judgement_lines(judged).split("\n"), f"read from **{judged['plays']}** plays' judgement pages"] if judged else (),
         ))
-    files, avatar_url = message_files(player, shot, "rasmai-traits.png")
+    files = image_files(shot, "rasmai-traits.png")
     drawn = shot is not None
-    embed = discord.Embed(title="Your traits", color=palette.LOOKUP)
-    embed.set_author(name=player.name, icon_url=avatar_url)
+    said: List[str] = []         # the card's texts under the heading, each a bold name over its lines
 
     if not weak and not strong:
         largest = sorted(axes, key=lambda t: -abs(float(t["offset"])))[:4]
-        embed.description = (f"Nothing separates from noise yet: **{len(axes)}** groups measured over **{sample}** scored charts, "
-                             f"none far enough from your usual score to trust.\n-# more plays sharpen this: every recorded play counts, not only your bests")
+        said.append(f"Nothing separates from noise yet: **{len(axes)}** groups measured over **{sample}** scored charts, "
+                    f"none far enough from your usual score to trust.\n-# more plays sharpen this: every recorded play counts, not only your bests")
         if largest:
             # the note types come from the judgement pages, not from shuffling tags across charts,
             # so they are counted in plays and carry no shuffle statistic to quote
@@ -106,19 +106,17 @@ async def build_traits(cached: CachedAnalysis, text_only: bool = False) -> Tuple
                 odds = max(1, round(1 / max(float(t["p"]), 1 / (insights.TRAIT_PERMUTATIONS + 1))))
                 return f"`{float(t['offset']):+.2f}` {t['label']} · {t['count']} charts · 1 in {odds} shuffles matched it"
 
-            embed.add_field(name="Largest measured, none confirmed",
-                            value=_fit([_measured(t) for t in largest]), inline=False)
+            said.append("**Largest measured, none confirmed**\n" + _fit([_measured(t) for t in largest]))
     elif not drawn:
-        embed.description = counted
         for name, side in (("Where you lose points", weak), ("Where you're strong", strong)):
             found = [t for t in side if t.get("verified")]
             if found:
-                embed.add_field(name=name, value=_lines(found), inline=True)
+                said.append(f"**{name}**\n{_lines(found)}")
         guesses = [t for t in weak + strong if not t.get("verified")]
         if guesses:
-            embed.add_field(name=GUESS_HEADING, value=_lines(guesses), inline=False)
+            said.append(f"**{GUESS_HEADING}**\n{_lines(guesses)}")
     elif not confirmed:
-        embed.description = f"**Nothing confirmed yet.** Everything in the picture is under \"{GUESS_HEADING}\"."
+        said.append(f"**Nothing confirmed yet.** Everything in the picture is under \"{GUESS_HEADING}\".")
 
     practice: List[str] = []
     for axis in [t for t in weak if t["dimension"] == "pattern"][:PRACTICE_TRAITS]:
@@ -126,16 +124,32 @@ async def build_traits(cached: CachedAnalysis, text_only: bool = False) -> Tuple
         if rows:
             practice.extend(_practice_lines(axis, rows))
     if practice:
-        embed.add_field(name="Work on", value=_fit(practice), inline=False)
+        said.append("**Work on**\n" + _fit(practice))
     if judged and not drawn:
-        embed.add_field(name="Judgements, measured", value=_judgement_lines(judged), inline=False)
+        said.append("**Judgements, measured**\n" + _judgement_lines(judged))
     footer = "against your own curve · confirmed holds up against shuffled tags, the rest is a guess · tags via maiノーツ"
     if any(t["dimension"] == "judgement" for t in weak + strong):
         footer += " · note types measured from your judgement pages"
     if judged and not drawn:
         footer += f" · judgements from {judged['plays']} plays"
-    embed.set_footer(text=footer)
-    return embed, files, None
+    # the counts are the heading's small line where the picture does not already say them
+    box = cards.card(palette.LOOKUP, "Your traits", counted if not drawn else "", above=discord.utils.escape_markdown(player.name))
+    # after the texts: the picture, the line over the footer and the footer
+    cards.listing(cards.add(box, discord.ui.Separator() if said else None), said, after=3)
+    return cards.footer(cards.image(box, *files), footer), files
+
+
+async def build_traits(cached: CachedAnalysis, text_only: bool = False) -> Tuple[None, List[discord.File], discord.ui.LayoutView]:
+    """The traits card as a reply of its own, with no buttons under it.
+
+    :param cached: The player's analysis, held in memory.
+    :type cached: CachedAnalysis
+    :param text_only: Leave the picture out, and say everything in the card.
+    :type text_only: bool
+    :rtype: Tuple[None, List[discord.File], discord.ui.LayoutView]
+    """
+    box, files = await traits_card(cached, text_only)
+    return None, files, cards.wrap(box)
 
 
 def judgement_summary(judged: Dict[str, Any]) -> str:

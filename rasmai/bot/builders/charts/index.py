@@ -326,7 +326,7 @@ def song_for_chart(loose_map: Dict[Tuple[str, str, str], Any], ref: ChartRef) ->
 
 
 def jacket_file(cached: Optional[CachedAnalysis], cover: str, filename: str = "jacket.webp") -> Optional[discord.File]:
-    """The local jacket for a chart, as an attachment for embed thumbnails.
+    """The local jacket for a chart, as an attachment for card thumbnails.
 
     :param cached: The player's analysis, held in memory.
     :type cached: Optional[CachedAnalysis]

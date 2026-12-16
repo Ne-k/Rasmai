@@ -486,7 +486,7 @@ class NewsWatch:
 
     async def _x_whole(self, source: Source, root: str, items: List[news.FeedItem], avatar: str, adding: str = "",
                        texts: Optional[Dict[str, str]] = None) -> Optional[Post]:
-        """A sent X post and the account's answers to it as one message, oldest first, each an embed: from the feed, or for a post
+        """A sent X post and the account's answers to it as one card, oldest first, each a section of it: from the feed, or for a post
         the feed no longer shows, from ``texts`` or the syndication endpoint, without its media.
 
         None when one of them cannot be read from anywhere, or ``adding`` would no longer fit the message. A post X edited, which

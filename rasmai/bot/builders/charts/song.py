@@ -1,36 +1,39 @@
 from typing import Any, Dict, List, Optional, Tuple
-import io
 import discord
-from rasmai.bot.ui import palette
+from rasmai.bot.ui import cards, palette
 import asyncio
 import logging
 
 from rasmai.engine.analysis import ChartRef, loose_title
 from rasmai.bot.state import cohort as cohort_state
 from rasmai.bot.state.cache import CachedAnalysis
-from rasmai.bot.ui.formatting import TIER_NAMES, _fit
-from rasmai.web.links import chart_url
+from rasmai.bot.ui.formatting import TIER_NAMES, chart_link, image_files
 from rasmai.scraping import wiki
 from rasmai.config import WIKI_VIDEOS
 from rasmai.bot.builders.charts.index import (
     chart_designer, charts_for, jacket_file, resolve_title, shared_index, song_record, version_name,
 )
 from rasmai.bot.builders.charts.ladder import IN_BEST, _cutoffs, _version_label, chart_ladder, prediction_for
-from rasmai.bot.builders.charts.details import _chart_credit, _note_split, _pattern_field, _song_chart_line, unlock_field
-from rasmai.bot.builders.charts.page import _default_page, _page_fields, difficulty_page, ensure_play_counts, last_play
+from rasmai.bot.builders.charts.details import _chart_credit, _note_split, _pattern_text, _song_chart_line, unlock_text
+from rasmai.bot.builders.charts.page import _default_page, _page_texts, difficulty_page, ensure_play_counts, last_play
 from rasmai.bot.builders.charts.rows import _chart_rows, _song_card
 
 logger = logging.getLogger(__name__)
 
 
-def _resolve_song(cached: Optional[CachedAnalysis], query: str) -> Tuple[Optional[str], List[ChartRef], Optional[discord.Embed]]:
-    """Title and charts for a query, or the embed that says why there are none.
+def _title_link(title: str, ref: ChartRef) -> str:
+    """The song's whole title, linked to the chart's page on the site, as a card's heading."""
+    return chart_link(title, ref.chart_type, ref.difficulty, ref.cover, limit=len(title))
+
+
+def _resolve_song(cached: Optional[CachedAnalysis], query: str) -> Tuple[Optional[str], List[ChartRef], Optional[discord.ui.LayoutView]]:
+    """Title and charts for a query, or the notice that says why there are none.
 
     :param cached: The player's analysis, held in memory.
     :type cached: Optional[CachedAnalysis]
     :param query: What the player typed.
     :type query: str
-    :rtype: Tuple[Optional[str], List[ChartRef], Optional[discord.Embed]]
+    :rtype: Tuple[Optional[str], List[ChartRef], Optional[discord.ui.LayoutView]]
     """
     index = cached.analyzer.chart_index if cached else shared_index()
     title = resolve_title(query, index)
@@ -38,30 +41,27 @@ def _resolve_song(cached: Optional[CachedAnalysis], query: str) -> Tuple[Optiona
         mine = [s for s in (cached.analyzer.songs if cached else []) if str(s.name).casefold() == str(query).casefold()]
         if mine:
             scores = ", ".join(f"{str(s.difficulty_type).title()} {s.level} at {float(s.accuracy):.4f}%" for s in mine)
-            embed = discord.Embed(title=f"{mine[0].name} is not in the chart database yet",
-                                  description=(f"It is a new song. The database refreshes itself within a day of a read that meets it; the jacket, "
-                                               f"constants and this page arrive with it. Until then your score counts with a constant taken from the "
-                                               f"middle of its level.\n-# yours: {scores}"),
-                                  color=palette.WAIT)
-            return None, [], embed
-        embed = discord.Embed(title="No song found",
-                              description=f"Nothing in the chart database matches **{query}**. Try part of the title, or its reading in romaji.",
-                              color=palette.WAIT)
-        return None, [], embed
+            return None, [], cards.notice(
+                f"{discord.utils.escape_markdown(str(mine[0].name))} is not in the chart database yet",
+                "It is a new song. The database refreshes itself within a day of a read that meets it; the jacket, "
+                "constants and this page arrive with it. Until then your score counts with a constant taken from the middle of its level.",
+                hint=f"yours: {scores}")
+        # the query is shown in a card, where a mention in it would ping
+        return None, [], cards.notice("No song found", f"Nothing in the chart database matches **{discord.utils.escape_markdown(discord.utils.escape_mentions(str(query)))}**. "
+                                                       "Try part of the title, or its reading in romaji.")
     refs = charts_for(title, index)
     if not refs:
-        embed = discord.Embed(title=title, description="The database lists this title but no playable charts.", color=palette.WAIT)
-        return title, [], embed
+        return title, [], cards.notice(discord.utils.escape_markdown(title), "The database lists this title but no playable charts.")
     return title, refs, None
 
 
 async def build_song(cached: Optional[CachedAnalysis], query: str, page: Optional[int] = None,
                      owner_id: Optional[int] = None, difficulty: Optional[str] = None
-                     ) -> Tuple[discord.Embed, List[discord.File], Optional[discord.ui.View]]:
-    """One page per chart of the song, with buttons to move between them; the card image shows them all.
+                     ) -> Tuple[None, List[discord.File], discord.ui.LayoutView]:
+    """One page per chart of the song, with buttons to move between them; the picture shows them all.
 
-    `difficulty` opens straight at that tier; otherwise the page is the chart that matters most. With the card drawn, the
-    embed keeps what the card does not show: the last play, the patterns, the unlock notes; without it, every figure.
+    `difficulty` opens straight at that tier; otherwise the page is the chart that matters most. With the picture drawn, the
+    card keeps what the picture does not show: the last play, the patterns, the unlock notes; without it, every figure.
 
     :param cached: The player's analysis, held in memory.
     :type cached: Optional[CachedAnalysis]
@@ -73,12 +73,12 @@ async def build_song(cached: Optional[CachedAnalysis], query: str, page: Optiona
     :type owner_id: Optional[int]
     :param difficulty: The difficulty tier, such as ``"master"``.
     :type difficulty: Optional[str]
-    :rtype: Tuple[discord.Embed, List[discord.File], Optional[discord.ui.View]]
+    :rtype: Tuple[None, List[discord.File], discord.ui.LayoutView]
     """
     from rasmai.bot.builders.charts.views import SongView
     title, refs, problem = _resolve_song(cached, query)
     if problem is not None:
-        return problem, [], None
+        return None, [], problem
     await ensure_play_counts(cached, refs)
     rows = _chart_rows(cached, refs)
     if page is None and difficulty:
@@ -126,38 +126,32 @@ async def build_song(cached: Optional[CachedAnalysis], query: str, page: Optiona
                             ladder=chart_ladder(cached, ref, row), ladder_label=f"{tier} {ref.level}",
                             forecast=forecast_parts)
     drawn = shot is not None
-    embed = discord.Embed(
-        title=f"{title}",
-        description=None if drawn else f"{ref.artist}\n-# {ref.genre} · {_version_label(cached, ref)}",
-        color=palette.difficulty(ref.difficulty),
-    )
-    if not drawn:
-        # embeds do not render markdown headings, so the chart name is a field title
-        embed.add_field(name=name, value=f"const **{ref.constant:.1f}**" + (f" · {ref.notes:,} notes" if ref.notes else "") + flags + extra,
-                        inline=False)
-    _page_fields(embed, cached, ref, row, play, detail, drawn)
-    _pattern_field(embed, cached, ref)
+    said = [] if drawn else [f"**{name}**\nconst **{ref.constant:.1f}**" + (f" · {ref.notes:,} notes" if ref.notes else "") + flags + extra]
+    said += _page_texts(cached, ref, row, play, detail, drawn)
+    said.append(_pattern_text(cached, ref))
+    page_info = await song_page(title, refs)
+    videos = page_info["videos"]
+    said.append(unlock_text(page_info, cached))
+    said = [text for text in said if text]
 
-    files: List[discord.File] = []
-    if shot:
-        files.append(discord.File(io.BytesIO(shot), filename="rasmai-song.png"))
+    files = image_files(shot, "rasmai-song.png")
     thumb = jacket_file(cached, ref.cover)
     if thumb:
         files.append(thumb)
-        embed.set_thumbnail(url=f"attachment://{thumb.filename}")
     footer = "constants from otoge-db" if drawn else f"chart {page + 1} of {len(refs)} · constants from otoge-db"
     if cached and not drawn:
         footer += f" · your cutoffs {_cutoffs(cached)}"
-    embed.url = chart_url(title, ref.chart_type, ref.difficulty, ref.cover)
-    page_info = await song_page(title, refs)
-    videos = page_info["videos"]
-    unlock_field(embed, page_info, cached)
     if (ref.chart_type, ref.difficulty) in videos:
         footer += " · video via SilentBlue RemyWiki"
-    embed.set_footer(text=footer)
     view = SongView(owner_id, title, refs, rows, page, videos=videos, last_play=play["position"] if play else None,
                     region=getattr(cached, "region", "intl")) if owner_id is not None else None
-    return embed, files, view
+    box = cards.card(palette.difficulty(ref.difficulty), _title_link(title, ref),
+                     "" if drawn else f"{ref.artist}\n{ref.genre} · {_version_label(cached, ref)}",
+                     thumbnail=f"attachment://{thumb.filename}" if thumb else "")
+    # after the texts: the picture, the footer and its line, and the buttons
+    cards.listing(cards.add(box, discord.ui.Separator() if said else None), said, after=3 + (view.cost if view else 0))
+    cards.footer(cards.image(box, "rasmai-song.png" if shot else None), footer)
+    return None, files, view.place(box) if view else cards.wrap(box)
 
 
 EMPTY_PAGE: Dict[str, Any] = {"page": "", "videos": {}, "unlock": []}
@@ -193,9 +187,9 @@ async def song_videos(title: str, refs: List[ChartRef]) -> Dict[Tuple[str, str],
 
 
 async def build_song_details(cached: Optional[CachedAnalysis], query: str, owner_id: Optional[int] = None
-                             ) -> Tuple[discord.Embed, List[discord.File], Optional[discord.ui.View]]:
+                             ) -> Tuple[None, List[discord.File], discord.ui.LayoutView]:
     """The song itself: who made it, when it landed, and every chart it has, with your scores where they exist. With the
-    card drawn, the embed is the link to each chart and the unlock notes; without it, every figure.
+    picture drawn, the card is the link to each chart with your best on it, and the unlock notes; without it, every figure.
 
     :param cached: The player's analysis, held in memory.
     :type cached: Optional[CachedAnalysis]
@@ -203,12 +197,12 @@ async def build_song_details(cached: Optional[CachedAnalysis], query: str, owner
     :type query: str
     :param owner_id: The Discord user the components answer to.
     :type owner_id: Optional[int]
-    :rtype: Tuple[discord.Embed, List[discord.File], Optional[discord.ui.View]]
+    :rtype: Tuple[None, List[discord.File], discord.ui.LayoutView]
     """
-    from rasmai.bot.builders.charts.views import SongDetailsView
+    from rasmai.bot.builders.charts.views import SongDetailsView, row_cost
     title, refs, problem = _resolve_song(cached, query)
     if problem is not None:
-        return problem, [], None
+        return None, [], problem
     record = song_record(title)
     first = refs[0]
     await ensure_play_counts(cached, refs)
@@ -238,20 +232,18 @@ async def build_song_details(cached: Optional[CachedAnalysis], query: str, owner
     shot = await _song_card(cached, title, refs, rows, eyebrow="Song lookup", version=version_name(record),
                             facts=[f for f in facts if f not in (first.genre or "genre unknown", version)])
     drawn = shot is not None
-    embed = discord.Embed(
-        title=title,
-        description=None if drawn else f"{first.artist or 'artist unknown'}\n-# {' · '.join(facts)}",
-        color=palette.difficulty(max(refs, key=lambda r: r.constant).difficulty),
-    )
-    for chart_type in ("std", "dx"):
-        group = [(ref, row) for ref, row in zip(refs, rows) if ref.chart_type == chart_type]
-        if not group:
-            continue
-        lines = [_song_chart_line(ref, row, chart_designer(record, ref), stats=not drawn) for ref, row in group]
-        embed.add_field(name=f"{'Standard' if chart_type == 'std' else 'DX'} charts", value=_fit(lines), inline=drawn)
+    page_info = await song_page(title, refs)
+    videos = page_info["videos"]
+    wiki_url = str(record.get("wiki_url", "") or "").strip()
+    view = SongDetailsView(owner_id, title, refs, rows, official=videos.get(("", "official")), wiki_url=wiki_url,
+                           region=getattr(cached, "region", "intl")) if owner_id is not None else None
+    both_types = len({ref.chart_type for ref in refs}) > 1
+    lines = [_song_chart_line(ref, row, chart_designer(record, ref), stats=not drawn, kind=ref.chart_type.upper() if both_types else "")
+             for ref, row in zip(refs, rows)]
+    said: List[str] = []
     if not cached:
-        embed.add_field(name="You", value="-# /login to see your scores here", inline=False)
-    elif not drawn:     # the card's header counts the charts played and names the best rating
+        said.append("**You**\n-# /login to see your scores here")
+    elif not drawn:     # the picture's header counts the charts played and names the best rating
         if played:
             best = max(played, key=lambda r: r["rating"])
             summary = f"**{len(played)}** of {len(rows)} charts played · best rating **{best['rating']}** on {TIER_NAMES.get(best['difficulty'], best['difficulty'].upper())}"
@@ -261,24 +253,31 @@ async def build_song_details(cached: Optional[CachedAnalysis], query: str, owner
                     summary += f" · {inside} {IN_BEST}"
         else:
             summary = "none of its charts played yet"
-        embed.add_field(name="You", value=summary, inline=False)
-    wiki_url = str(record.get("wiki_url", "") or "").strip()
+        said.append(f"**You**\n{summary}")
+    said.append(unlock_text(page_info, cached))
+    said = [text for text in said if text]
     footer = "levels, constants and note counts from otoge-db · title links to the dashboard"
-    embed.set_footer(text=footer)
+    if videos.get(("", "official")) or page_info.get("unlock"):
+        footer += " · video and unlock notes via SilentBlue RemyWiki"
 
-    files: List[discord.File] = []
-    if shot:
-        files.append(discord.File(io.BytesIO(shot), filename="rasmai-song.png"))
+    files = image_files(shot, "rasmai-song.png")
     thumb = jacket_file(cached, first.cover)
     if thumb:
         files.append(thumb)
-        embed.set_thumbnail(url=f"attachment://{thumb.filename}")
-    embed.url = chart_url(title, first.chart_type, first.difficulty, first.cover)
-    page_info = await song_page(title, refs)
-    videos = page_info["videos"]
-    unlock_field(embed, page_info, cached)
-    view = SongDetailsView(owner_id, title, refs, rows, official=videos.get(("", "official")), wiki_url=wiki_url,
-                           region=getattr(cached, "region", "intl")) if owner_id is not None else None
-    if videos.get(("", "official")) or page_info.get("unlock"):
-        embed.set_footer(text=footer + " · video and unlock notes via SilentBlue RemyWiki")
-    return embed, files, view
+    box = cards.card(palette.difficulty(max(refs, key=lambda r: r.constant).difficulty), _title_link(title, first),
+                     "" if drawn else f"{first.artist or 'artist unknown'}\n{' · '.join(facts)}",
+                     thumbnail=f"attachment://{thumb.filename}" if thumb else "")
+    cards.add(box, discord.ui.Separator())
+    # after the rows: the picture, the footer and its line, and the row of links
+    after = (1 if shot else 0) + 2 + (1 + len(view.links) if view else 0)
+    # each chart's button sits beside its row, three components a row; a song with more charts than that leaves room for keeps them in rows under the card
+    beside = view is not None and sum(1 for _ in box.walk_children()) + 3 * len(lines) + len(said) + after < cards.COMPONENTS_MAX
+    if view is not None and not beside:
+        after += row_cost(view.openers)
+    cards.listing(box, [(line, view.openers[at] if beside else None) for at, line in enumerate(lines)] + said, after=after)
+    cards.footer(cards.image(box, "rasmai-song.png" if shot else None), footer)
+    if view is None:
+        return None, files, cards.wrap(box)
+    cards.controls(box, *([] if beside else view.openers))
+    cards.controls(box, *view.links)
+    return None, files, view.add_item(box)
