@@ -3,6 +3,7 @@ import { clientKey } from "@/lib/http";
 import { internal } from "@/lib/internal";
 import { ratingBand, ratingDigits, ratingStep } from "@/components/dash/band";
 import { STAR } from "@/components/dash/band";
+import { daily } from "@/components/dash/daily";
 
 const SLUG = /^[A-Za-z0-9_-]{10,64}$/;
 
@@ -104,9 +105,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
   const rating = Number(shared.rating || 0);
   const charts = Number(shared.charts || 0);
   const plays = Number(shared.plays || 0);
-  const points = (shared.history ?? [])
-    .map((row) => ({ at: String(row.recordedAt ?? ""), rating: Number(row.rating ?? 0) }))
-    .filter((row) => row.rating > 0);
+  // a point a day, so the line is spaced by time and not by how often the scores were read
+  const points = daily((shared.history ?? []).map((row) => ({ at: String(row.recordedAt ?? ""), rating: Number(row.rating ?? 0) })));
 
   // a run that never moves has no shape to draw, so the band is widened around it rather than
   // dividing by nothing
@@ -180,6 +180,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
         ...points.map((p, i) => {
           const [x, y] = at(i, p.rating);
           const tip = i === points.length - 1;
+          if (!p.read) return null;
           return (
             <circle key={`p${i}`} cx={x} cy={y} r={tip ? 8 : 4} fill={tip ? "#f4f1ea" : "#0e1530"}
                     stroke={tip ? "#f4f1ea" : tint} strokeWidth="3" />

@@ -736,7 +736,7 @@
     "ratingOverTime": "rating over time",
     "oneRating": "Only one rating saved so far: {n}.",
     "noRating": "No rating history yet.",
-    "eachRefresh": " Each refresh adds a point.",
+    "eachRefresh": " Each day you read your scores adds a point.",
     "since": "{gain} since {when}",
     "ratingLabel": "rating history"
   },

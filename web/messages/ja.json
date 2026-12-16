@@ -736,7 +736,7 @@
     "ratingOverTime": "レーティングの推移",
     "oneRating": "保存されたレーティングはまだ1件だけです：{n}。",
     "noRating": "レーティングの履歴はまだありません。",
-    "eachRefresh": "読み取るたびに1点ずつ増えます。",
+    "eachRefresh": "スコアを読み取った日ごとに1点ずつ増えます。",
     "since": "{when} から {gain}",
     "ratingLabel": "レーティングの履歴"
   },
