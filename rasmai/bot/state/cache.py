@@ -4,6 +4,7 @@ from typing import List, Dict, Optional, Tuple, Any
 
 from rasmai.config import ANALYSIS_CACHE_MAX
 from rasmai.engine import analysis
+from rasmai.storage.db import holiday_now
 from rasmai.storage.models import Recommendation
 from rasmai.scraping.scraper import MaimaiRatingAnalyzer
 
@@ -27,6 +28,23 @@ class Bounded(dict):
             self.pop(oldest, None)
 
 
+# shortcut: an image still rendering when the theme flips is stored after the clear, in the old theme; refuse it in __setitem__ if that matters
+class Images(Bounded):
+    """Rendered images, every one dropped once the holiday theme changes, since each was drawn in the theme of its day. Every builder
+    asks ``key in images`` before it reads or draws, so that one question is where the theme is looked at."""
+
+    def __init__(self):
+        super().__init__()
+        self.theme = holiday_now()
+
+    def __contains__(self, key):
+        theme = holiday_now()
+        if theme != self.theme:
+            self.clear()
+            self.theme = theme
+        return super().__contains__(key)
+
+
 @dataclass
 class CachedAnalysis:
     user_id: str
@@ -37,7 +55,7 @@ class CachedAnalysis:
     created: datetime = field(default_factory=datetime.now)
     checked: datetime = field(default_factory=datetime.now)     # when maimai DX NET last confirmed these scores are current
     plans: Dict[Tuple[Optional[int], bool, str], Any] = field(default_factory=Bounded)
-    images: Dict[str, Optional[bytes]] = field(default_factory=Bounded)
+    images: Dict[str, Optional[bytes]] = field(default_factory=Images)
     extras: Dict[str, Any] = field(default_factory=dict)
     analyses: Dict[Tuple[str, str], Tuple[List[Recommendation], Dict[str, Any]]] = field(default_factory=Bounded)   # (challenge, level filter)
 

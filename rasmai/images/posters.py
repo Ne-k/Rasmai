@@ -6,7 +6,8 @@ from typing import Any, Callable, Dict, List, Optional, Sequence
 from rasmai.bot.ui.emoji import COMBO, RANKS, SYNC
 from rasmai.config import site_label
 from rasmai.engine.analysis.rating import rating_band, rating_step
-from rasmai.images.markup import game_css, game_has, render, styleimage, template
+from rasmai.images.markup import game_css, game_has, holiday_face, render, styleimage, template
+from rasmai.storage.db import holiday_now
 
 CoverFn = Callable[[str, str], str]
 
@@ -147,10 +148,12 @@ BACKDROPS = ("", "bg-chain", "bg-seal", "bg-ripple")
 def _page(eyebrow: str, name: str, avatar_b64: str, headline_value: str,
           headline_caption: str, body: str, foot_more: str, foot_right: str, body_class: str = "") -> str:
     headline_value = str(headline_value)
+    holiday = holiday_now()
     return render(
         "page",
-        css=CSS + game_css(body + headline_value),
-        body_class=" ".join(c for c in (body_class, random.choice(BACKDROPS)) if c),
+        css=holiday_face(holiday) + CSS + game_css(body + headline_value),
+        # each holiday draws its own ground, so it takes no backdrop layout
+        body_class=" ".join(c for c in (body_class, f"holiday-{holiday}" if holiday else random.choice(BACKDROPS)) if c),
         avatar=_avatar(avatar_b64),
         eyebrow=_esc(eyebrow),
         name=_esc(name),

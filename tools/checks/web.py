@@ -293,6 +293,47 @@ def _site_notice():
     return problems
 
 
+@check("the holiday theme is off until the developer picks one, auto follows Japan's calendar, nothing outside the list is stored, and cached images drop when the theme changes")
+def _holiday_theme():
+    import tempfile, pathlib
+    from datetime import date
+    from rasmai.storage.db import connection as store, holiday_on, sources
+    from rasmai.web.dashboard.control import control_act
+    from rasmai.web.dashboard.overview import holiday_payload
+
+    problems = []
+    for day, wanted in (((12, 10), ""), ((12, 25), "christmas"), ((12, 31), "newyear"), ((1, 7), "newyear"), ((1, 8), ""),
+                        ((2, 14), "valentine"), ((7, 7), "tanabata"), ((10, 17), "halloween"), ((11, 1), "")):
+        if holiday_on(date(2027, *day)) != wanted:
+            problems.append(f"{day} gives {holiday_on(date(2027, *day))!r}, not {wanted!r}")
+    was, store.DATABASE_PATH = store.DATABASE_PATH, pathlib.Path(tempfile.mkdtemp()) / "t.sqlite3"
+    store._database_ready = False
+    sources._holiday = None
+    try:
+        if holiday_payload() != {"holiday": ""}:
+            problems.append(f"a site nobody set a theme for wears one: {holiday_payload()}")
+        control_act({"action": "holiday", "choice": "halloween"})
+        for refused in ("<b>", ["auto"], None):
+            if control_act({"action": "holiday", "choice": refused})[0] != 400:
+                problems.append(f"{refused!r} was taken as a holiday theme")
+        if holiday_payload() != {"holiday": "halloween"}:
+            problems.append(f"a forced theme does not stand, or a refused one replaced it: {holiday_payload()}")
+        sources._holiday = None
+        if holiday_payload() != {"holiday": "halloween"}:
+            problems.append("the theme did not survive a restart")
+        from rasmai.bot.state.cache import Images
+        images = Images()
+        images["poster"] = b"drawn in halloween"
+        control_act({"action": "holiday", "choice": "off"})
+        if "poster" in images or images.theme != "":
+            problems.append("an image drawn in the old theme outlived the switch")
+    finally:
+        store.DATABASE_PATH = was
+        store._database_ready = False
+        sources._holiday = None
+    return problems
+
+
 @check("there is no developer command in Discord; maintenance and a switched-off command turn everyone but the developer away, "
        "the switches survive a restart, the presence says so, and held deletions move the deadlines instead of deleting")
 def _dev_panel():

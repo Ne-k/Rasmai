@@ -35,6 +35,15 @@ def notice_payload() -> Dict[str, Any]:
     return {key: value for key, value in notice.items() if key != "setBy"}
 
 
+def holiday_payload() -> Dict[str, Any]:
+    """The holiday theme every page wears now: what the developer forced, today's under auto, or none.
+
+    :rtype: Dict[str, Any]
+    """
+    from rasmai.storage.db import holiday_now
+    return {"holiday": holiday_now()}
+
+
 _STATUS_PAGE: Dict[str, Any] = {"at": 0.0, "page": "", "maintenances": []}
 _STATUS_LOCK = threading.Lock()
 _STATUS_EVERY = 120          # seconds between asks; the site holds the band 30 more on top

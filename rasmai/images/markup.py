@@ -10,6 +10,11 @@ FONT_DIR = Path(__file__).resolve().parents[2] / "web" / "app" / "fonts"
 MARK_DIR = Path(__file__).resolve().parents[2] / "brand" / "emoji" / "png"
 FONTS = (("Zen Maru Gothic", 700, "ZenMaruGothic-700"), ("Zen Maru Gothic", 900, "ZenMaruGothic-900"),
          ("Zen Kaku Gothic New", 400, "ZenKakuGothicNew-400"), ("Zen Kaku Gothic New", 700, "ZenKakuGothicNew-700"))
+# one display face per holiday theme, Latin only: Japanese falls through to the faces above. Each is declared at 900, the weight
+# the name and the headings ask for, so no browser thickens a lighter file and the Japanese beside it keeps its 900 face
+HOLIDAY_FONTS = {"christmas": ("Berkshire Swash", 900, "BerkshireSwash-400"), "halloween": ("Londrina Solid", 900, "LondrinaSolid-900"),
+                 "newyear": ("Zen Antique", 900, "ZenAntique-400"), "valentine": ("Dancing Script", 900, "DancingScript-700"),
+                 "tanabata": ("Klee One", 900, "KleeOne-600")}
 
 # mark class to its GAME_ICONS key; game_css draws that picture over our mark once it is cached
 def _game_marks():
@@ -25,6 +30,25 @@ _WIDE = ("rank_", "gdiff_")
 _MARKER = re.compile(r"^<!--\s*@([\w-]+)\s*-->.*$", re.M)
 
 
+def _face(family: str, weight: int, name: str) -> str:
+    path = FONT_DIR / f"{name}.woff2"
+    if not path.is_file():
+        return ""
+    return (f'@font-face {{ font-family: "{family}"; font-weight: {weight}; '
+            f'src: url("data:font/woff2;base64,{base64.b64encode(path.read_bytes()).decode()}") format("woff2"); }}\n')
+
+
+@lru_cache(maxsize=None)
+def holiday_face(holiday: str) -> str:
+    """The @font-face of a holiday theme's display typeface, or an empty string for no holiday or a missing file.
+
+    :param holiday: A theme's name from ``HOLIDAYS``, or an empty string.
+    :type holiday: str
+    :rtype: str
+    """
+    return _face(*HOLIDAY_FONTS[holiday]) if holiday in HOLIDAY_FONTS else ""
+
+
 @lru_cache(maxsize=1)
 def styleimage() -> str:
     """Every style used by the generated images, from templates/rasmai.css, under the typefaces it names and with Rasmai's marks.
@@ -35,10 +59,7 @@ def styleimage() -> str:
 
     :rtype: str
     """
-    faces = "".join(
-        f'@font-face {{ font-family: "{family}"; font-weight: {weight}; '
-        f'src: url("data:font/woff2;base64,{base64.b64encode(path.read_bytes()).decode()}") format("woff2"); }}\n'
-        for family, weight, name in FONTS if (path := FONT_DIR / f"{name}.woff2").is_file())
+    faces = "".join(_face(*font) for font in FONTS)
     marks = "".join(f'.mk-{path.stem} {{ background-image: url("data:image/png;base64,{base64.b64encode(path.read_bytes()).decode()}"); }}\n'
                     for path in sorted(MARK_DIR.glob("*.png")) if not path.stem.startswith("rasmai"))     # the logo is drawn by the stylesheet itself
     return faces + (TEMPLATE_DIR / "rasmai.css").read_text(encoding="utf-8") + marks

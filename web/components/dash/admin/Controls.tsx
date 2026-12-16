@@ -9,6 +9,7 @@ type ControlApp = { id: string; name: string; by: string; userId: string; websit
 type ControlData = {
   maimai: { region: string; reachable: boolean; said: string };
   flags: { maintenance: boolean; deletions: boolean; disabled: string[] };
+  holiday: { choice: string; now: string; themes: string[] };
   commands: string[];
   mirrors: { handle: string; host: string }[];
   bots: string;
@@ -50,6 +51,14 @@ export function Controls({ tick }: { tick: string }) {
     load();
   }, [load, tick]);
 
+  // this page shows a new choice at once; other tabs pick it up from the layout on their next full load, once the site's half-minute hold runs out
+  const holidayNow = data?.holiday.now;
+  useEffect(() => {
+    if (holidayNow === undefined) return;
+    if (holidayNow) document.documentElement.dataset.holiday = holidayNow;
+    else delete document.documentElement.dataset.holiday;
+  }, [holidayNow]);
+
   const act = (action: string, more: Record<string, unknown> = {}) => {
     setBusy(true);
     setArmed("");
@@ -74,7 +83,7 @@ export function Controls({ tick }: { tick: string }) {
   };
 
   if (!data) return null;
-  const { flags, maimai } = data;
+  const { flags, maimai, holiday } = data;
   // a command that has since been renamed or removed has no box to untick, and the bot refuses a list that names it
   const chosen = (off ?? flags.disabled).filter((name) => data.commands.includes(name));
 
@@ -106,6 +115,18 @@ export function Controls({ tick }: { tick: string }) {
             <button type="button" disabled={busy} onClick={() => act("deletions", { on: !flags.deletions })}>
               {flags.deletions ? "hold" : "resume"}
             </button>
+          </span>
+        </div>
+        <div className="row-between admin-row">
+          <span>
+            holiday theme <b>{holiday.choice === "auto" ? `auto · ${holiday.now || "none today"}` : holiday.choice}</b>
+          </span>
+          <span className="seg">
+            {["off", "auto", ...holiday.themes].map((choice) => (
+              <button type="button" key={choice} disabled={busy} className={holiday.choice === choice ? "on" : undefined} onClick={() => act("holiday", { choice })}>
+                {choice}
+              </button>
+            ))}
           </span>
         </div>
         <div className="row-between admin-row">

@@ -3,6 +3,7 @@ import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
 import "./look.css";
+import "./holiday.css";
 import { SiteNotice } from "@/components/SiteNotice";
 import { Pwa } from "@/components/Pwa";
 import { THEME_BOOT } from "@/components/Theme";
@@ -12,6 +13,7 @@ import { hasSession } from "@/lib/session";
 import { cookies } from "next/headers";
 import { getTranslations } from "next-intl/server";
 import { getLocale } from "@/lib/i18n/server";
+import { siteHoliday } from "@/lib/holiday";
 
 const display = localFont({
   src: [
@@ -30,6 +32,14 @@ const body = localFont({
   variable: "--font-body",
   display: "swap",
 });
+
+// one display face per holiday theme; holiday.css names each only under its own data-holiday, so a browser fetches the active one alone
+const christmas = localFont({ src: "./fonts/BerkshireSwash-400.woff2", weight: "400 900", variable: "--font-christmas", display: "swap", preload: false });
+const halloween = localFont({ src: "./fonts/LondrinaSolid-900.woff2", weight: "400 900", variable: "--font-halloween", display: "swap", preload: false });
+const newyear = localFont({ src: "./fonts/ZenAntique-400.woff2", weight: "400 900", variable: "--font-newyear", display: "swap", preload: false });
+const valentine = localFont({ src: "./fonts/DancingScript-700.woff2", weight: "400 900", variable: "--font-valentine", display: "swap", preload: false });
+const tanabata = localFont({ src: "./fonts/KleeOne-600.woff2", weight: "400 900", variable: "--font-tanabata", display: "swap", preload: false });
+const HOLIDAY_FONTS = [christmas, halloween, newyear, valentine, tanabata].map((font) => font.variable).join(" ");
 
 const SITE = env.publicUrl();
 
@@ -78,12 +88,13 @@ export const viewport: Viewport = {
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const locale = await getLocale();
   const signedIn = hasSession(await cookies());
+  const holiday = await siteHoliday();
   const fonts =
     locale === "ja"
       ? ({ "--font-display": `${display.style.fontFamily}, ${JA_DISPLAY}`, "--font-body": `${body.style.fontFamily}, ${JA_BODY}` } as React.CSSProperties)
       : undefined;
   return (
-    <html lang={locale} className={`${display.variable} ${body.variable}`} style={fonts} suppressHydrationWarning>
+    <html lang={locale} className={`${display.variable} ${body.variable} ${HOLIDAY_FONTS}`} style={fonts} data-holiday={holiday || undefined} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT }} />
       </head>

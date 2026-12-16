@@ -1,0 +1,390 @@
+:root[data-holiday="christmas"] {
+  --paper: #f5f0e3; --paper-2: #fffdf6; --card: #e6dcc3; --tint: #efe8d5;
+  --ink: #12301f; --ink-2: #2c4a38; --muted: #4d5f4d; --line: #d5c9a8; --edge: #d5c9a8; --field-edge: #6f8268;
+  --sky: linear-gradient(172deg, #fbf8ee, #f5f0e3 55%, #ebe3cc); --sky-top: #faf7ec; --shade: rgb(18 48 31 / .2);
+  --pink: #e5475b; --pink-lit: #ee6a7b; --hot: #a3122a; --pink-edge: #a3122a; --link: #a3122a;
+  --gold: #e3b23c; --gold-edge: #8f6a00; --gold-text: #6f5200; --cyan-edge: #0d6b45;
+  --wash-gold: #f6e7b4; --wash-pink: #f9dcd9;
+  --h-btn: #a3122a; --h-btn-lit: #b81a35; --h-btn-ink: #fff7e6; --h-btn-edge: #e3b23c;
+  --h-cord-a: #a3122a; --h-cord-b: #c9962a; --h-leaf: #1f6b3f; --h-leaf-2: #2f8a52; --ring-screen: #12301f;
+}
+:root[data-theme="dark"][data-holiday="christmas"] {
+  --paper: #0c2118; --paper-2: #143024; --card: #1d4030; --tint: #0f281c;
+  --ink: #f6efdc; --ink-2: #cfd9c4; --muted: #a8bba2; --line: #2c5540; --edge: #2c5540; --field-edge: #6f9a7c;
+  --sky: linear-gradient(172deg, #081a12, #0c2118 55%, #133023); --sky-top: #09190f; --shade: rgb(2 10 6 / .55);
+  --hot: #ff8f96; --pink-edge: #ff8f96; --link: #ff8f96;
+  --gold-edge: #e3b23c; --gold-text: #edc35a; --cyan-edge: #7fd6a3;
+  --wash-gold: #3c3413; --wash-pink: #4a1c22;
+  --h-btn: #b81a35; --h-btn-lit: #c9203c; --h-cord-a: #d0283f; --h-cord-b: #e3b23c;
+}
+
+:root[data-holiday="halloween"] {
+  --paper: #f6efe4; --paper-2: #fffaf2; --card: #eadbc8; --tint: #f0e5d6;
+  --ink: #1d1024; --ink-2: #40304a; --muted: #5f4e66; --line: #d9c7b1; --edge: #d9c7b1; --field-edge: #8a7388;
+  --sky: linear-gradient(172deg, #fbf6ee, #f6efe4 55%, #efdfca); --sky-top: #faf5ec; --shade: rgb(29 16 36 / .22);
+  --pink: #df650b; --pink-lit: #f5873a; --hot: #964000; --pink-edge: #964000; --link: #964000;
+  --cyan-edge: #6b2a8a;
+  --wash-pink: #fbe0cb;
+  --h-btn: #df650b; --h-btn-lit: #f5873a; --h-btn-ink: #1d1024;
+  --h-cut-edge: #1d1024; --h-cut-shadow: #1d1024; --ring-screen: #1d1024;
+}
+:root[data-theme="dark"][data-holiday="halloween"] {
+  --paper: #150b1a; --paper-2: #20132a; --card: #2e1c3a; --tint: #190e20;
+  --ink: #f7ecdd; --ink-2: #d6c6d6; --muted: #b5a2ba; --line: #43304f; --edge: #43304f; --field-edge: #907b9d;
+  --sky: linear-gradient(172deg, #0f0713, #150b1a 55%, #201124); --sky-top: #100814; --shade: rgb(4 1 6 / .6);
+  --hot: #ff9a4a; --pink-edge: #ff9a4a; --link: #ff9a4a;
+  --cyan-edge: #c58cf0;
+  --wash-pink: #4a2a14;
+  --h-cut-edge: #b5590f; --h-cut-shadow: #05020a;
+}
+
+:root[data-holiday="newyear"] {
+  --paper: #faf8f3; --paper-2: #ffffff; --card: #efe9dc; --tint: #f5f1e8;
+  --ink: #1c1a1a; --ink-2: #403a38; --muted: #675e58; --line: #e0d8c8; --edge: #e0d8c8; --field-edge: #8c806e;
+  --sky: linear-gradient(172deg, #ffffff, #faf8f3 55%, #f4eee0); --sky-top: #fefdfb; --shade: rgb(28 26 26 / .16);
+  --pink: #e8432f; --pink-lit: #ef5d4c; --hot: #b3200f; --pink-edge: #b3200f; --link: #b3200f;
+  --gold: #e0b040; --gold-edge: #8c6a12; --gold-text: #6e5200; --cyan-edge: #1c1a1a;
+  --wash-gold: #f5e9c4; --wash-pink: #fbe0dc;
+  --h-btn: #c62a17; --h-btn-lit: #d2331f; --h-btn-ink: #ffffff; --ring-screen: #1c1a1a;
+}
+:root[data-theme="dark"][data-holiday="newyear"] {
+  --paper: #171313; --paper-2: #221c1b; --card: #2f2725; --tint: #1b1616;
+  --ink: #f7f1e6; --ink-2: #d8cec0; --muted: #b0a496; --line: #453a35; --edge: #453a35; --field-edge: #94877a;
+  --sky: linear-gradient(172deg, #110e0e, #171313 55%, #231a18); --sky-top: #120f0f; --shade: rgb(0 0 0 / .55);
+  --hot: #ff8a78; --pink-edge: #ff8a78; --link: #ff8a78;
+  --gold-edge: #e0b040; --gold-text: #e8c160; --cyan-edge: #e0b040;
+  --wash-gold: #3d3312; --wash-pink: #4c1f1a;
+}
+
+:root[data-holiday="valentine"] {
+  --paper: #fbf3ee; --paper-2: #fffaf6; --card: #f3e1dc; --tint: #f8ebe6;
+  --ink: #3a1a26; --ink-2: #5a3442; --muted: #75505c; --line: #ecd3cf; --edge: #ecd3cf; --field-edge: #a47c86;
+  --sky: linear-gradient(172deg, #fffaf7, #fbf3ee 55%, #f7e4e2); --sky-top: #fef9f5; --shade: rgb(90 30 50 / .18);
+  --pink: #e24d76; --pink-lit: #f07a9a; --hot: #a8234e; --pink-edge: #a8234e; --link: #a8234e;
+  --gold: #e9b949; --gold-edge: #94690a; --gold-text: #744f00; --cyan-edge: #8b1e3f;
+  --wash-gold: #f8ebc4; --wash-pink: #fbdfe6;
+  --h-btn: #a8234e; --h-btn-lit: #b92c5a; --h-btn-ink: #fff6f1; --h-seal-rim: rgb(255 255 255 / .16); --ring-screen: #3a1a26;
+  --h-scallop: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='9'%3E%3Cpath d='M0 0h18a9 9 0 0 1-18 0' fill='%23fffaf6'/%3E%3C/svg%3E");
+}
+:root[data-theme="dark"][data-holiday="valentine"] {
+  --paper: #24121a; --paper-2: #321a25; --card: #432432; --tint: #2a151e;
+  --ink: #fbeee8; --ink-2: #e3cdd0; --muted: #c3a7ae; --line: #58303f; --edge: #58303f; --field-edge: #a8808e;
+  --sky: linear-gradient(172deg, #1c0d14, #24121a 55%, #331722); --sky-top: #1d0e15; --shade: rgb(10 2 6 / .55);
+  --hot: #ff8fae; --pink-edge: #ff8fae; --link: #ff8fae;
+  --gold-edge: #e9b949; --gold-text: #f0c766; --cyan-edge: #ff8fae;
+  --wash-gold: #40331a; --wash-pink: #4c1f30;
+  --h-btn: #b02752; --h-btn-lit: #bf2f5e;
+  --h-scallop: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='9'%3E%3Cpath d='M0 0h18a9 9 0 0 1-18 0' fill='%23321a25'/%3E%3C/svg%3E");
+}
+
+:root[data-holiday="tanabata"] {
+  --paper: #eef2fb; --paper-2: #ffffff; --card: #dbe3f5; --tint: #e6ecf9;
+  --ink: #101a3d; --ink-2: #33406b; --muted: #505d87; --line: #c9d4ee; --edge: #c9d4ee; --field-edge: #6f7fae;
+  --sky: linear-gradient(172deg, #f8faff, #eef2fb 55%, #e0e7f8); --sky-top: #f6f8fe; --shade: rgb(16 26 61 / .18);
+  --pink: #2f86d6; --pink-lit: #5aa3e6; --hot: #1d5a9e; --pink-edge: #1d5a9e; --link: #1d5a9e;
+  --gold: #f2d35e; --gold-edge: #8a6d00; --gold-text: #6b5400; --cyan-edge: #1d5a9e;
+  --wash-gold: #f9efc0; --wash-pink: #dfeaf9;
+  --h-btn: #1f4fa0; --h-btn-lit: #2a5cb3; --h-btn-ink: #ffffff; --h-silver: #7887ab;
+  --h-star: rgb(16 26 61 / .3); --h-river: rgb(255 255 255 / .85); --tz-mix: 16%;
+}
+:root[data-theme="dark"][data-holiday="tanabata"] {
+  --paper: #0b1230; --paper-2: #131d42; --card: #1b2753; --tint: #0e1638;
+  --ink: #eef1fb; --ink-2: #c5cdea; --muted: #a2add2; --line: #2c3a6e; --edge: #2c3a6e; --field-edge: #7887bd;
+  --sky: linear-gradient(172deg, #070c22, #0b1230 55%, #101b44); --sky-top: #080d24; --shade: rgb(2 4 14 / .6);
+  --hot: #8cc8ff; --pink-edge: #8cc8ff; --link: #8cc8ff;
+  --gold-edge: #f2d35e; --gold-text: #f2d35e; --cyan-edge: #8cc8ff;
+  --wash-gold: #3d3615; --wash-pink: #17304d;
+  --h-btn: #cfd8ee; --h-btn-lit: #e6ebf8; --h-btn-ink: #0b1230; --h-silver: #aab6d6;
+  --h-star: rgb(238 241 251 / .7); --h-river: rgb(160 185 240 / .16); --tz-mix: 10%;
+}
+
+/* what every holiday shares: each rule reads tokens, and the five blocks under it only set them and add what is theirs alone */
+:root[data-holiday] {
+  --bg-art: 1;
+  --h-rule: var(--h-rule-w, 1px) var(--h-rule-s, solid) var(--h-rule-c, var(--line));
+
+  body::before { background: var(--h-art); mask: var(--h-art-mask, none); }
+  :is(h1, .wordmark, .section-title, .subhead, .feature h2, .doc h2, .step h2, .way > summary, .ledger-head .label, .fold > summary, .tabs button, .image-name) {
+    font-family: var(--h-font), var(--font-display), sans-serif;
+  }
+  /* --pink is a fill here; as lettering it would fall under 3:1 on some of these grounds */
+  h1 em, .wordmark span { color: var(--hot); }
+
+  :is(.masthead, .tabs-wrap, .ledger-head, .fold:not([open]) > summary) { border-bottom: var(--h-rule); border-image: var(--h-rule-img, none); }
+  .foot { border-top: var(--h-rule); border-image: var(--h-rule-img, none); }
+  .tabs { margin-bottom: calc(var(--h-rule-w, 1px) * -1); }
+  :is(.tbl td, .tbl th, .facts dt, .facts dd, .cmd, .admin-row) { border-bottom-style: var(--h-row-s, solid); }
+  :is(.cmds, .cmds li, .rail-steps li, .step) { border-top-style: var(--h-row-s, solid); }
+
+  :is(.spark, .doc-section, .stat, .readout:not(.big, .b50-avg), .refresh-bar, .install, .sg-panel, .fact, .feature) {
+    border: solid; border-width: var(--h-panel-bw, 0); border-color: var(--h-panel-bc, transparent); border-image: var(--h-panel-edge, none);
+    border-radius: var(--h-r); background: var(--h-panel-bg, var(--paper-2)); background-origin: border-box;
+    box-shadow: var(--h-panel-shadow, none);
+  }
+  .fact.fact.pink { box-shadow: inset 0 0 0 2px var(--hot), var(--h-panel-shadow, 0 0 transparent); }
+  .features { gap: 22px; }
+  .feature { padding: 22px 22px 24px; }
+  .image { border-radius: var(--h-r); }
+  .image, .news-card { background: var(--h-night); }
+
+  .button:not(.ghost, .danger, .provider, .dash .pink), .signin-pill {
+    background: var(--h-btn); color: var(--h-btn-ink); border-color: var(--h-btn-edge, transparent); box-shadow: var(--h-btn-shadow, none);
+  }
+  .button:not(.ghost, .danger, .provider, .dash .pink):hover, .signin-pill:hover { background: var(--h-btn-lit); }
+  :is(.button, .signin-pill, .lang-toggle, .theme-toggle, .save-image, .seg, .seg-toggle, .subtabs button, .beta-chip, .news-sources li) { border-radius: var(--h-r-s); }
+
+  /* the two totals each sit in the holiday's frame, so the hairlines between the cells go */
+  .readout.big { gap: 6px 18px; }
+  .readout.big > * { padding: 0; border-left: 0; }
+  .readout.big > .val:nth-child(n+3) {
+    padding: 3px 14px; border: var(--h-val-border, 0); border-radius: var(--h-val-r, 0); background: var(--h-val-bg, none);
+    color: var(--h-val-ink, var(--ink)); clip-path: var(--h-val-clip, none); box-shadow: var(--h-val-shadow, none);
+  }
+
+  .hero-ring { position: relative; isolation: isolate; }
+  .hero-ring::before {
+    content: ""; position: absolute; z-index: -1; left: 50%; top: 50%; translate: -50% -50%; width: var(--h-disc, 0); aspect-ratio: 1;
+    border-radius: var(--h-disc-r, 50%); background: var(--h-disc-bg, none); mask: var(--h-disc-mask, none); box-shadow: var(--h-disc-shadow, none);
+  }
+  @media (max-width: 860px) {
+    .readout.big { gap: 4px 10px; }
+    .readout.big > .val:nth-child(n+3) { padding: 2px 8px; }
+  }
+  @media (max-width: 480px) { .feature { padding: 18px 16px 20px; } }
+}
+
+/* Christmas: every panel is a wrapped box with a striped ribbon across its lid, labels are gift tags, and the rules are twisted cord */
+:root[data-holiday="christmas"] {
+  --h-font: var(--font-christmas);
+  --h-r: 4px; --h-r-s: 6px;
+  --h-night: linear-gradient(172deg, #06140d, #0c2118 55%, #133023);
+  --h-knit: color-mix(in srgb, var(--ink) 6%, transparent);
+  /* a zigzag trim along the top of the window, over a knit lattice with a stitch at each crossing */
+  --h-art:
+    conic-gradient(from 135deg at 50% 0, var(--h-cord-a) 90deg, transparent 0) 0 0 / 18px 9px repeat-x,
+    linear-gradient(var(--h-cord-b), var(--h-cord-b)) 0 11px / 100% 2px no-repeat,
+    radial-gradient(circle, color-mix(in srgb, var(--ink) 11%, transparent) 1.3px, transparent 1.9px) 0 0 / 26px 45px,
+    repeating-linear-gradient(60deg, transparent 0 21.5px, var(--h-knit) 21.5px 22.5px),
+    repeating-linear-gradient(-60deg, transparent 0 21.5px, var(--h-knit) 21.5px 22.5px);
+  --h-rule-w: 3px; --h-rule-img: repeating-linear-gradient(-55deg, var(--h-cord-a) 0 5px, var(--h-cord-b) 5px 8px) 3;
+  --h-row-s: dotted;
+  --h-panel-bw: 11px 1px 1px; --h-panel-bc: transparent var(--line) var(--line);
+  --h-panel-bg:
+    linear-gradient(var(--h-cord-b), var(--h-cord-b)) 0 9px / 100% 2px no-repeat,
+    repeating-linear-gradient(115deg, var(--h-cord-a) 0 10px, var(--pink) 10px 20px) 0 0 / 100% 9px no-repeat,
+    var(--paper-2);
+  --h-val-border: 1px solid var(--gold-edge); --h-val-r: 999px 5px 5px 999px;
+  --h-val-bg: radial-gradient(circle at 13px 50%, var(--paper) 0 3.5px, var(--gold-edge) 3.5px 4.5px, transparent 5px), var(--wash-gold);
+  --h-disc: 344px; --h-disc-mask: radial-gradient(closest-side, transparent 80%, #000 81% 98%, transparent 99%);
+  --h-disc-bg:
+    radial-gradient(circle 8px at 50% 5.5%, var(--pink) 96%, transparent), radial-gradient(circle 8px at 92.3% 36.3%, var(--pink) 96%, transparent),
+    radial-gradient(circle 8px at 76.2% 86%, var(--pink) 96%, transparent), radial-gradient(circle 8px at 23.8% 86%, var(--pink) 96%, transparent),
+    radial-gradient(circle 8px at 7.7% 36.3%, var(--pink) 96%, transparent),
+    repeating-conic-gradient(var(--h-leaf) 0 5deg, var(--h-leaf-2) 5deg 11deg);
+
+  .readout.big > .val:nth-child(n+3) { padding-left: 26px; }
+  /* gift tags: a rounded end with a punched hole for the string */
+  :is(.masthead-nav span.tag, .hero .eyebrow, .news-sources li, .subtabs button) {
+    padding-left: 24px; border-radius: 999px 5px 5px 999px; background-color: var(--wash-gold); color: var(--ink);
+    background-image: radial-gradient(circle at 12px 50%, var(--paper) 0 3px, var(--gold-edge) 3px 4px, transparent 4.5px);
+  }
+  .masthead-nav span.tag { padding: 3px 10px 3px 24px; border-bottom: 0; }
+  .hero .eyebrow { display: inline-block; padding: 3px 12px 3px 24px; }
+  .subtabs button:hover { background-color: var(--card); }
+  .subtabs button.on { background-color: var(--gold); color: var(--on-bright); }
+  .tabs button.on { border-bottom-color: var(--hot); background: var(--wash-gold); border-radius: 6px 6px 0 0; }
+  .button { border-style: dashed; }
+  .feature h2, .section-title, .ledger-head .label { color: var(--hot); }
+  .image { border-top: 0; box-shadow: inset 0 9px 0 var(--h-cord-a), inset 0 11px 0 var(--h-cord-b), 0 24px 60px var(--shade); }
+  @media (max-width: 560px) { .masthead-nav span.tag { padding: 6px 8px 6px 20px; background-position: -2px 0; } }
+  @media (max-width: 860px) { .readout.big > .val:nth-child(n+3) { padding-left: 22px; border-radius: 16px 5px 5px 16px; } }
+}
+
+/* Halloween: cut card. Uneven corners, a hard offset shadow under every panel and button, and the totals in lit lantern windows */
+:root[data-holiday="halloween"] {
+  --h-font: var(--font-halloween);
+  --h-r: 3px 14px 4px 12px / 12px 4px 14px 3px; --h-r-s: 2px 9px 3px 8px / 8px 3px 9px 2px;
+  --h-night: linear-gradient(172deg, #0b050e, #150b1a 55%, #201124);
+  --h-web: color-mix(in srgb, var(--ink) 20%, transparent);
+  /* a cobweb in each top corner: rings crossed by spokes, faded out by the mask */
+  --h-art:
+    repeating-radial-gradient(circle at 0 0, transparent 0 46px, var(--h-web) 46px 47.5px) 0 0 / 50% 100% no-repeat,
+    repeating-conic-gradient(from 90deg at 0 0, var(--h-web) 0 .5deg, transparent .5deg 15deg) 0 0 / 50% 100% no-repeat,
+    repeating-radial-gradient(circle at 100% 0, transparent 0 38px, var(--h-web) 38px 39.5px) 100% 0 / 50% 100% no-repeat,
+    repeating-conic-gradient(from 180deg at 100% 0, var(--h-web) 0 .6deg, transparent .6deg 18deg) 100% 0 / 50% 100% no-repeat;
+  --h-art-mask: radial-gradient(circle min(420px, 70vw) at 0 0, #000 35%, transparent 100%), radial-gradient(circle min(300px, 50vw) at 100% 0, #000 35%, transparent 100%);
+  --h-rule-w: 3px; --h-rule-c: var(--h-cut-edge);
+  --h-row-s: dashed;
+  --h-panel-bw: 2px; --h-panel-bc: var(--h-cut-edge); --h-panel-shadow: 5px 5px 0 var(--h-cut-shadow);
+  --h-btn-edge: var(--h-cut-edge); --h-btn-shadow: 3px 3px 0 var(--h-cut-shadow);
+  --h-val-bg: var(--gold); --h-val-ink: var(--on-bright); --h-val-border: 3px solid var(--h-cut-shadow);
+  --h-val-clip: polygon(0 12%, 5% 0, 96% 4%, 100% 16%, 98% 90%, 93% 100%, 6% 96%, 0 86%);
+  --h-disc: 304px; --h-disc-shadow: 8px 8px 0 var(--h-cut-shadow);
+  --h-disc-bg: radial-gradient(circle at 30% 28%, var(--pink-lit) 0 9%, transparent 9.5%), radial-gradient(circle at 68% 70%, var(--pink-lit) 0 6%, transparent 6.5%), var(--pink);
+
+  :is(h1, .section-title, .feature h2, .ledger-head .label, .doc h2, .step h2, .tabs button, .wordmark) { letter-spacing: .02em; }
+  .hero h1 { text-shadow: 3px 3px 0 color-mix(in srgb, var(--pink) 45%, transparent); }
+  .hero-ring { --ink: #1d1024; --pink: #fff3d6; --ring-screen: #1d1024; }
+  .button:active { translate: 2px 2px; box-shadow: 1px 1px 0 var(--h-cut-shadow); }
+  .button.ghost { box-shadow: 3px 3px 0 var(--h-cut-shadow); border-color: var(--h-cut-edge); }
+  .masthead-nav span.tag { padding: 2px 10px; border-bottom: 0; border-radius: var(--h-r-s); background: var(--ink); color: var(--paper); }
+  .tabs button.on { border-bottom-color: transparent; background: var(--pink); color: var(--on-bright); clip-path: polygon(0 14%, 7% 0, 93% 5%, 100% 18%, 100% 100%, 0 100%); }
+  .subtabs button { border: 2px solid var(--h-cut-edge); }
+  .subtabs button.on { box-shadow: 2px 2px 0 var(--h-cut-shadow); }
+  :is(.seg, .seg-toggle, .lang-toggle, .theme-toggle, .save-image) { border-color: var(--h-cut-edge); }
+  .news-sources li { border: 2px solid var(--h-cut-edge); }
+  .image { border: 2px solid #b5590f; box-shadow: 7px 7px 0 var(--h-cut-shadow); }
+  @media (max-width: 560px) { .masthead-nav span.tag { padding: 6px 6px; } }
+}
+
+/* New Year: a card on white washi. Square corners, gold hairlines, cords of red and gold for rules, and the totals stamped like a seal */
+:root[data-holiday="newyear"] {
+  --h-font: var(--font-newyear);
+  --h-r: 2px; --h-r-s: 2px;
+  --h-night: linear-gradient(172deg, #0a0808, #171313 55%, #231a18);
+  --h-fleck: color-mix(in srgb, var(--gold-edge) 42%, transparent);
+  /* gold flecks: three tiles whose sizes share no factor, so the dots never line up */
+  --h-art:
+    radial-gradient(circle, var(--h-fleck) 1.6px, transparent 2.1px) 13px 29px / 97px 113px,
+    radial-gradient(circle, var(--h-fleck) 2.2px, transparent 2.7px) 61px 7px / 151px 139px,
+    radial-gradient(circle, var(--h-fleck) 1.1px, transparent 1.6px) 5px 47px / 67px 59px,
+    radial-gradient(ellipse 4px 1.7px, var(--h-fleck) 96%, transparent) 31px 83px / 193px 167px,
+    radial-gradient(ellipse 1.8px 3.6px, var(--h-fleck) 96%, transparent) 101px 19px / 229px 211px;
+  /* a border image is cut from the whole box, so the cords are drawn at both its edges: the footer's rule is the top one */
+  --h-rule-w: 5px; --h-rule-img: linear-gradient(var(--pink) 0 1px, transparent 1px 2px, var(--gold) 2px 3px, transparent 3px 4px, var(--pink) 4px 5px,
+    transparent 5px calc(100% - 5px), var(--pink) calc(100% - 5px) calc(100% - 4px), transparent calc(100% - 4px) calc(100% - 3px),
+    var(--gold) calc(100% - 3px) calc(100% - 2px), transparent calc(100% - 2px) calc(100% - 1px), var(--pink) calc(100% - 1px)) 5;
+  --h-panel-bw: 1px; --h-panel-bc: var(--gold) var(--line);
+  --h-val-border: 2px solid var(--hot); --h-val-r: 4px 3px 5px 3px; --h-val-ink: var(--hot);
+  --h-disc: 304px; --h-disc-bg: var(--h-btn);
+
+  .hero-ring { --ink: #ffffff; --pink: #e0b040; --ring-screen: #ffffff; }
+  /* a mizuhiki knot: three linked loops on the cords that close the hero */
+  .hero { position: relative; padding-bottom: 54px; }
+  .hero::after {
+    content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 30px;
+    background:
+      radial-gradient(circle at calc(50% - 18px) 50%, transparent 0 11px, var(--pink) 11.5px 13.5px, transparent 14px),
+      radial-gradient(circle at calc(50% + 18px) 50%, transparent 0 11px, var(--pink) 11.5px 13.5px, transparent 14px),
+      radial-gradient(circle at 50% 50%, var(--paper) 0 11px, var(--gold) 11.5px 13.5px, transparent 14px),
+      linear-gradient(var(--pink), var(--pink)) 0 11px / 100% 2px no-repeat,
+      linear-gradient(var(--gold), var(--gold)) 0 17px / 100% 2px no-repeat;
+  }
+  /* a red block before each heading, where a card carries its seal */
+  :is(.section-title, .feature h2, .doc h2, .ledger-head .label) { padding-left: 14px; background: linear-gradient(var(--pink), var(--pink)) 0 55% / 6px .95em no-repeat; }
+  .masthead-nav span.tag { padding: 1px 8px; border: 2px solid var(--hot); border-radius: 4px 3px 5px 3px; color: var(--hot); }
+  .tabs button.on { border-bottom-color: var(--h-btn); background: var(--h-btn); color: var(--h-btn-ink); }
+  .subtabs button { border: 1px solid var(--line); }
+  .subtabs button.on { border-color: var(--gold-edge); }
+  .news-sources li { border: 1px solid var(--gold-edge); }
+  @media (max-width: 560px) { .masthead-nav span.tag { padding: 5px 5px; } }
+}
+
+/* Valentine: letter paper. Ruled panels with a scalloped foot, stitched rules, wax seals for labels and the totals as postage stamps */
+:root[data-holiday="valentine"] {
+  --h-font: var(--font-valentine);
+  --h-r: 3px; --h-r-s: 999px;
+  --h-night: linear-gradient(172deg, #12080d, #201017 55%, #331722);
+  --h-ruled: color-mix(in srgb, var(--pink) 16%, transparent);
+  /* airmail edging along the top of the window, over a faint dotted sheet */
+  --h-art:
+    repeating-linear-gradient(-45deg, var(--pink) 0 12px, transparent 12px 24px, var(--h-btn) 24px 36px, transparent 36px 48px) 0 0 / 100% 8px no-repeat,
+    radial-gradient(circle, color-mix(in srgb, var(--hot) 13%, transparent) 1px, transparent 1.6px) 0 0 / 24px 24px;
+  --h-rule-w: 2px; --h-rule-s: dashed; --h-rule-c: color-mix(in srgb, var(--hot) 70%, var(--paper));
+  --h-row-s: dashed;
+  --h-panel-bg:
+    linear-gradient(90deg, transparent 13px, color-mix(in srgb, var(--pink) 38%, transparent) 13px 14px, transparent 14px),
+    repeating-linear-gradient(transparent 0 27px, var(--h-ruled) 27px 28px), var(--paper-2);
+  --h-panel-edge: var(--h-scallop) 0 0 100% 0 / 0 0 9px 0 / 0 0 9px 0 round;
+  --h-panel-shadow: 0 10px 22px -14px var(--shade);
+  --h-btn-shadow: 0 2px 0 color-mix(in srgb, var(--h-btn) 60%, #000), inset 0 0 0 2px var(--h-seal-rim);
+  --h-val-border: 2px dashed var(--hot); --h-val-r: 2px; --h-val-bg: var(--paper-2);
+  --h-disc: 300px; --h-disc-r: 48% 52% 55% 45% / 52% 47% 53% 48%; --h-disc-bg: var(--h-btn);
+  --h-disc-shadow: inset 0 0 0 12px var(--h-seal-rim), inset 0 0 0 14px color-mix(in srgb, var(--h-btn) 70%, #000), 0 8px 18px -6px var(--shade);
+
+  h1 { letter-spacing: 0; }
+  .tabs button { font-size: 20px; }
+  :is(.ledger-head .label, .fold > summary) { font-size: 24px; }
+  :is(.feature h2, .doc h2, .step h2) { font-size: 24px; }
+  .section-title { font-size: 32px; }
+  .wordmark { font-size: 27px; letter-spacing: 0; }
+  .hero-ring { --ink: #fbe3e8; --pink: #ffffff; --ring-screen: color-mix(in srgb, var(--h-btn) 70%, #000); }
+  /* the hero's words are the letter itself, set a little askew on the desk */
+  .hero-copy {
+    padding: 30px 30px 22px 34px; border-radius: 3px; rotate: -.6deg; box-shadow: 0 16px 30px -18px var(--shade);
+    background: linear-gradient(90deg, transparent 19px, color-mix(in srgb, var(--pink) 38%, transparent) 19px 20px, transparent 20px),
+      repeating-linear-gradient(transparent 0 31px, var(--h-ruled) 31px 32px), var(--paper-2);
+    border: 0 solid transparent; border-image: var(--h-panel-edge);
+  }
+  /* wax seals */
+  :is(.masthead-nav span.tag, .news-sources li, .subtabs button.on) {
+    border: 0; background: var(--h-btn); color: var(--h-btn-ink); box-shadow: var(--h-btn-shadow);
+  }
+  .masthead-nav span.tag { padding: 2px 12px; border-radius: 999px; }
+  .tabs button.on { border-bottom-color: var(--hot); color: var(--hot); }
+  .image, .news-card { box-shadow: 0 22px 44px -20px var(--shade); }
+  @media (max-width: 860px) {
+    .tabs-wrap .tabs button { font-size: 17px; }
+    .hero-copy { padding: 22px 18px 16px 30px; rotate: none; }
+  }
+  @media (max-width: 560px) { .masthead-nav span.tag { padding: 6px 8px; } }
+}
+
+/* Tanabata: wishes on a bamboo branch. Panels are paper strips with a punched hole and a thread, each in one of the five colours */
+:root[data-holiday="tanabata"] {
+  --h-font: var(--font-tanabata);
+  --h-r: 3px; --h-r-s: 3px;
+  --h-night: linear-gradient(172deg, #070c22, #0b1230 55%, #101b44);
+  --tz: #8cc8ff;
+  /* Vega and Altair on either bank of the river, which crosses behind the hero, over a field of small stars */
+  --h-art:
+    radial-gradient(circle 4px at 71% 118px, var(--h-star) 60%, transparent), radial-gradient(circle 3.5px at 44% 470px, var(--h-star) 60%, transparent),
+    linear-gradient(114deg, transparent 30%, var(--h-river) 46%, var(--h-river) 52%, transparent 68%) 0 0 / 100% 640px no-repeat,
+    radial-gradient(circle, var(--h-star) .9px, transparent 1.4px) 17px 41px / 89px 97px,
+    radial-gradient(circle, var(--h-star) 1.4px, transparent 1.9px) 53px 11px / 149px 131px,
+    radial-gradient(circle, var(--h-star) .7px, transparent 1.2px) 71px 67px / 61px 73px;
+  --h-rule-w: 2px; --h-rule-s: dotted; --h-rule-c: var(--h-silver);
+  --h-row-s: dotted;
+  --h-panel-bw: 24px 0 0;
+  --h-panel-shadow: 0 8px 18px -12px var(--shade);
+  --h-val-border: 1px solid var(--h-silver); --h-val-r: 999px; --h-val-shadow: 0 0 0 3px var(--paper), 0 0 0 4px var(--h-silver);
+  --h-disc: 380px; --h-disc-bg: radial-gradient(closest-side, color-mix(in srgb, var(--h-silver) 34%, transparent), transparent);
+
+  /* written on the panels and not as a root token, so each resolves its own --tz */
+  :is(.spark, .doc-section, .stat, .readout:not(.big, .b50-avg), .refresh-bar, .install, .sg-panel, .fact, .feature) {
+    background:
+      radial-gradient(circle at 50% 13px, var(--paper) 0 3.5px, var(--h-silver) 3.5px 4.5px, transparent 5px),
+      linear-gradient(var(--h-silver), var(--h-silver)) 50% 0 / 1.5px 10px no-repeat,
+      linear-gradient(var(--tz), var(--tz)) 0 0 / 100% 24px no-repeat,
+      color-mix(in srgb, var(--tz) var(--tz-mix), var(--paper-2));
+    background-origin: border-box;
+  }
+  /* the five colours in turn */
+  :is(.feature, .doc-section, .fact, .stat):nth-child(5n+1) { --tz: #f29bb5; }
+  :is(.feature, .doc-section, .fact, .stat):nth-child(5n+2) { --tz: #f2d35e; }
+  :is(.feature, .doc-section, .fact, .stat):nth-child(5n+3) { --tz: #c3a6f0; }
+  :is(.feature, .doc-section, .fact, .stat):nth-child(5n+4) { --tz: #8fd3a6; }
+  :is(.feature, .doc-section, .fact, .stat):nth-child(5n) { --tz: #8cc8ff; }
+  .tabs button { border-radius: 3px 3px 0 0; }
+  .tabs button:nth-child(5n+1) { --tz: #f29bb5; }
+  .tabs button:nth-child(5n+2) { --tz: #f2d35e; }
+  .tabs button:nth-child(5n+3) { --tz: #c3a6f0; }
+  .tabs button:nth-child(5n+4) { --tz: #8fd3a6; }
+  .tabs button:nth-child(5n) { --tz: #8cc8ff; }
+  .tabs button { border-bottom-color: var(--tz); }
+  .tabs button.on { background: var(--tz); color: #101a3d; }
+  .masthead-nav span.tag { padding: 2px 9px; border-bottom: 0; border-radius: 3px; background: #f2d35e; color: #101a3d; }
+  .subtabs button.on { background: var(--gold); }
+  .news-sources li { border: 1px dotted var(--h-silver); }
+  @media (max-width: 860px) { .readout.big > .val:nth-child(n+3) { border-radius: 14px; } }
+  @media (max-width: 560px) { .masthead-nav span.tag { padding: 6px 6px; } }
+}
+:root[data-theme="dark"][data-holiday="tanabata"] .hero-ring { --ink: #cfd8ee; --ring-screen: #101b44; }
+
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-holiday="christmas"] .hero-ring::before { animation: holiday-turn 240s linear infinite; }
+  :root[data-holiday="tanabata"] .feature { transform-origin: 50% 0; animation: holiday-sway 7s ease-in-out infinite alternate; }
+  :root[data-holiday="tanabata"] .feature:nth-child(even) { animation-delay: -3.5s; }
+}
+@keyframes holiday-turn { to { rotate: 1turn; } }
+@keyframes holiday-sway { from { rotate: -.5deg; } to { rotate: .5deg; } }

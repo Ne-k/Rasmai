@@ -5,7 +5,8 @@ import logging
 import requests
 
 from rasmai.config import INTERNAL_API_SECRET, TUNNEL_ORIGIN
-from rasmai.storage.db import dev_flags_get, dev_flags_set, link_bots_get, link_bots_set, oauth_app_block, oauth_app_get, oauth_app_set, oauth_apps
+from rasmai.storage.db import (HOLIDAYS, dev_flags_get, dev_flags_set, holiday_now, link_bots_get, link_bots_set, oauth_app_block, oauth_app_get,
+                               oauth_app_set, oauth_apps, site_holiday_get, site_holiday_set)
 from rasmai.web import oauth
 from rasmai.web.grants import clean_origin, public_key
 
@@ -28,6 +29,7 @@ def control_payload() -> Dict[str, Any]:
         "ok": True,
         "maimai": {"region": region, "reachable": bool(core.watch.reachable), "said": presence._said.get(region) or ""},
         "flags": dev_flags_get(),
+        "holiday": {"choice": site_holiday_get(), "now": holiday_now(), "themes": list(HOLIDAYS)},
         "commands": switchable(),
         "mirrors": [{"handle": handle, "host": news.urlparse(base).hostname or ""} for handle, base in sorted(news._working.items())],
         "bots": "\n".join(f"{name} {origin}" for origin, name in link_bots_get().items()),
@@ -111,6 +113,16 @@ def control_act(payload: Dict[str, Any]) -> Answer:
             return 400, {"ok": False, "error": "bad_commands"}
         dev_flags_set(disabled=sorted(set(chosen)))
         said = f"Switched off: {', '.join(f'/{name}' for name in sorted(set(chosen))) or 'nothing'}. Everyone but you is told so when they run one."
+    elif action == "holiday":
+        choice = payload.get("choice")
+        if choice not in ("off", "auto", *HOLIDAYS):
+            return 400, {"ok": False, "error": "bad_action"}
+        site_holiday_set(choice)
+        now = holiday_now()
+        said = {"off": "Holiday themes are off. Images and newly opened pages are back to the usual look within half a minute; open tabs change when reloaded.",
+                "auto": f"Holiday themes follow the date. Images and newly opened pages wear the {now} theme within half a minute." if now else
+                        "Holiday themes follow the date. No holiday falls today, so pages and images keep the usual look."}.get(
+            choice, f"Images and newly opened pages wear the {choice} theme within half a minute, whatever the date.")
     elif action == "bots":
         bots, refused = parse_bots(str(payload.get("bots") or "")[:4000])
         link_bots_set(bots)

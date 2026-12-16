@@ -10,6 +10,7 @@ type Options = {
   user?: DiscordUser | null;
   client?: string;
   query?: URLSearchParams | string;
+  timeout?: number;
 };
 
 /** One call to the bot's internal API: shared secret, the signed-in user, and the visitor's address. */
@@ -31,7 +32,7 @@ export async function internal(path: string, options: Options = {}): Promise<Res
       headers,
       body,
       cache: "no-store",
-      signal: AbortSignal.timeout(120000),
+      signal: AbortSignal.timeout(options.timeout ?? 120000),
     });
   } catch (error) {
     // every route answers this as "can't reach the bot", so say here what it really was: nothing else records it

@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime, timedelta, timezone
 from typing import List, Dict, Optional, Any
 import hashlib
 import json
@@ -196,6 +196,61 @@ def link_bots_set(bots: Dict[str, str]) -> None:
     :type bots: Dict[str, str]
     """
     source_state_set(_BOTS, payload=json.dumps(bots))
+
+
+_HOLIDAY = "site-holiday"
+_holiday: Optional[str] = None       # read once: the one bot process is the only writer, and every image asks
+# first and last day in Japan, where the game is; New Year runs to the 7th as the matsu-no-uchi does
+HOLIDAYS = {"newyear": ((12, 31), (1, 7)), "valentine": ((2, 7), (2, 14)), "tanabata": ((7, 1), (7, 7)),
+            "halloween": ((10, 17), (10, 31)), "christmas": ((12, 11), (12, 25))}
+_JST = timezone(timedelta(hours=9))
+
+
+def site_holiday_get() -> str:
+    """The holiday theme the developer chose for the site and the bot's images: ``off``, ``auto`` or one theme's name.
+
+    :rtype: str
+    """
+    global _holiday
+    if _holiday is None:
+        _holiday = str((source_state_get(_HOLIDAY) or {}).get("payload") or "off")
+    return _holiday
+
+
+def site_holiday_set(choice: str) -> None:
+    """Store the holiday theme choice.
+
+    :param choice: ``off``, ``auto`` or one theme's name.
+    :type choice: str
+    """
+    global _holiday
+    source_state_set(_HOLIDAY, payload=choice)
+    _holiday = choice
+
+
+def holiday_on(day: date) -> str:
+    """The holiday theme whose window takes in this day, or an empty string outside them all.
+
+    :param day: The day in Japan.
+    :type day: date
+    :rtype: str
+    """
+    today = (day.month, day.day)
+    for name, (first, last) in HOLIDAYS.items():
+        if (first <= today <= last) if first <= last else (today >= first or today <= last):
+            return name
+    return ""
+
+
+def holiday_now() -> str:
+    """The holiday theme in force now: the one the developer forced, today's under auto, or an empty string for none.
+
+    :rtype: str
+    """
+    choice = site_holiday_get()
+    if choice == "auto":
+        return holiday_on(datetime.now(_JST).date())
+    return choice if choice in HOLIDAYS else ""
 
 
 def site_notice_get() -> Optional[Dict[str, Any]]:

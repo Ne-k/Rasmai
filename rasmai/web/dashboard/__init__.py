@@ -3,6 +3,7 @@ from rasmai.web.dashboard.analysis import (  # noqa: F401
     warm_recent,
 )
 from rasmai.web.dashboard.overview import (  # noqa: F401
+    holiday_payload,
     notice_payload,
     servers_payload,
     servers_down_note,
