@@ -1049,7 +1049,7 @@ def _embeds_lean_on_the_image():
     lists = {
         "b50": lambda c, t: scores.build_b50(c, 1, 0),
         "dxscore": lambda c, t: scores.build_dxscore(c, 1, 0),
-        "dxscore, past the image's rows": lambda c, t: scores.build_dxscore(c, 1, 4),
+        "dxscore, past the image's rows": lambda c, t: scores.build_dxscore(c, 1, 10),
         "charts level": lambda c, t: level.build_level(c, 1, "13", "weakest", 0),
         "recent": lambda c, t: recent.build_recent(c, 1, 0),
     }

@@ -33,7 +33,7 @@ def _level_bucket(level: str) -> str:
 # ---------------------------------------------------------------- /compare
 
 async def build_compare(cached: CachedAnalysis, other: discord.abc.User) -> Tuple[None, List[discord.File], discord.ui.LayoutView]:
-    """Two players side by side. With the card drawn, the reply keeps the link to each chart the card lists as a lead;
+    """Two players side by side. With the card drawn, the reply keeps the links to the three biggest leads a side;
     without it, every figure."""
     a = cached.analyzer
     me = a.player
@@ -94,7 +94,7 @@ async def build_compare(cached: CachedAnalysis, other: discord.abc.User) -> Tupl
         return _fit([
             f"{chart_link(source[k]['name'], k[1], k[2], source[k].get('cover') or getattr(a.chart_index.get(k), 'cover', ''))} {TIER_SHORT.get(k[2], '')} {level_text(source[k]['level'], source[k].get('constant'))}"
             + ("" if drawn else f" · +{gap:.2f}")
-            for gap, k in items[:6 if drawn else 5]
+            for gap, k in items[:3 if drawn else 5]
         ]) if items else "-"
 
     def stats(rows: Dict[Any, Dict[str, Any]], name: str, rating: int, best50: int, plays: int, leads: int) -> Dict[str, Any]:
@@ -128,7 +128,7 @@ async def build_compare(cached: CachedAnalysis, other: discord.abc.User) -> Tupl
             cover_html_factory(a.jacket_path), me.avatar_base64, date_text=today(),
         ))
     files = image_files(cached.images[image_key], "rasmai-compare.png")
-    # the card shows every figure and six leads a side; the reply keeps the link to each of them
+    # the card shows every figure and six leads a side; the reply keeps the links to the first three
     drawn = bool(files)
     box = cards.card(palette.PLAYER, f"{my_label} vs {their_label}", "" if drawn else summary)
     cards.add(box, discord.ui.Separator())

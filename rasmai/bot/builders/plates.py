@@ -99,9 +99,9 @@ async def _detail(cached: CachedAnalysis, plates: List[Dict[str, Any]], key: str
     # the plate's own controls: two plate menus, condition, sort, and the button back
     after = 1 + 2 + 2 + 2 + 2 + 2 + 2
     if shot is not None:
-        # the image draws each chart's level, what it lacks and its chance under the same number
+        # the image draws each chart's level, what it lacks and its chance under the same number, so the card links the first three
         cards.add(box, f"{len(rows)} to go\n**{heading}**")
-        cards.listing(box, [f"`{n}` {chart_link(r['title'], r['type'], r['difficulty'], r['cover'])}" for n, r in enumerate(rows[:SHOWN], 1)], after=after)
+        cards.listing(box, [f"`{n}` {chart_link(r['title'], r['type'], r['difficulty'], r['cover'])}" for n, r in enumerate(rows[:3], 1)], after=after)
         cards.image(box, *files)
         return files, goal, box
     lines = [f"{chart_link(r['title'], r['type'], r['difficulty'], r['cover'], limit=28)} "

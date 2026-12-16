@@ -280,6 +280,9 @@ async def build_areas(cached: CachedAnalysis) -> Tuple[None, List[discord.File],
     if ended:
         rows.append(f"**Ended events · {len(ended)}**\n" + _fit(["-# " + " · ".join(area_title(x) for x in ended)], limit=600))
 
+    if drawn:
+        # the image has every area under way and counts the rest, so the card keeps the links to its first three
+        rows = _packed("Under way", [_travel_lines(x, True) for x in carded[:3]])
     # the least important texts are the last, and the ones listing leaves off when the message is out of room
     cards.listing(box, rows, after=3)
     cards.image(box, "rasmai-area.png" if shot is not None else None)

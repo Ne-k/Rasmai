@@ -1,5 +1,4 @@
 from typing import Any, Dict, List, Optional, Tuple
-import re
 
 import discord
 from rasmai.bot.ui import cards, palette
@@ -69,10 +68,10 @@ async def build_recent(cached: CachedAnalysis, owner_id: Optional[int] = None, p
             lines.append(f"{clock} {chart_link(p['title'], p['chart_type'], p['difficulty'], p.get('cover', ''), limit=16)} {flags}\n-# {short} {level_text(p['level'], p.get('constant'))} · {score}")
         name = f"{_short_day(label)} · {len(group)}"
         if drawn:
-            # a column of link lines wraps at every title; a run reads across the card, cut back to what leads up to each link
-            links = [re.sub(r"^` +", "`", m.group(0)) for m in (re.match(r".*?\]\([^)]*\)", line) for line in lines) if m]
-            rows.append(f"**{name}**\n" + " · ".join(links))
-            held.append(len(group))
+            # the image shows the page and the menu opens any play on it, so the card keeps the newest three
+            if not rows:
+                rows.append(f"**{name}**\n" + "\n".join(lines[:3]))
+                held.append(0)
             continue
         # six plays to a row, so a page too long for one message loses a few plays at its end rather than a whole day
         for at in range(0, len(lines), 6):

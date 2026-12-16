@@ -15,6 +15,7 @@ from rasmai.bot.ui.views import from_cache, paged_card
 
 PAGE = 8          # two-line entries per list: eight of each pool sit inside a card's text
 DRAWN = 30        # rows of /dxscore's table in the image
+SHORT = 3         # entries per list on a page under an image, which already shows them
 
 
 def dxscore_rows(cached: CachedAnalysis) -> Tuple[Dict[int, int], List[Dict[str, Any]], float]:
@@ -57,8 +58,6 @@ async def build_dxscore(cached: CachedAnalysis, owner_id: Optional[int] = None, 
     player = a.player
     tiles, rows, average = dxscore_rows(cached)
     rows = rows[:PAGE * 6]          # the closest to their next star; the rest are not close
-    pages = max(1, math.ceil(len(rows) / PAGE))
-    page = max(0, min(page, pages - 1))
     shot = None
     if rows or any(tiles.values()):
         shot = await _image(cached, "dxscore", lambda: dxscore_image_html(
@@ -67,6 +66,9 @@ async def build_dxscore(cached: CachedAnalysis, owner_id: Optional[int] = None, 
         ))
     files = image_files(shot, "rasmai-dxscore.png")
     drawn = shot is not None
+    per = SHORT if drawn else PAGE
+    pages = max(1, math.ceil(len(rows) / per))
+    page = max(0, min(page, pages - 1))
     total = sum(tiles.values())
     box = cards.card(palette.LOOKUP, "DX score", "" if drawn else (
         f"**{tiles[5]}** five-star charts of **{total}** · average **{average * 100:.1f}%** of max DX score\n"
@@ -82,8 +84,8 @@ async def build_dxscore(cached: CachedAnalysis, owner_id: Optional[int] = None, 
         # because five star emoji a side would not leave room for the page
         return f"`{index:>2}` {name}" + (f"\n-# {r['short']} short · {r['dx']:,}/{r['max_dx']:,} · {r['stars']}★ → {r['stars'] + 1}★" if index > DRAWN else "")
 
-    lines = [line(index, r) for index, r in enumerate(rows[page * PAGE:(page + 1) * PAGE], page * PAGE + 1)]
-    name = ("Closest to the next star" if drawn else "Points short of the next star") + (f" · {page * PAGE + 1}-{min((page + 1) * PAGE, len(rows))} of {len(rows)}" if len(rows) > PAGE else "")
+    lines = [line(index, r) for index, r in enumerate(rows[page * per:(page + 1) * per], page * per + 1)]
+    name = ("Closest to the next star" if drawn else "Points short of the next star") + (f" · {page * per + 1}-{min((page + 1) * per, len(rows))} of {len(rows)}" if len(rows) > per else "")
     paged = owner_id is not None and pages > 1
     # after the lines: the image, the footer and its line, and the page buttons
     cards.listing(cards.add(box, f"**{name}**"), lines or ["Every chart is already five stars."], after=(1 if shot else 0) + 2 + (4 if paged else 0))
@@ -124,32 +126,33 @@ async def build_b50(cached: CachedAnalysis, owner_id: Optional[int] = None, page
     player = a.player
     new_entries, old_entries = best50_entries(cached)
     b50 = a.best50
-    pages = max(1, math.ceil(max(len(new_entries), len(old_entries)) / PAGE))
-    page = max(0, min(page, pages - 1))
     shot = await _image(cached, "b50", lambda: best50_image_html(
         new_entries, old_entries, player.name, player.avatar_base64,
         cover_html_factory(a.jacket_path), b50.new_pool.total, b50.old_pool.total, date_text=today(),
     ))
     files = image_files(shot, "rasmai-b50.png")
     drawn = shot is not None
+    per = SHORT if drawn else PAGE
+    pages = max(1, math.ceil(max(len(new_entries), len(old_entries)) / per))
+    page = max(0, min(page, pages - 1))
     box = cards.card(palette.RATING, f"Best 50 · {b50.total}", "" if drawn else (
         f"**{b50.new_pool.total}** from {len(new_entries)} current-version charts · **{b50.old_pool.total}** from {len(old_entries)} older charts\n"
         f"cutoffs {b50.new_pool.cutoff} / {b50.old_pool.cutoff}"
         + (f" · {b50.new_pool.headroom() + b50.old_pool.headroom()} slots open" if b50.new_pool.headroom() + b50.old_pool.headroom() else "")),
         above=discord.utils.escape_markdown(player.name))
 
-    start = page * PAGE
+    start = page * per
 
     def lines(entries: List[Dict[str, Any]]) -> str:
         # the image's cards carry each chart's figures under the same number
         return _fit([
             f"`{i:>2}` {chart_link(e['title'], e['chart_type'], e['difficulty'], e.get('cover', ''))} {TIER_SHORT.get(e['difficulty'], '')} {level_text(e['level'], e.get('constant'))}"
             + ("" if drawn else f"\n-# {e['accuracy']:.4f} {e['rank']} · **{e['rating']}**")
-            for i, e in enumerate(entries[start:start + PAGE], start + 1)
+            for i, e in enumerate(entries[start:start + per], start + 1)
         ]) if len(entries) > start else "-# no more on this page"
 
     def span(entries: List[Dict[str, Any]]) -> str:
-        return f" · {start + 1}-{min(start + PAGE, len(entries))} of {len(entries)}" if len(entries) > PAGE and len(entries) > start else ""
+        return f" · {start + 1}-{min(start + per, len(entries))} of {len(entries)}" if len(entries) > per and len(entries) > start else ""
 
     paged = owner_id is not None and pages > 1
     # the two pools stacked, each a bold name over its lines; after them the image, the footer and its line, and the page buttons

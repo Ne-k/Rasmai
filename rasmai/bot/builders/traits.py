@@ -119,7 +119,8 @@ async def traits_card(cached: CachedAnalysis, text_only: bool = False) -> Tuple[
         said.append(f"**Nothing confirmed yet.** Everything in the picture is under \"{GUESS_HEADING}\".")
 
     practice: List[str] = []
-    for axis in [t for t in weak if t["dimension"] == "pattern"][:PRACTICE_TRAITS]:
+    # under the picture one trait's charts are enough; `/charts pattern:` has the rest
+    for axis in [t for t in weak if t["dimension"] == "pattern"][:1 if drawn else PRACTICE_TRAITS]:
         rows = insights.practice_for(axis, a.chart_index, profile, a.songs, PRACTICE_CHARTS)
         if rows:
             practice.extend(_practice_lines(axis, rows))

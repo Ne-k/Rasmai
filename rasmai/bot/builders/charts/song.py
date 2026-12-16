@@ -189,7 +189,7 @@ async def song_videos(title: str, refs: List[ChartRef]) -> Dict[Tuple[str, str],
 async def build_song_details(cached: Optional[CachedAnalysis], query: str, owner_id: Optional[int] = None
                              ) -> Tuple[None, List[discord.File], discord.ui.LayoutView]:
     """The song itself: who made it, when it landed, and every chart it has, with your scores where they exist. With the
-    picture drawn, the card is the link to each chart with your best on it, and the unlock notes; without it, every figure.
+    picture drawn, the card is the unlock notes over a button for each chart; without it, every figure.
 
     :param cached: The player's analysis, held in memory.
     :type cached: Optional[CachedAnalysis]
@@ -238,8 +238,10 @@ async def build_song_details(cached: Optional[CachedAnalysis], query: str, owner
     view = SongDetailsView(owner_id, title, refs, rows, official=videos.get(("", "official")), wiki_url=wiki_url,
                            region=getattr(cached, "region", "intl")) if owner_id is not None else None
     both_types = len({ref.chart_type for ref in refs}) > 1
-    lines = [_song_chart_line(ref, row, chart_designer(record, ref), stats=not drawn, kind=ref.chart_type.upper() if both_types else "")
-             for ref, row in zip(refs, rows)]
+    # the picture has a row for every chart, so under it the charts are their buttons alone, in rows under the card
+    lines = [] if drawn and view else [
+        _song_chart_line(ref, row, chart_designer(record, ref), stats=not drawn, kind=ref.chart_type.upper() if both_types else "")
+        for ref, row in zip(refs, rows)]
     said: List[str] = []
     if not cached:
         said.append("**You**\n-# /login to see your scores here")
@@ -267,11 +269,12 @@ async def build_song_details(cached: Optional[CachedAnalysis], query: str, owner
     box = cards.card(palette.difficulty(max(refs, key=lambda r: r.constant).difficulty), _title_link(title, first),
                      "" if drawn else f"{first.artist or 'artist unknown'}\n{' · '.join(facts)}",
                      thumbnail=f"attachment://{thumb.filename}" if thumb else "")
-    cards.add(box, discord.ui.Separator())
+    if lines or said:       # the footer brings its own line
+        cards.add(box, discord.ui.Separator())
     # after the rows: the picture, the footer and its line, and the row of links
     after = (1 if shot else 0) + 2 + (1 + len(view.links) if view else 0)
     # each chart's button sits beside its row, three components a row; a song with more charts than that leaves room for keeps them in rows under the card
-    beside = view is not None and sum(1 for _ in box.walk_children()) + 3 * len(lines) + len(said) + after < cards.COMPONENTS_MAX
+    beside = view is not None and bool(lines) and sum(1 for _ in box.walk_children()) + 3 * len(lines) + len(said) + after < cards.COMPONENTS_MAX
     if view is not None and not beside:
         after += row_cost(view.openers)
     cards.listing(box, [(line, view.openers[at] if beside else None) for at, line in enumerate(lines)] + said, after=after)

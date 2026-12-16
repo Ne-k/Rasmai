@@ -114,7 +114,8 @@ async def build_level(cached: CachedAnalysis, owner_id: int, level: str, sort: s
     box = cards.card(palette.LOOKUP, title, f"**{played}** of **{len(rows)}** charts played" + (f" · {len(rows) - played} never played" if len(rows) > played else ""),
                      above=discord.utils.escape_markdown(player.name))
     # after the rows: the image, the footer and its line, the pager's row and the menu's
-    cards.listing(cards.add(box, discord.ui.Separator()), shown, after=(1 if shot else 0) + 2 + (1 + len(view.pager) if view.pager else 0) + 2)
+    # the image shows the page, so under it the card keeps the first three rows
+    cards.listing(cards.add(box, discord.ui.Separator()), shown[:3] if drawn else shown, after=(1 if shot else 0) + 2 + (1 + len(view.pager) if view.pager else 0) + 2)
     cards.image(box, "rasmai-level.png" if shot else None)
     cards.footer(box, f"Charts {page * LEVEL_PAGE + 1}-{min((page + 1) * LEVEL_PAGE, len(rows))} of {len(rows)}")
     cards.controls(box, *view.pager)

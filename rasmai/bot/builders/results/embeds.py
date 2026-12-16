@@ -27,10 +27,6 @@ async def _image(cached: CachedAnalysis, key: str, html_factory) -> Optional[byt
     return cached.images[key]
 
 
-# the most text one run of links takes, so the rest of a card's words still fit in the message
-RUN_ROOM = 1200
-
-
 def _card(colour: discord.Colour, title: str, player, subtext: str = "") -> discord.ui.Container:
     return cards.card(colour, title, subtext, above=discord.utils.escape_markdown(str(player.name or "")))
 
@@ -38,19 +34,6 @@ def _card(colour: discord.Colour, title: str, player, subtext: str = "") -> disc
 def _own(files: List[discord.File]) -> int:
     """The components a results card adds under its list: the line over the footer, the footer, and the picture when it has one."""
     return 2 + bool(files)
-
-
-def _run(name: str, lines: List[str], room: int = RUN_ROOM) -> str:
-    """Link lines as one run under a bold name, each cut back to what leads up to its link: its number. Beside a poster that
-    shows the rest, a run reads across the card; a link that would take it past `room` is left off whole, never cut in two."""
-    # a number padded to line up down a column has nothing to line up with in a run
-    links = [re.sub(r"^` +", "`", match.group(0)) for match in (re.match(r".*?\]\([^)]*\)", line) for line in lines) if match]
-    block = f"**{name}**\n"
-    for at, link in enumerate(links):
-        if len(block) + len(link) + 3 > room:
-            break
-        block += (" · " if at else "") + link
-    return block if links else ""
 
 
 def _entries(markdown: str) -> List[str]:
@@ -91,9 +74,10 @@ def since_last_line(cached: CachedAnalysis) -> str:
 
 async def build_analyze(cached: CachedAnalysis, challenge: str = "balanced", level: Optional[str] = None,
                         text_only: bool = False, after: int = 0) -> Tuple[discord.ui.Container, List[discord.File]]:
-    """The picks, as a poster and the card around it. Either way the first six picks are rows with their chart's link beside
-    them. With the poster drawn, the route is a run of links numbered as the poster's steps; without one (`text_only`, or a
-    render that failed) the card carries every figure. `after` is the components the controls put under the card will take."""
+    """The picks, as a poster and the card around it. With the poster drawn, which shows the picks and the route, the card is
+    kept short: the first three picks as rows with their chart's link beside them. Without one (`text_only`, or a render that
+    failed) the card carries every figure, six picks and the route. `after` is the components the controls put under the card
+    will take."""
     a = cached.analyzer
     player = a.player
     scope = analysis.describe_span(level) if level else ""
@@ -133,16 +117,15 @@ async def build_analyze(cached: CachedAnalysis, challenge: str = "balanced", lev
     try_block = f"**Worth a first run · more in /new**\n{to_try}" if to_try else ""
     ranked = [r for r in recs if r.category not in ("near", "try")]
     rows = [(entry, _open(r.song, r.chart_type, r.difficulty_type, r.cover_url))
-            for entry, r in zip(_entries(format_picks_markdown(recs, limit=6)), ranked)]
+            for entry, r in zip(_entries(format_picks_markdown(recs, limit=3 if drawn else 6)), ranked)]
     # what follows the picks shares one text; a row with its button is three components, so with the poster and the favorites
     # menu taking room the picks are cut to the rows that keep their buttons
     cards.add(box, f"**{picks}**")
     room = (cards.COMPONENTS_MAX - 1 - sum(1 for _ in box.walk_children()) - (after + _own(files) + 1)) // 3
     cards.listing(box, rows[:room] if room > 0 else rows, after=after + _own(files) + 1)
     if drawn:
-        # the poster shows the route's figures and the profile, so the card keeps the route's links, numbered as the poster's steps
-        rest = [_run(f"Road to {plan.goal_rating}", format_plan_markdown(plan, limit=16, stats=False).split("\n")) if plan and plan.steps else "",
-                try_block]
+        # the poster shows the route and the profile
+        rest = [try_block]
     else:
         rest = [try_block,
                 f"**Road to {plan.goal_rating}**\n" + _fit([format_plan_verdict(plan), format_plan_markdown(plan, limit=6)]) if plan and plan.steps else "",
@@ -160,9 +143,9 @@ async def build_plan(cached: CachedAnalysis, target: Optional[int], stretch: boo
                      challenge: str = "balanced", difficulty: Optional[str] = None,
                      min_level: Optional[str] = None, text_only: bool = False,
                      after: int = 0) -> Tuple[discord.ui.Container, List[discord.File], int]:
-    """The route to a rating, a page of it at a time. With the poster drawn the card is the page's links, numbered as the poster's
-    rows are, and what only it says; without one (`text_only`, or a render that failed) it carries every figure. `after` is
-    the components the controls put under the card will take."""
+    """The route to a rating, a page of it at a time. With the poster drawn the card is kept short: the page's first three steps,
+    numbered as the poster's rows are, each with its chart's link beside it; without one (`text_only`, or a render that failed)
+    it carries every figure. `after` is the components the controls put under the card will take."""
     a = cached.analyzer
     player = a.player
     plan = await asyncio.to_thread(cached.plan_for, target, stretch, challenge, difficulty, min_level)    # a new target is a new route, built off the loop
@@ -208,8 +191,9 @@ async def build_plan(cached: CachedAnalysis, target: Optional[int], stretch: boo
     if steps:
         start = page * PLAN_PAGE + 1
         if drawn:
-            rows = [_run(f"Steps {start}-{min(start + PLAN_PAGE - 1, len(steps))}",
-                         format_plan_markdown(plan, limit=PLAN_PAGE, start=start, stats=False).split("\n"), 2 * RUN_ROOM)]
+            rows = [f"**Steps {start}-{min(start + 2, len(steps))}**"] + [
+                (line, _open(step.option.title, step.option.chart_type, step.option.difficulty_type, step.option.cover))
+                for line, step in zip(format_plan_markdown(plan, limit=3, start=start, stats=False).split("\n"), steps[start - 1:])]
         else:
             rows = [f"**Steps {start}-{min(start + 5, len(steps))}**\n" + format_plan_markdown(plan, limit=6, start=start)]
             if len(steps) >= start + 6:
@@ -237,9 +221,9 @@ NEW_PAGES = 3
 async def build_new(cached: CachedAnalysis, difficulty: Optional[str], challenge: str = "balanced",
                     focus: Optional[str] = None, level: Optional[str] = None, page: int = 0,
                     text_only: bool = False, after: int = 0) -> Tuple[discord.ui.Container, List[discord.File], int]:
-    """Charts never played, a page of twelve at a time. With the poster drawn, which shows that page, the card is its links and what
-    only it says; without one (`text_only`, or a render that failed) it carries every figure. `after` is the components the
-    controls put under the card will take."""
+    """Charts never played, a page of twelve at a time. With the poster drawn, which shows that page, the card is kept short: the
+    page's first three charts, each with its link beside it; without one (`text_only`, or a render that failed) it carries
+    every figure. `after` is the components the controls put under the card will take."""
     a = cached.analyzer
     player = a.player
     profile = a.play_profile
@@ -289,7 +273,8 @@ async def build_new(cached: CachedAnalysis, difficulty: Optional[str], challenge
         rows = ["**Nothing in range**\nEvery chart at this difficulty inside your range has been played already, or would land below AAA on a first pass. Try another difficulty, or ask for a level."]
     else:
         lines: List[str] = []
-        for index, pick in enumerate(picks[page * NEW_PAGE:(page + 1) * NEW_PAGE], page * NEW_PAGE + 1):
+        shown = picks[page * NEW_PAGE:(page + 1) * NEW_PAGE]
+        for index, pick in enumerate(shown, page * NEW_PAGE + 1):
             short = TIER_SHORT.get(pick.difficulty, pick.difficulty[:3].upper())
             worth = f"**+{pick.rating_gain}**" if pick.rating_gain > 0 else "banks"
             lines.append(
@@ -297,7 +282,8 @@ async def build_new(cached: CachedAnalysis, difficulty: Optional[str], challenge
                 + ("" if drawn else f"\n-# ~{pick.expected_accuracy:.1f}% {pick.expected_rank} · {worth} · {pick.odds_of_s * 100:.0f}% S")
             )
         if drawn:
-            rows = [_run("Start with these", lines, 2 * RUN_ROOM)]
+            rows = ["**Start with these**"] + [(line, _open(pick.title, pick.chart_type, pick.difficulty, pick.cover))
+                                               for line, pick in zip(lines[:3], shown)]
         else:
             rows = ["**Start with these**\n" + _fit(lines[:6])]
             if len(lines) > 6:
@@ -320,9 +306,9 @@ def _highlight(chart) -> str:
 
 
 async def build_profile(cached: CachedAnalysis, text_only: bool = False, after: int = 0) -> Tuple[discord.ui.Container, List[discord.File]]:
-    """How the player plays. With the poster drawn the card is the charts worth a look, linked, and the commands that go further;
-    without one (`text_only`, or a render that failed) it carries every figure. `after` is the components the controls put
-    under the card will take."""
+    """How the player plays. With the poster drawn the card is the first two charts of each list worth a look, linked, and the
+    commands that go further; without one (`text_only`, or a render that failed) it carries every figure. `after` is the
+    components the controls put under the card will take."""
     a = cached.analyzer
     player = a.player
     summary = a.analysis_summary or {}
@@ -366,12 +352,13 @@ async def build_profile(cached: CachedAnalysis, text_only: bool = False, after: 
     quick_wins = summary.get("quickWins") or []
     stretch = summary.get("stretchGoals") or []
     unplayed = summary.get("newChartsToTry") or []
+    top = 2 if drawn else 6     # under the poster three lists of six would fill the screen
     if quick_wins:
-        said.append("**Quick wins**\n" + _fit([f"- {_highlight(c)}" for c in quick_wins[:6]]))
+        said.append("**Quick wins**\n" + _fit([f"- {_highlight(c)}" for c in quick_wins[:top]]))
     if stretch:
-        said.append("**Stretch goals**\n" + _fit([f"- {_highlight(c)}" for c in stretch[:6]]))
+        said.append("**Stretch goals**\n" + _fit([f"- {_highlight(c)}" for c in stretch[:top]]))
     if unplayed:
-        said.append("**Never played, worth a shot**\n" + _fit([f"- {_highlight(c)}" for c in unplayed[:6]]))
+        said.append("**Never played, worth a shot**\n" + _fit([f"- {_highlight(c)}" for c in unplayed[:top]]))
     if not (quick_wins or stretch or unplayed):
         said.append("**Nothing easy left**\nEvery chart in your best-50 is already near your ceiling. Pushing your skill curve up is the only way forward.")
     box = cards.add(_card(palette.PLAYER, "Play profile", player, " · ".join(hints)), discord.ui.Separator())
@@ -399,8 +386,8 @@ def session_for(cached: CachedAnalysis, credits: int, challenge: str, difficulty
 async def build_session(cached: CachedAnalysis, credits: int, challenge: str = "balanced",
                         difficulty: Optional[str] = None, text_only: bool = False,
                         after: int = 0) -> Tuple[discord.ui.Container, List[discord.File]]:
-    """Tonight's credits, each spent where it is worth the most rating. With the poster drawn the card is the links to its charts, in
-    its order; without one (`text_only`, or a render that failed) it carries every figure.
+    """Tonight's credits, each spent where it is worth the most rating. With the poster drawn the card is kept short: the first
+    three plays, each with its chart's link beside it; without one (`text_only`, or a render that failed) it carries every figure.
 
     :param cached: The player's analysis, held in memory.
     :type cached: CachedAnalysis
@@ -455,7 +442,8 @@ async def build_session(cached: CachedAnalysis, credits: int, challenge: str = "
                                     f"**+{play.gain}** if it lands · worth +{play.expected:.1f}")
             )
         if drawn:
-            rows = [_run("Play order", lines, 2 * RUN_ROOM)]
+            rows = ["**Play order**"] + [(line, _open(play.option.title, play.option.chart_type, play.option.difficulty_type, play.option.cover))
+                                         for line, play in zip(lines[:3], session.plays)]
         else:
             rows = ["**Play order**\n" + _fit(lines[:7])]
             if len(lines) > 7:
