@@ -677,7 +677,7 @@
   .cd-vs i { font-family: var(--font-display); font-size: 58px; font-style: normal; font-weight: 900; line-height: 1; color: var(--gold-ink, var(--gold)); }
   .cd-split { display: flex; height: 26px; margin-top: 14px; border: 2px solid var(--rule); border-radius: 10px; overflow: hidden; }
   .cd-split i.mine { background: var(--pink); } .cd-split i.tie { background: var(--card); } .cd-split i.theirs { background: var(--cyan); }
-  .cd-split i + i { border-left: 2px solid var(--rule); }
+  .cd-split i + i { border-left: 2px solid var(--rule); }     /* a rule between two figures, not a card's stripe avoid-ai-design-ignore: K4 */
   .cd-duels { flex: 1; display: grid; grid-auto-rows: minmax(0, 1fr); gap: 10px; }
   .cd-duel { display: grid; grid-template-columns: 96px minmax(0, 1fr) 112px minmax(0, 1fr) 96px; align-items: center; gap: 0 10px; }
   .cd-duel-v { font-family: var(--font-display); font-size: 26px; font-weight: 900; color: var(--ink); }
@@ -1057,9 +1057,8 @@
   body[class*="holiday-"] .an-path > .track > .track-body > .track-jacket { border-radius: var(--h-ri); }
   body[class*="holiday-"] .an-path > .track::after { border-radius: 0 0 var(--h-ri) var(--h-ri); }
   body[class*="holiday-"] .no-cover { background: var(--h-paper), var(--card); }
-  /* each holiday's display face (markup.HOLIDAY_FONTS) sets the board's name, the player's and the headings. It is Latin only, so
+  /* each holiday's display face (markup.HOLIDAY_FONTS) sets the player's name and the section headings; the board's name above it keeps the body face. It is Latin only, so
      Japanese falls through to the usual faces. The line boxes are fixed, so a face of another height moves nothing */
-  body[class*="holiday-"] h1 { font-family: var(--h-font), var(--font-body); }
   body[class*="holiday-"] :is(.nametag, .tabs h2) { font-family: var(--h-font), var(--font-display); }
   body[class*="holiday-"] .tabs h2 { line-height: 44px; }
   /* a swash reaches past its line box, where the name's ellipsis would cut it */
@@ -1083,7 +1082,7 @@
      headings as ribbon ends, a twisted cord under the banner, tiles as boxes with gold piping */
   body.holiday-christmas { --ground: #0d2a20; --tile: #143528; --sheet: #143528; --card: #1c4533; --tint: #0a2019; --ink: #fbf3df; --muted: #b9cbb6; --dim: #b9cbb6;
     --rule: #3c6a50; --line: #3c6a50; --hot: #ff9c92; --cool: #8fd8e8; --wash: rgb(6 22 16 / .82);
-    --h-r: 4px; --h-ri: 0px; --h-shadow: 0 0 0 2px #d9b45a, 0 7px 0 rgb(0 0 0 / .32); --h-font: "Berkshire Swash"; --h-fade: 10 38 28; --h-tag: linear-gradient(#f3dc93, #d9b45a); --h-tag-ink: #4a1019;
+    --h-r: 4px; --h-ri: 0px; --h-shadow: 0 0 0 2px #d9b45a, 0 7px 0 rgb(0 0 0 / .32); --h-font: "Cinzel"; --h-fade: 10 38 28; --h-tag: linear-gradient(#f3dc93, #d9b45a); --h-tag-ink: #4a1019;
     --h-paper: repeating-linear-gradient(45deg, rgb(255 255 255 / .04) 0 2px, #0000 2px 14px), repeating-linear-gradient(-45deg, rgb(255 255 255 / .04) 0 2px, #0000 2px 14px);
     background: linear-gradient(172deg, #0a2219, #0f3024 55%, #15402f); }
   /* the knit: a diamond lattice with a stitch at every crossing; 45.25px is 64px over root two, so the diagonals meet at the stitches */
@@ -1100,7 +1099,6 @@
   body.holiday-christmas .avatar { border-radius: 4px; box-shadow: 0 0 0 4px #fbf3df, 0 0 0 6px #b8862e, 0 6px 0 6px rgb(0 0 0 / .25); }
   body.holiday-christmas h1, body.holiday-christmas .headline .caption { color: #f3dc93; }
   body.holiday-christmas .nametag { font-size: 58px; text-shadow: 0 3px 0 rgb(0 0 0 / .3); }
-  body.holiday-christmas h1 { font-size: 24px; }
   body.holiday-christmas .headline .value { color: #fbf3df; text-shadow: 0 3px 0 rgb(0 0 0 / .3); }
   /* the gift tag: a cream card behind the plate, its near end cut to a point round a punched hole, on a gold thread */
   body.holiday-christmas .headline .rplate::before { inset: -.17em -.2em -.17em -1.05em; background: radial-gradient(circle at .46em 50%, #781626 0 .1em, #b8862e .11em .17em, #0000 .18em), #fbf3df;
@@ -1117,13 +1115,13 @@
   body.holiday-christmas .track:has(> .track-body > .track-jacket)::before { content: ""; position: absolute; inset: 3px; z-index: 1; border: 1px dashed rgb(251 243 223 / .55); }
   body.holiday-christmas footer > span:not(:empty) { border-radius: 3px; box-shadow: inset 0 0 0 1px #b8862e; color: #f3dc93; }
 
-  /* ---- Halloween: cut card. Plum-black ground with a web in two corners, the head a dark slab on a pumpkin one, the plate behind a
+  /* ---- Halloween: a carved pumpkin. Charred brown-black ground with a web in two corners, the head a dark slab on a pumpkin one, the plate behind a
      carved window, headings on torn orange labels, tiles with uneven corners and a hard shadow */
-  body.holiday-halloween { --ground: #160d1d; --tile: #23132c; --sheet: #23132c; --card: #301a3b; --tint: #120a18; --ink: #fff1dc; --muted: #c9b3d2; --dim: #c9b3d2;
-    --rule: #55336a; --line: #55336a; --hot: #ff9a3d; --cool: #8fdcf0; --wash: rgb(10 5 14 / .84);
-    --h-r: 3px 16px 4px 13px / 13px 4px 16px 3px; --h-ri: 2px; --h-shadow: 7px 7px 0 #6b2d05; --h-font: "Londrina Solid"; --h-fade: 22 8 28; --h-tag: #ff8a1f; --h-tag-ink: #1a0f1f;
+  body.holiday-halloween { --ground: #17110d; --tile: #231a14; --sheet: #231a14; --card: #30231a; --tint: #120d0a; --ink: #fff1dc; --muted: #d3c1b1; --dim: #d3c1b1;
+    --rule: #4d3a2c; --line: #4d3a2c; --hot: #ff9a3d; --cool: #8fdcf0; --wash: rgb(12 9 7 / .84);
+    --h-r: 3px 16px 4px 13px / 13px 4px 16px 3px; --h-ri: 2px; --h-shadow: 7px 7px 0 #6b2d05; --h-font: "Londrina Solid"; --h-fade: 20 15 11; --h-tag: #ff8a1f; --h-tag-ink: #1b1410;
     --h-paper: repeating-radial-gradient(circle at 0 0, #0000 0 20px, rgb(255 154 61 / .1) 20px 21.5px) top left / 120px 120px no-repeat;
-    background: linear-gradient(172deg, #120a18, #1c0f25 55%, #2b1532); }
+    background: linear-gradient(172deg, #120d0a, #1d1510 55%, #2c2018); }
   /* a web: spokes every 11.25 degrees and a thread every 70px, fading out from its corner */
   body.holiday-halloween::before, body.holiday-halloween::after { content: ""; position: absolute; inset: 0; z-index: -1; }
   body.holiday-halloween::before { background: repeating-conic-gradient(from 0deg at 100% 0, rgb(255 154 61 / .2) 0 .3deg, #0000 .3deg 11.25deg),
@@ -1134,35 +1132,34 @@
     -webkit-mask: radial-gradient(circle at 0 100%, #000 0 300px, #0000 720px); mask: radial-gradient(circle at 0 100%, #000 0 300px, #0000 720px); }
   body.holiday-halloween header::before, body.holiday-halloween header::after { inset: -16px -24px -8px; clip-path: polygon(0 9%, 1.4% 0, 99.1% 5%, 100% 18%, 99.4% 100%, .7% 93%); }
   body.holiday-halloween header::before { background: #ff8a1f; translate: 9px 8px; }
-  body.holiday-halloween header::after { background: linear-gradient(100deg, #341a41, #25122f); }
+  body.holiday-halloween header::after { background: linear-gradient(100deg, #362619, #261b13); }
   body.holiday-halloween .avatar { border-radius: 3px 14px 4px 12px / 12px 4px 14px 3px; box-shadow: 5px 5px 0 #ff8a1f; }
   body.holiday-halloween h1 { color: #ff9a3d; }
   body.holiday-halloween .nametag { font-size: 62px; letter-spacing: .02em; text-shadow: 4px 4px 0 #b34a00; }
-  body.holiday-halloween h1 { font-size: 25px; letter-spacing: .04em; }
   body.holiday-halloween .tabs h2 { font-size: 33px; letter-spacing: .03em; }
   /* a tile is cut card on card of its difficulty's colour, darkened; its number on a torn label */
-  body.holiday-halloween .track { box-shadow: 7px 7px 0 color-mix(in srgb, var(--tier) 45%, #07040a); }
+  body.holiday-halloween .track { box-shadow: 7px 7px 0 color-mix(in srgb, var(--tier) 45%, #070504); }
   body.holiday-halloween .track:has(> .track-body > .track-jacket) .track-stub > b { padding-right: 13px; border-radius: 0; clip-path: polygon(0 0, 100% 0, 84% 100%, 0 90%); }
-  body.holiday-halloween .headline .value { color: #ff9a3d; text-shadow: 4px 4px 0 #07040a; }
-  body.holiday-halloween :is(.stat dd, .sum, .sc-mark b, .tally) { text-shadow: 3px 3px 0 #07040a; }
+  body.holiday-halloween .headline .value { color: #ff9a3d; text-shadow: 4px 4px 0 #070504; }
+  body.holiday-halloween :is(.stat dd, .sum, .sc-mark b, .tally) { text-shadow: 3px 3px 0 #070504; }
   /* the lantern: a black block with a lit window cut in it, teeth along its top and bottom, the plate standing in the light */
-  body.holiday-halloween .headline .rplate::before { inset: -.27em -.5em; background: #07040a; clip-path: polygon(0 6%, 3% 0, 98% 3%, 100% 12%, 99% 97%, 96% 100%, 2% 98%, 0 90%); }
+  body.holiday-halloween .headline .rplate::before { inset: -.27em -.5em; background: #070504; clip-path: polygon(0 6%, 3% 0, 98% 3%, 100% 12%, 99% 97%, 96% 100%, 2% 98%, 0 90%); }
   body.holiday-halloween .headline .rplate::after { inset: -.2em -.34em; background: radial-gradient(ellipse at 50% 50%, #ffd98a, #ff8a1f 68%, #d85a00);
     clip-path: polygon(0% 0, 3.85% 9%, 7.69% 0, 11.54% 9%, 15.38% 0, 19.23% 9%, 23.08% 0, 26.92% 9%, 30.77% 0, 34.62% 9%, 38.46% 0, 42.31% 9%, 46.15% 0, 50% 9%, 53.85% 0, 57.69% 9%, 61.54% 0, 65.38% 9%, 69.23% 0, 73.08% 9%, 76.92% 0, 80.77% 9%, 84.62% 0, 88.46% 9%, 92.31% 0, 96.15% 9%, 100% 0, 100% 100%, 96.15% 91%, 92.31% 100%, 88.46% 91%, 84.62% 100%, 80.77% 91%, 76.92% 100%, 73.08% 91%, 69.23% 100%, 65.38% 91%, 61.54% 100%, 57.69% 91%, 53.85% 100%, 50% 91%, 46.15% 100%, 42.31% 91%, 38.46% 100%, 34.62% 91%, 30.77% 100%, 26.92% 91%, 23.08% 100%, 19.23% 91%, 15.38% 100%, 11.54% 91%, 7.69% 100%, 3.85% 91%, 0% 100%); }
   /* the banner hangs under a row of the lantern's teeth */
   body.holiday-halloween .banner { border-top: 0; padding-top: 14px; background: conic-gradient(from -45deg at 50% 100%, #ff8a1f 90deg, #0000 0) top left / 16px 8px repeat-x; }
   body.holiday-halloween .banner > * + * { border-left-style: dashed; }
   body.holiday-halloween .panel > .tabs { padding-bottom: 6px; border-bottom: 3px solid var(--rule); }
-  body.holiday-halloween .tabs h2 { padding: 0 18px 0 12px; background: #ff8a1f; color: #1a0f1f; clip-path: polygon(0 7%, 100% 0, 97.5% 100%, 1.5% 93%); }
-  body.holiday-halloween footer > span:not(:empty) { border-radius: 0; background: #ff8a1f; color: #1a0f1f; clip-path: polygon(0 0, 100% 9%, 98.5% 100%, 1.5% 91%); }
+  body.holiday-halloween .tabs h2 { padding: 0 18px 0 12px; background: #ff8a1f; color: #1b1410; clip-path: polygon(0 7%, 100% 0, 97.5% 100%, 1.5% 93%); }
+  body.holiday-halloween footer > span:not(:empty) { border-radius: 0; background: #ff8a1f; color: #1b1410; clip-path: polygon(0 0, 100% 9%, 98.5% 100%, 1.5% 91%); }
 
   /* ---- New Year: a New Year's card. White washi with gold flecks, the name in heavy ink, mizuhiki cords tied under the head, the
      plate inside a vermilion seal, headings by a seal block over a double gold rule, tiles as white cards with a gold hairline */
-  body.holiday-newyear { --ground: #fbf8f1; --tile: #fff; --sheet: #fff; --card: #f3ede0; --tint: #efe8d8; --ink: #1c1a17; --muted: #675d50; --dim: #675d50;
+  body.holiday-newyear { --ground: #f7f7f4; --tile: #fff; --sheet: #fff; --card: #ebebe6; --tint: #e6e6e0; --ink: #1c1a17; --muted: #675d50; --dim: #675d50;
     --rule: #d9cdb4; --line: #d9cdb4; --hot: #c5281c; --cool: #1f5fa8; --gold-ink: #8a5a00; --wash: rgb(255 255 255 / .9);
     --h-r: 2px; --h-ri: 0px; --h-shadow: 0 0 0 3px #fff, 0 0 0 4px #c9a24a, 0 5px 10px rgb(90 60 20 / .18); --h-font: "Zen Antique"; --h-fade: 30 22 18; --h-tag: #c5281c; --h-tag-ink: #fff;
     --h-paper: radial-gradient(circle, rgb(201 162 74 / .55) 0 1.4px, #0000 2px) 17px 23px / 83px 61px, radial-gradient(circle, rgb(201 162 74 / .4) 0 2.2px, #0000 2.8px) 5px 41px / 131px 97px;
-    background: #fbf8f1; }
+    background: #f7f7f4; }
   /* the flecks: four sizes of gold dot on grids of unequal step, so no row or column of them repeats on a board */
   body.holiday-newyear::before { opacity: .7; background:
     radial-gradient(circle, #c9a24a 0 1.6px, #0000 2.2px) 13px 29px / 97px 113px,
@@ -1173,9 +1170,9 @@
   body.holiday-newyear header::before { inset: auto -40px -12px; height: 10px; background: linear-gradient(#c5281c 0 2px, #0000 2px 4px, #c9a24a 4px 6px, #0000 6px 8px, #c5281c 8px 10px); }
   /* and are tied in three loops, each a red cord and a gold one side by side */
   body.holiday-newyear header::after { left: 56%; bottom: -30px; width: 148px; height: 104px; opacity: .85; background:
-    radial-gradient(circle closest-side, #0000 60%, #c5281c 62% 70%, #fbf8f1 72% 77%, #c9a24a 79% 87%, #0000 89%) 38px 0 / 72px 72px no-repeat,
-    radial-gradient(circle closest-side, #0000 60%, #c5281c 62% 70%, #fbf8f1 72% 77%, #c9a24a 79% 87%, #0000 89%) 0 32px / 72px 72px no-repeat,
-    radial-gradient(circle closest-side, #0000 60%, #c5281c 62% 70%, #fbf8f1 72% 77%, #c9a24a 79% 87%, #0000 89%) 76px 32px / 72px 72px no-repeat; }
+    radial-gradient(circle closest-side, #0000 60%, #c5281c 62% 70%, #f7f7f4 72% 77%, #c9a24a 79% 87%, #0000 89%) 38px 0 / 72px 72px no-repeat,
+    radial-gradient(circle closest-side, #0000 60%, #c5281c 62% 70%, #f7f7f4 72% 77%, #c9a24a 79% 87%, #0000 89%) 0 32px / 72px 72px no-repeat,
+    radial-gradient(circle closest-side, #0000 60%, #c5281c 62% 70%, #f7f7f4 72% 77%, #c9a24a 79% 87%, #0000 89%) 76px 32px / 72px 72px no-repeat; }
   body.holiday-newyear .avatar { border-radius: 2px; box-shadow: 0 0 0 3px #fff, 0 0 0 5px #c5281c; }
   body.holiday-newyear h1 { color: #c5281c; }
   body.holiday-newyear .nametag { font-size: 58px; letter-spacing: .02em; }
@@ -1192,44 +1189,43 @@
   body.holiday-newyear footer > span:not(:empty) { border-radius: 2px; box-shadow: inset 0 0 0 1px #c9a24a; }
 
   /* ---- Valentine: a letter. Blush ground, the head and banner on one ruled sheet with a scalloped foot, the plate on a label under
-     a wax seal, headings in the lighter round face over a dotted line, tiles as soft cards */
-  body.holiday-valentine { --ground: #fbe4e8; --tile: #fffaf2; --sheet: #fffaf2; --card: #fbeede; --tint: #f6e3d6; --ink: #4a2430; --muted: #875262; --dim: #875262;
-    --rule: #e6b8c2; --line: #e6b8c2; --hot: #b81f45; --cool: #26688f; --gold-ink: #8a5a00; --wash: rgb(255 250 242 / .92);
-    --h-r: 14px; --h-ri: 10px; --h-shadow: 0 0 0 4px #fffaf2, 0 7px 14px rgb(150 60 85 / .3); --h-font: "Dancing Script"; --h-fade: 78 16 38; --h-tag: radial-gradient(circle at 38% 34%, #e96a86, #b81f45 70%); --h-tag-ink: #fff;
+     a wax seal, headings in an italic serif over a dotted line, tiles as soft cards */
+  body.holiday-valentine { --ground: #fbe4e8; --tile: #fffbfc; --sheet: #fffbfc; --card: #fbe8ee; --tint: #f6e0e7; --ink: #4a2430; --muted: #875262; --dim: #875262;
+    --rule: #e6b8c2; --line: #e6b8c2; --hot: #b81f45; --cool: #26688f; --gold-ink: #8a5a00; --wash: rgb(255 251 252 / .92);
+    --h-r: 14px; --h-ri: 10px; --h-shadow: 0 0 0 4px #fffbfc, 0 7px 14px rgb(150 60 85 / .3); --h-font: "Playfair Display"; --h-fade: 78 16 38; --h-tag: radial-gradient(circle at 38% 34%, #e96a86, #b81f45 70%); --h-tag-ink: #fff;
     --h-paper: repeating-linear-gradient(#0000 0 27px, rgb(184 31 69 / .12) 27px 28px);
     background: linear-gradient(172deg, #fdebee, #f9dbe1 55%, #f4cbd5); }
   body.holiday-valentine::before { background: radial-gradient(circle, rgb(255 255 255 / .6) 0 3px, #0000 3.5px) 0 0 / 40px 40px, radial-gradient(circle, rgb(255 255 255 / .6) 0 3px, #0000 3.5px) 20px 20px / 40px 40px; }
   /* the sheet: ruled every 31px with a margin line past the icon; the head holds its top and the banner its scalloped foot */
   body.holiday-valentine header::before { inset: -16px -22px -14px; border-radius: 14px 14px 0 0; background:
-    linear-gradient(90deg, #0000 0 164px, rgb(184 31 69 / .32) 164px 166px, #0000 166px), repeating-linear-gradient(#0000 0 30px, rgb(110 140 195 / .24) 30px 31px), #fffaf2; }
+    linear-gradient(90deg, #0000 0 164px, rgb(184 31 69 / .32) 164px 166px, #0000 166px), repeating-linear-gradient(#0000 0 30px, rgb(110 140 195 / .24) 30px 31px), #fffbfc; }
   body.holiday-valentine .banner { position: relative; border-top: 0; border-bottom: 0; padding: 14px 0 15px; }
-  body.holiday-valentine .banner::before { content: ""; position: absolute; z-index: -1; inset: 0 -22px -14px; background: repeating-linear-gradient(#0000 0 30px, rgb(110 140 195 / .24) 30px 31px), #fffaf2;
+  body.holiday-valentine .banner::before { content: ""; position: absolute; z-index: -1; inset: 0 -22px -14px; background: repeating-linear-gradient(#0000 0 30px, rgb(110 140 195 / .24) 30px 31px), #fffbfc;
     -webkit-mask: linear-gradient(#000, #000) top / 100% calc(100% - 10px) no-repeat, radial-gradient(circle 10px at 10px 0, #000 97%, #0000) bottom left / 20px 10px repeat-x;
     mask: linear-gradient(#000, #000) top / 100% calc(100% - 10px) no-repeat, radial-gradient(circle 10px at 10px 0, #000 97%, #0000) bottom left / 20px 10px repeat-x; }
-  body.holiday-valentine .avatar { border-radius: 50%; box-shadow: 0 0 0 4px #fffaf2, 0 0 0 6px #e58aa0, 0 6px 12px rgb(150 60 85 / .3); }
+  body.holiday-valentine .avatar { border-radius: 50%; box-shadow: 0 0 0 4px #fffbfc, 0 0 0 6px #e58aa0, 0 6px 12px rgb(150 60 85 / .3); }
   body.holiday-valentine h1 { color: #b81f45; }
   body.holiday-valentine .nametag, body.holiday-valentine :is(.stat dd, .sum, .tabs h2) { font-weight: 700; }
   body.holiday-valentine .headline .value { color: #b81f45; }
   body.holiday-valentine .tabs h2 { color: #b81f45; font-size: 38px; }
   body.holiday-valentine .nametag { font-size: 66px; }
-  body.holiday-valentine h1 { font-size: 27px; }
-  /* a tile is a picture mounted on cream card; its number is a drop of the seal's wax */
+  /* a tile is a picture mounted on white card; its number is a drop of the seal's wax */
   body.holiday-valentine .track:has(> .track-body > .track-jacket) .track-stub > b { margin: 5px; min-width: 27px; padding: 1px 7px 3px; border-radius: 99px; text-align: center; }
   /* the label and its seal: pressed wax, a little out of round, with a ring stamped in it */
-  body.holiday-valentine .headline .rplate::before { inset: -.15em -.2em -.15em -.62em; border: .04em solid #e6b8c2; border-radius: .22em; background: #fffaf2; box-shadow: 0 .08em .2em rgb(150 60 85 / .25); }
+  body.holiday-valentine .headline .rplate::before { inset: -.15em -.2em -.15em -.62em; border: .04em solid #e6b8c2; border-radius: .22em; background: #fffbfc; box-shadow: 0 .08em .2em rgb(150 60 85 / .25); }
   body.holiday-valentine .headline .rplate::after { left: -1.5em; top: 50%; width: 1.56em; height: 1.56em; translate: 0 -50%; border-radius: 47% 53% 56% 44% / 53% 45% 55% 47%;
     background: radial-gradient(circle at 38% 34%, #e96a86, #b81f45 58%, #8f1535);
     box-shadow: inset 0 0 0 .2em #b81f45, inset 0 0 0 .25em rgb(255 205 215 / .6), 0 .07em .14em rgb(100 20 40 / .45); }
   body.holiday-valentine .panel > .tabs { padding-bottom: 7px; border-bottom: 2px dotted #d98a9d; }
   body.holiday-valentine footer > span:not(:empty) { border-radius: 99px; box-shadow: 0 2px 6px rgb(150 60 85 / .2); }
 
-  /* ---- Tanabata: wishes on a line. Indigo night with stars, the Milky Way across the head, the icon and the plate hanging on threads,
+  /* ---- Tanabata: wishes on a line. Aizome navy night with stars, the Milky Way across the head, the icon and the plate hanging on threads,
      headings as paper strips pinned under a silver line, tiles rimmed in the five tanzaku papers with a punched hole */
-  body.holiday-tanabata { --ground: #0b1033; --tile: #151c4d; --sheet: #151c4d; --card: #1e2763; --tint: #0c123a; --ink: #f2f4ff; --muted: #b3bde8; --dim: #b3bde8;
-    --rule: #3a4590; --line: #3a4590; --hot: #ffa8c8; --cool: #9fdcff; --wash: rgb(6 9 34 / .82);
-    --h-r: 2px; --h-ri: 0px; --h-shadow: 0 0 0 3px var(--strip, #e9edf8), 0 8px 12px rgb(0 0 0 / .35); --h-font: "Klee One"; --h-fade: 10 14 58; --h-tag: var(--strip, #e9edf8); --h-tag-ink: #141a4a;
+  body.holiday-tanabata { --ground: #081a2e; --tile: #0f2742; --sheet: #0f2742; --card: #173454; --tint: #0a1e35; --ink: #f1f6fc; --muted: #b1c6e0; --dim: #b1c6e0;
+    --rule: #2f5682; --line: #2f5682; --hot: #ffa8c8; --cool: #9fdcff; --wash: rgb(4 14 26 / .82);
+    --h-r: 2px; --h-ri: 0px; --h-shadow: 0 0 0 3px var(--strip, #e7eef6), 0 8px 12px rgb(0 0 0 / .35); --h-font: "Klee One"; --h-fade: 8 26 46; --h-tag: var(--strip, #e7eef6); --h-tag-ink: #10253f;
     --h-paper: radial-gradient(circle, rgb(255 255 255 / .35) 0 1px, #0000 1.6px) 11px 17px / 67px 53px, radial-gradient(circle, rgb(255 255 255 / .22) 0 1.4px, #0000 2px) 41px 7px / 109px 89px;
-    background: linear-gradient(172deg, #070b26, #0e1442 55%, #1a1f5e); }
+    background: linear-gradient(172deg, #061424, #0a2038 55%, #133052); }
   body.holiday-tanabata :is(.track, .pg-tk, .pl-prize, .cd-jk, .cd-prize):nth-child(5n+1) { --strip: #ffd1dc; }
   body.holiday-tanabata :is(.track, .pg-tk, .pl-prize, .cd-jk, .cd-prize):nth-child(5n+2) { --strip: #c9f0d0; }
   body.holiday-tanabata :is(.track, .pg-tk, .pl-prize, .cd-jk, .cd-prize):nth-child(5n+3) { --strip: #fff3b8; }
@@ -1244,25 +1240,25 @@
   body.holiday-tanabata header::before { inset: -32px -40px -18px; background:
     radial-gradient(circle, rgb(255 255 255 / .55) 0 .8px, #0000 1.3px) 3px 5px / 23px 19px,
     radial-gradient(circle, rgb(255 255 255 / .4) 0 1.1px, #0000 1.6px) 11px 2px / 37px 29px,
-    linear-gradient(90deg, rgb(150 170 255 / .16), rgb(235 240 255 / .3) 45%, rgb(200 175 255 / .2) 70%, rgb(150 170 255 / .12));
+    linear-gradient(90deg, rgb(170 200 235 / .14), rgb(236 243 250 / .3) 45%, rgb(214 226 242 / .2) 70%, rgb(170 200 235 / .1));
     -webkit-mask: linear-gradient(177deg, #0000 12%, #000 42% 58%, #0000 88%); mask: linear-gradient(177deg, #0000 12%, #000 42% 58%, #0000 88%); }
   body.holiday-tanabata header > .emblem { position: relative; }
-  body.holiday-tanabata header > .emblem::before { content: ""; position: absolute; left: 50%; bottom: 100%; width: 2px; height: 40px; margin-left: -1px; background: #cfd6f0; }
+  body.holiday-tanabata header > .emblem::before { content: ""; position: absolute; left: 50%; bottom: 100%; width: 2px; height: 40px; margin-left: -1px; background: #cddbea; }
   body.holiday-tanabata .avatar { border-radius: 2px; box-shadow: 0 0 0 4px #fff3b8, 0 8px 12px rgb(0 0 0 / .35); }
-  body.holiday-tanabata h1 { color: #cfd6f0; }
+  body.holiday-tanabata h1 { color: #cddbea; }
   body.holiday-tanabata .nametag, body.holiday-tanabata :is(.stat dd, .sum) { font-weight: 700; }
   body.holiday-tanabata .nametag { font-size: 56px; letter-spacing: .03em; }
   body.holiday-tanabata .track:has(> .track-body > .track-jacket) .track-stub > b { border-radius: 0; }
   body.holiday-tanabata .headline .value { color: #fff3b8; }
   /* the plate's strip: pink paper with a hole at the top, hung from the top edge on a thread */
-  body.holiday-tanabata .headline .rplate::before { inset: -.34em -.2em -.2em; border-radius: .03em; background: radial-gradient(circle at 50% .15em, #0e1442 0 .065em, #0000 .08em), #ffd1dc; box-shadow: 0 .1em .2em rgb(0 0 0 / .4); }
-  body.holiday-tanabata .headline .rplate::after { left: 50%; bottom: calc(100% + .19em); width: 2px; height: 80px; margin-left: -1px; background: #cfd6f0; }
-  body.holiday-tanabata .banner { border-top: 1px solid #cfd6f0; padding-top: 13px; }
-  body.holiday-tanabata .banner > * + * { border-left-style: dotted; border-left-width: 2px; border-left-color: #6f7bc4; }
+  body.holiday-tanabata .headline .rplate::before { inset: -.34em -.2em -.2em; border-radius: .03em; background: radial-gradient(circle at 50% .15em, #0a2038 0 .065em, #0000 .08em), #ffd1dc; box-shadow: 0 .1em .2em rgb(0 0 0 / .4); }
+  body.holiday-tanabata .headline .rplate::after { left: 50%; bottom: calc(100% + .19em); width: 2px; height: 80px; margin-left: -1px; background: #cddbea; }
+  body.holiday-tanabata .banner { border-top: 1px solid #cddbea; padding-top: 13px; }
+  body.holiday-tanabata .banner > * + * { border-left-style: dotted; border-left-width: 2px; border-left-color: #6f95c2; }
   /* a heading's strip takes its section's colour, paled to paper */
-  body.holiday-tanabata .panel > .tabs { border-bottom: 0; border-top: 1px solid #cfd6f0; }
-  body.holiday-tanabata .tabs h2 { padding: 0 18px 0 30px; color: #141a4a; font-weight: 700;
-    background: radial-gradient(circle at 15px 50%, #0e1442 0 4.5px, #0000 5.5px), color-mix(in srgb, var(--edge) 28%, #fff); }
+  body.holiday-tanabata .panel > .tabs { border-bottom: 0; border-top: 1px solid #cddbea; }
+  body.holiday-tanabata .tabs h2 { padding: 0 18px 0 30px; color: #10253f; font-weight: 700;
+    background: radial-gradient(circle at 15px 50%, #0a2038 0 4.5px, #0000 5.5px), color-mix(in srgb, var(--edge) 28%, #fff); }     /* the purple is the master panel's own avoid-ai-design-ignore: C1 */
   body.holiday-tanabata .track:has(> .track-body > .track-jacket)::before { content: ""; position: absolute; z-index: 2; top: 5px; left: 50%; width: 10px; height: 10px; margin-left: -5px;
-    border-radius: 50%; background: #0e1442; box-shadow: 0 0 0 2px var(--strip, #e9edf8); }
+    border-radius: 50%; background: #0a2038; box-shadow: 0 0 0 2px var(--strip, #e7eef6); }
   body.holiday-tanabata footer > span:not(:empty) { border-radius: 2px; box-shadow: inset 4px 0 0 #fff3b8; }

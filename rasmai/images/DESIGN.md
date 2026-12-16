@@ -42,17 +42,17 @@ cut and the footer:
 
 - Christmas: a wrapped gift. Evergreen knit, the head in cranberry paper under a gold ribbon, the plate on a gift tag, headings
   on ribbon ends, a twisted cord under the banner, tiles with gold piping and a line of stitches.
-- Halloween: cut card. Plum-black with a web in two corners, the head a dark slab on a pumpkin one, the plate in a lantern's
-  toothed window, headings on torn labels, tiles with uneven corners on a hard shadow of their difficulty's colour.
+- Halloween: a carved pumpkin. Charred brown-black with a web in two corners, the head a dark slab on a pumpkin one, the plate
+  in a lantern's toothed window, headings on torn labels, tiles with uneven corners on a hard shadow of their difficulty's colour.
 - New Year: a New Year's card. White washi with gold flecks, mizuhiki cords tied under the head, the plate inside a vermilion
   seal, tiles as cards on a white mount with a seal for their number.
 - Valentine: a letter. One ruled sheet with a scalloped foot holds the head and the banner, the plate sits on a label under a
-  wax seal, and tiles are pictures mounted on cream card.
-- Tanabata: wishes on a line. Indigo night with stars, the Milky Way across the head, the icon and the plate hanging on
-  threads, headings on paper strips, tiles rimmed in the five tanzaku papers with a punched hole.
+  wax seal, and tiles are pictures mounted on white card.
+- Tanabata: wishes on a line. A night in aizome navy, the indigo of Japanese dye, with stars and the Milky Way across the head,
+  the icon and the plate hanging on threads, headings on paper strips, tiles rimmed in the five tanzaku papers with a punched hole.
 
-A holiday also brings one display face, Latin only, for the board's name, the player's name and the headings: Berkshire Swash,
-Londrina Solid, Zen Antique, Dancing Script and Klee One, all under the Open Font License, kept with the site's faces in
+A holiday also brings one display face, Latin only, for the player's name and the section headings: Cinzel,
+Londrina Solid, Zen Antique, Playfair Display (italic) and Klee One, all under the Open Font License, kept with the site's faces in
 `web/app/fonts`. Japanese falls through to the usual faces, and every figure stays in Zen Maru Gothic.
 
 What a holiday leaves alone: the content and its order, the size and place of every box, the difficulty colours, the marks, the

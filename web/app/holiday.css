@@ -1,7 +1,7 @@
 :root[data-holiday="christmas"] {
-  --paper: #f5f0e3; --paper-2: #fffdf6; --card: #e6dcc3; --tint: #efe8d5;
-  --ink: #12301f; --ink-2: #2c4a38; --muted: #4d5f4d; --line: #d5c9a8; --edge: #d5c9a8; --field-edge: #6f8268;
-  --sky: linear-gradient(172deg, #fbf8ee, #f5f0e3 55%, #ebe3cc); --sky-top: #faf7ec; --shade: rgb(18 48 31 / .2);
+  --paper: #f2f5f1; --paper-2: #fbfdfb; --card: #dde6dc; --tint: #e8eee7;
+  --ink: #12301f; --ink-2: #2c4a38; --muted: #4d5f4d; --line: #cbd8ca; --edge: #cbd8ca; --field-edge: #6f8268;
+  --sky: linear-gradient(172deg, #f8faf7, #f2f5f1 55%, #e3ebe2); --sky-top: #f7f9f6; --shade: rgb(18 48 31 / .2);
   --pink: #e5475b; --pink-lit: #ee6a7b; --hot: #a3122a; --pink-edge: #a3122a; --link: #a3122a;
   --gold: #e3b23c; --gold-edge: #8f6a00; --gold-text: #6f5200; --cyan-edge: #0d6b45;
   --wash-gold: #f6e7b4; --wash-pink: #f9dcd9;
@@ -19,29 +19,29 @@
 }
 
 :root[data-holiday="halloween"] {
-  --paper: #f6efe4; --paper-2: #fffaf2; --card: #eadbc8; --tint: #f0e5d6;
-  --ink: #1d1024; --ink-2: #40304a; --muted: #5f4e66; --line: #d9c7b1; --edge: #d9c7b1; --field-edge: #8a7388;
-  --sky: linear-gradient(172deg, #fbf6ee, #f6efe4 55%, #efdfca); --sky-top: #faf5ec; --shade: rgb(29 16 36 / .22);
+  --paper: #f3f2ee; --paper-2: #fbfaf8; --card: #e2dfd8; --tint: #ebe9e4;
+  --ink: #1e1612; --ink-2: #43362d; --muted: #5f5248; --line: #cfcbc1; --edge: #cfcbc1; --field-edge: #857668;
+  --sky: linear-gradient(172deg, #f8f7f4, #f3f2ee 55%, #e8e6e0); --sky-top: #f7f6f3; --shade: rgb(30 22 18 / .22);
   --pink: #df650b; --pink-lit: #f5873a; --hot: #964000; --pink-edge: #964000; --link: #964000;
-  --cyan-edge: #6b2a8a;
+  --cyan-edge: #3d5a2a;
   --wash-pink: #fbe0cb;
-  --h-btn: #df650b; --h-btn-lit: #f5873a; --h-btn-ink: #1d1024;
-  --h-cut-edge: #1d1024; --h-cut-shadow: #1d1024; --ring-screen: #1d1024;
+  --h-btn: #df650b; --h-btn-lit: #f5873a; --h-btn-ink: #1e1612;
+  --h-cut-edge: #1e1612; --h-cut-shadow: #1e1612; --ring-screen: #1e1612;
 }
 :root[data-theme="dark"][data-holiday="halloween"] {
-  --paper: #150b1a; --paper-2: #20132a; --card: #2e1c3a; --tint: #190e20;
-  --ink: #f7ecdd; --ink-2: #d6c6d6; --muted: #b5a2ba; --line: #43304f; --edge: #43304f; --field-edge: #907b9d;
-  --sky: linear-gradient(172deg, #0f0713, #150b1a 55%, #201124); --sky-top: #100814; --shade: rgb(4 1 6 / .6);
+  --paper: #14100d; --paper-2: #201813; --card: #2e231b; --tint: #181310;
+  --ink: #f7ecdd; --ink-2: #dccbbb; --muted: #bba896; --line: #4a3b2e; --edge: #4a3b2e; --field-edge: #9a8572;
+  --sky: linear-gradient(172deg, #0f0c09, #14100d 55%, #221912); --sky-top: #100c0a; --shade: rgb(4 3 2 / .6);
   --hot: #ff9a4a; --pink-edge: #ff9a4a; --link: #ff9a4a;
-  --cyan-edge: #c58cf0;
+  --cyan-edge: #a8c46a;
   --wash-pink: #4a2a14;
-  --h-cut-edge: #b5590f; --h-cut-shadow: #05020a;
+  --h-cut-edge: #b5590f; --h-cut-shadow: #050302;
 }
 
 :root[data-holiday="newyear"] {
-  --paper: #faf8f3; --paper-2: #ffffff; --card: #efe9dc; --tint: #f5f1e8;
-  --ink: #1c1a1a; --ink-2: #403a38; --muted: #675e58; --line: #e0d8c8; --edge: #e0d8c8; --field-edge: #8c806e;
-  --sky: linear-gradient(172deg, #ffffff, #faf8f3 55%, #f4eee0); --sky-top: #fefdfb; --shade: rgb(28 26 26 / .16);
+  --paper: #f6f6f4; --paper-2: #ffffff; --card: #ebebe6; --tint: #f0f0ec;
+  --ink: #1c1a1a; --ink-2: #403a38; --muted: #675e58; --line: #dcdcd4; --edge: #dcdcd4; --field-edge: #8c806e;
+  --sky: linear-gradient(172deg, #ffffff, #f6f6f4 55%, #ecece7); --sky-top: #fdfdfc; --shade: rgb(28 26 26 / .16);
   --pink: #e8432f; --pink-lit: #ef5d4c; --hot: #b3200f; --pink-edge: #b3200f; --link: #b3200f;
   --gold: #e0b040; --gold-edge: #8c6a12; --gold-text: #6e5200; --cyan-edge: #1c1a1a;
   --wash-gold: #f5e9c4; --wash-pink: #fbe0dc;
@@ -57,14 +57,14 @@
 }
 
 :root[data-holiday="valentine"] {
-  --paper: #fbf3ee; --paper-2: #fffaf6; --card: #f3e1dc; --tint: #f8ebe6;
-  --ink: #3a1a26; --ink-2: #5a3442; --muted: #75505c; --line: #ecd3cf; --edge: #ecd3cf; --field-edge: #a47c86;
-  --sky: linear-gradient(172deg, #fffaf7, #fbf3ee 55%, #f7e4e2); --sky-top: #fef9f5; --shade: rgb(90 30 50 / .18);
+  --paper: #fcf0f3; --paper-2: #fffbfc; --card: #f4e0e6; --tint: #f9e9ee;
+  --ink: #3a1a26; --ink-2: #5a3442; --muted: #75505c; --line: #ecd0d8; --edge: #ecd0d8; --field-edge: #a47c86;
+  --sky: linear-gradient(172deg, #fffafb, #fcf0f3 55%, #f7e1e7); --sky-top: #fef8fa; --shade: rgb(90 30 50 / .18);
   --pink: #e24d76; --pink-lit: #f07a9a; --hot: #a8234e; --pink-edge: #a8234e; --link: #a8234e;
   --gold: #e9b949; --gold-edge: #94690a; --gold-text: #744f00; --cyan-edge: #8b1e3f;
   --wash-gold: #f8ebc4; --wash-pink: #fbdfe6;
   --h-btn: #a8234e; --h-btn-lit: #b92c5a; --h-btn-ink: #fff6f1; --h-seal-rim: rgb(255 255 255 / .16); --ring-screen: #3a1a26;
-  --h-scallop: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='9'%3E%3Cpath d='M0 0h18a9 9 0 0 1-18 0' fill='%23fffaf6'/%3E%3C/svg%3E");
+  --h-scallop: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='9'%3E%3Cpath d='M0 0h18a9 9 0 0 1-18 0' fill='%23fffbfc'/%3E%3C/svg%3E");
 }
 :root[data-theme="dark"][data-holiday="valentine"] {
   --paper: #24121a; --paper-2: #321a25; --card: #432432; --tint: #2a151e;
@@ -78,24 +78,24 @@
 }
 
 :root[data-holiday="tanabata"] {
-  --paper: #eef2fb; --paper-2: #ffffff; --card: #dbe3f5; --tint: #e6ecf9;
-  --ink: #101a3d; --ink-2: #33406b; --muted: #505d87; --line: #c9d4ee; --edge: #c9d4ee; --field-edge: #6f7fae;
-  --sky: linear-gradient(172deg, #f8faff, #eef2fb 55%, #e0e7f8); --sky-top: #f6f8fe; --shade: rgb(16 26 61 / .18);
+  --paper: #edf2f8; --paper-2: #ffffff; --card: #d9e3ef; --tint: #e4ebf4;
+  --ink: #0e1f36; --ink-2: #2f4766; --muted: #4c6182; --line: #c7d5e6; --edge: #c7d5e6; --field-edge: #6a82a6;
+  --sky: linear-gradient(172deg, #f7f9fc, #edf2f8 55%, #dfe8f2); --sky-top: #f5f8fb; --shade: rgb(14 31 54 / .18);
   --pink: #2f86d6; --pink-lit: #5aa3e6; --hot: #1d5a9e; --pink-edge: #1d5a9e; --link: #1d5a9e;
   --gold: #f2d35e; --gold-edge: #8a6d00; --gold-text: #6b5400; --cyan-edge: #1d5a9e;
   --wash-gold: #f9efc0; --wash-pink: #dfeaf9;
-  --h-btn: #1f4fa0; --h-btn-lit: #2a5cb3; --h-btn-ink: #ffffff; --h-silver: #7887ab;
-  --h-star: rgb(16 26 61 / .3); --h-river: rgb(255 255 255 / .85); --tz-mix: 16%;
+  --h-btn: #1d4f8f; --h-btn-lit: #285ea0; --h-btn-ink: #ffffff; --h-silver: #7488a6;
+  --h-star: rgb(14 31 54 / .3); --h-river: rgb(255 255 255 / .85); --tz-mix: 16%;
 }
 :root[data-theme="dark"][data-holiday="tanabata"] {
-  --paper: #0b1230; --paper-2: #131d42; --card: #1b2753; --tint: #0e1638;
-  --ink: #eef1fb; --ink-2: #c5cdea; --muted: #a2add2; --line: #2c3a6e; --edge: #2c3a6e; --field-edge: #7887bd;
-  --sky: linear-gradient(172deg, #070c22, #0b1230 55%, #101b44); --sky-top: #080d24; --shade: rgb(2 4 14 / .6);
+  --paper: #081a2e; --paper-2: #0f2640; --card: #17324f; --tint: #0a1e35;
+  --ink: #edf3f9; --ink-2: #c3d2e4; --muted: #a0b4cc; --line: #27446a; --edge: #27446a; --field-edge: #7491b8;
+  --sky: linear-gradient(172deg, #061424, #081a2e 55%, #0e2440); --sky-top: #071526; --shade: rgb(2 6 12 / .6);
   --hot: #8cc8ff; --pink-edge: #8cc8ff; --link: #8cc8ff;
   --gold-edge: #f2d35e; --gold-text: #f2d35e; --cyan-edge: #8cc8ff;
   --wash-gold: #3d3615; --wash-pink: #17304d;
-  --h-btn: #cfd8ee; --h-btn-lit: #e6ebf8; --h-btn-ink: #0b1230; --h-silver: #aab6d6;
-  --h-star: rgb(238 241 251 / .7); --h-river: rgb(160 185 240 / .16); --tz-mix: 10%;
+  --h-btn: #cfdcea; --h-btn-lit: #e6ebf8; --h-btn-ink: #081a2e; --h-silver: #a9bad2;
+  --h-star: rgb(237 243 249 / .7); --h-river: rgb(160 195 230 / .16); --tz-mix: 10%;
 }
 
 /* what every holiday shares: each rule reads tokens, and the five blocks under it only set them and add what is theirs alone */
@@ -104,11 +104,13 @@
   --h-rule: var(--h-rule-w, 1px) var(--h-rule-s, solid) var(--h-rule-c, var(--line));
 
   body::before { background: var(--h-art); mask: var(--h-art-mask, none); }
-  :is(h1, .wordmark, .section-title, .subhead, .feature h2, .doc h2, .step h2, .way > summary, .ledger-head .label, .fold > summary, .tabs button, .image-name) {
+  /* headings only: small labels such as tabs and rows stay in the body face, where a display face is hard to read */
+  :is(h1, .wordmark, .section-title, .feature h2, .doc h2, .step h2, .image-name) {
     font-family: var(--h-font), var(--font-display), sans-serif;
   }
-  /* --pink is a fill here; as lettering it would fall under 3:1 on some of these grounds */
-  h1 em, .wordmark span { color: var(--hot); }
+  /* the headline is one line of ink; the wordmark's second half keeps its colour, in --hot since --pink would fall under 3:1 here */
+  h1 em { color: inherit; }
+  .wordmark span { color: var(--hot); }
 
   :is(.masthead, .tabs-wrap, .ledger-head, .fold:not([open]) > summary) { border-bottom: var(--h-rule); border-image: var(--h-rule-img, none); }
   .foot { border-top: var(--h-rule); border-image: var(--h-rule-img, none); }
@@ -204,7 +206,7 @@
 :root[data-holiday="halloween"] {
   --h-font: var(--font-halloween);
   --h-r: 3px 14px 4px 12px / 12px 4px 14px 3px; --h-r-s: 2px 9px 3px 8px / 8px 3px 9px 2px;
-  --h-night: linear-gradient(172deg, #0b050e, #150b1a 55%, #201124);
+  --h-night: linear-gradient(172deg, #0b0806, #14100d 55%, #221912);
   --h-web: color-mix(in srgb, var(--ink) 20%, transparent);
   /* a cobweb in each top corner: rings crossed by spokes, faded out by the mask */
   --h-art:
@@ -222,9 +224,9 @@
   --h-disc: 304px; --h-disc-shadow: 8px 8px 0 var(--h-cut-shadow);
   --h-disc-bg: radial-gradient(circle at 30% 28%, var(--pink-lit) 0 9%, transparent 9.5%), radial-gradient(circle at 68% 70%, var(--pink-lit) 0 6%, transparent 6.5%), var(--pink);
 
-  :is(h1, .section-title, .feature h2, .ledger-head .label, .doc h2, .step h2, .tabs button, .wordmark) { letter-spacing: .02em; }
+  :is(h1, .section-title, .feature h2, .doc h2, .step h2, .wordmark) { letter-spacing: .02em; }
   .hero h1 { text-shadow: 3px 3px 0 color-mix(in srgb, var(--pink) 45%, transparent); }
-  .hero-ring { --ink: #1d1024; --pink: #fff3d6; --ring-screen: #1d1024; }
+  .hero-ring { --ink: #1e1612; --pink: #fff3d6; --ring-screen: #1e1612; }
   .button:active { translate: 2px 2px; box-shadow: 1px 1px 0 var(--h-cut-shadow); }
   .button.ghost { box-shadow: 3px 3px 0 var(--h-cut-shadow); border-color: var(--h-cut-edge); }
   .masthead-nav span.tag { padding: 2px 10px; border-bottom: 0; border-radius: var(--h-r-s); background: var(--ink); color: var(--paper); }
@@ -303,11 +305,6 @@
   --h-disc-shadow: inset 0 0 0 12px var(--h-seal-rim), inset 0 0 0 14px color-mix(in srgb, var(--h-btn) 70%, #000), 0 8px 18px -6px var(--shade);
 
   h1 { letter-spacing: 0; }
-  .tabs button { font-size: 20px; }
-  :is(.ledger-head .label, .fold > summary) { font-size: 24px; }
-  :is(.feature h2, .doc h2, .step h2) { font-size: 24px; }
-  .section-title { font-size: 32px; }
-  .wordmark { font-size: 27px; letter-spacing: 0; }
   .hero-ring { --ink: #fbe3e8; --pink: #ffffff; --ring-screen: color-mix(in srgb, var(--h-btn) 70%, #000); }
   /* the hero's words are the letter itself, set a little askew on the desk */
   .hero-copy {
@@ -324,7 +321,6 @@
   .tabs button.on { border-bottom-color: var(--hot); color: var(--hot); }
   .image, .news-card { box-shadow: 0 22px 44px -20px var(--shade); }
   @media (max-width: 860px) {
-    .tabs-wrap .tabs button { font-size: 17px; }
     .hero-copy { padding: 22px 18px 16px 30px; rotate: none; }
   }
   @media (max-width: 560px) { .masthead-nav span.tag { padding: 6px 8px; } }
@@ -334,7 +330,7 @@
 :root[data-holiday="tanabata"] {
   --h-font: var(--font-tanabata);
   --h-r: 3px; --h-r-s: 3px;
-  --h-night: linear-gradient(172deg, #070c22, #0b1230 55%, #101b44);
+  --h-night: linear-gradient(172deg, #040e1c, #081a2e 55%, #0e2440);
   --tz: #8cc8ff;
   /* Vega and Altair on either bank of the river, which crosses behind the hero, over a field of small stars */
   --h-art:
@@ -372,14 +368,14 @@
   .tabs button:nth-child(5n+4) { --tz: #8fd3a6; }
   .tabs button:nth-child(5n) { --tz: #8cc8ff; }
   .tabs button { border-bottom-color: var(--tz); }
-  .tabs button.on { background: var(--tz); color: #101a3d; }
-  .masthead-nav span.tag { padding: 2px 9px; border-bottom: 0; border-radius: 3px; background: #f2d35e; color: #101a3d; }
+  .tabs button.on { background: var(--tz); color: #0e1f36; }
+  .masthead-nav span.tag { padding: 2px 9px; border-bottom: 0; border-radius: 3px; background: #f2d35e; color: #0e1f36; }
   .subtabs button.on { background: var(--gold); }
   .news-sources li { border: 1px dotted var(--h-silver); }
   @media (max-width: 860px) { .readout.big > .val:nth-child(n+3) { border-radius: 14px; } }
   @media (max-width: 560px) { .masthead-nav span.tag { padding: 6px 6px; } }
 }
-:root[data-theme="dark"][data-holiday="tanabata"] .hero-ring { --ink: #cfd8ee; --ring-screen: #101b44; }
+:root[data-theme="dark"][data-holiday="tanabata"] .hero-ring { --ink: #cfdcea; --ring-screen: #0e2440; }
 
 @media (prefers-reduced-motion: no-preference) {
   :root[data-holiday="christmas"] .hero-ring::before { animation: holiday-turn 240s linear infinite; }

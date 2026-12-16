@@ -34,10 +34,10 @@ const body = localFont({
 });
 
 // one display face per holiday theme; holiday.css names each only under its own data-holiday, so a browser fetches the active one alone
-const christmas = localFont({ src: "./fonts/BerkshireSwash-400.woff2", weight: "400 900", variable: "--font-christmas", display: "swap", preload: false });
+const christmas = localFont({ src: "./fonts/Cinzel-700.woff2", weight: "400 900", variable: "--font-christmas", display: "swap", preload: false });
 const halloween = localFont({ src: "./fonts/LondrinaSolid-900.woff2", weight: "400 900", variable: "--font-halloween", display: "swap", preload: false });
 const newyear = localFont({ src: "./fonts/ZenAntique-400.woff2", weight: "400 900", variable: "--font-newyear", display: "swap", preload: false });
-const valentine = localFont({ src: "./fonts/DancingScript-700.woff2", weight: "400 900", variable: "--font-valentine", display: "swap", preload: false });
+const valentine = localFont({ src: "./fonts/PlayfairDisplay-700i.woff2", weight: "400 900", variable: "--font-valentine", display: "swap", preload: false });
 const tanabata = localFont({ src: "./fonts/KleeOne-600.woff2", weight: "400 900", variable: "--font-tanabata", display: "swap", preload: false });
 const HOLIDAY_FONTS = [christmas, halloween, newyear, valentine, tanabata].map((font) => font.variable).join(" ");
 

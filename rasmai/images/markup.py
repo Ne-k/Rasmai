@@ -12,8 +12,8 @@ FONTS = (("Zen Maru Gothic", 700, "ZenMaruGothic-700"), ("Zen Maru Gothic", 900,
          ("Zen Kaku Gothic New", 400, "ZenKakuGothicNew-400"), ("Zen Kaku Gothic New", 700, "ZenKakuGothicNew-700"))
 # one display face per holiday theme, Latin only: Japanese falls through to the faces above. Each is declared at 900, the weight
 # the name and the headings ask for, so no browser thickens a lighter file and the Japanese beside it keeps its 900 face
-HOLIDAY_FONTS = {"christmas": ("Berkshire Swash", 900, "BerkshireSwash-400"), "halloween": ("Londrina Solid", 900, "LondrinaSolid-900"),
-                 "newyear": ("Zen Antique", 900, "ZenAntique-400"), "valentine": ("Dancing Script", 900, "DancingScript-700"),
+HOLIDAY_FONTS = {"christmas": ("Cinzel", 900, "Cinzel-700"), "halloween": ("Londrina Solid", 900, "LondrinaSolid-900"),
+                 "newyear": ("Zen Antique", 900, "ZenAntique-400"), "valentine": ("Playfair Display", 900, "PlayfairDisplay-700i"),
                  "tanabata": ("Klee One", 900, "KleeOne-600")}
 
 # mark class to its GAME_ICONS key; game_css draws that picture over our mark once it is cached
