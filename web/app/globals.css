@@ -158,7 +158,7 @@ button, input, select { font-family: inherit; }
 .rail-steps li.did { color: var(--ink-2); text-decoration: line-through; text-decoration-color: var(--line); }
 
 h1 { font-family: var(--font-display), sans-serif; font-weight: 900; font-size: clamp(30px, 3.4vw + 18px, 44px); line-height: 1.05; margin: 0 0 12px; letter-spacing: -0.6px; overflow-wrap: anywhere; }
-h1 em { font-style: normal; color: var(--pink); }
+h1 em { font-style: normal; }
 .lede { font-size: 17px; color: var(--ink-2); margin: 0 0 30px; max-width: 560px; }
 
 .ring .rim-edge { fill: none; }

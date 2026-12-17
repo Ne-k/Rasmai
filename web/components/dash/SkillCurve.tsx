@@ -150,7 +150,8 @@ export function SkillCurve({ curve, charts, comfort, reach, playedCeiling }: Pro
         <text x={W - PAD.right} y={H - 4} textAnchor="end" className="curve-axis dim">
           {t("constantAxis")}
         </text>
-        <text x={4} y={PAD.top + 4} className="curve-axis dim">
+        {/* on the foot row beside the constant's name; at the top it printed over the highest tick */}
+        <text x={4} y={H - 4} className="curve-axis dim">
           {t("achievementAxis")}
         </text>
       </svg>

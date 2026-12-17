@@ -28,6 +28,8 @@ const RESTARTS: [action: string, label: string, warning: string][] = [
   ["restart_bot", "restart bot", "Press again to restart the bot. It is down for about a minute until Docker starts it again."],
   ["restart_site", "restart website", "Press again to restart the website. The whole site, this page included, is down for a few seconds."],
 ];
+// the stored keys read as words here; newyear is the one that runs two together
+const themeName = (key: string) => (key === "newyear" ? "new year" : key);
 
 /** The bot's switches and its one-off actions. They were a command in Discord once; this is the only place now. The bot refuses all of it to
  *  everyone but the one account, so nothing here checks. `tick` changes each time the panel reads again, and this reads with it. */
@@ -119,12 +121,12 @@ export function Controls({ tick }: { tick: string }) {
         </div>
         <div className="row-between admin-row">
           <span>
-            holiday theme <b>{holiday.choice === "auto" ? `auto · ${holiday.now || "none today"}` : holiday.choice}</b>
+            holiday theme <b>{holiday.choice === "auto" ? `auto · ${holiday.now ? themeName(holiday.now) : "none today"}` : themeName(holiday.choice)}</b>
           </span>
           <span className="seg">
             {["off", "auto", ...holiday.themes].map((choice) => (
               <button type="button" key={choice} disabled={busy} className={holiday.choice === choice ? "on" : undefined} onClick={() => act("holiday", { choice })}>
-                {choice}
+                {themeName(choice)}
               </button>
             ))}
           </span>

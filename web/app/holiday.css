@@ -108,8 +108,7 @@
   :is(h1, .wordmark, .section-title, .feature h2, .doc h2, .step h2, .image-name) {
     font-family: var(--h-font), var(--font-display), sans-serif;
   }
-  /* the headline is one line of ink; the wordmark's second half keeps its colour, in --hot since --pink would fall under 3:1 here */
-  h1 em { color: inherit; }
+  /* the wordmark's second half in --hot, since --pink would fall under 3:1 on some of these grounds */
   .wordmark span { color: var(--hot); }
 
   :is(.masthead, .tabs-wrap, .ledger-head, .fold:not([open]) > summary) { border-bottom: var(--h-rule); border-image: var(--h-rule-img, none); }
