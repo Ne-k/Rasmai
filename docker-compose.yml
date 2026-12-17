@@ -20,10 +20,9 @@ services:
       # the bot's internal API trusts the identity header only from a caller holding this, so an
       # empty one would make it open to anything on the network: compose refuses to start without it
       RASMAI_INTERNAL_SECRET: ${RASMAI_INTERNAL_SECRET:?set RASMAI_INTERNAL_SECRET in .env (openssl rand -hex 32)}
-    # the bot runs as the image's non-root user (BOT_UID, default 1000), so these folders must be
-    # writable by it. Docker Desktop on macOS maps that automatically; on a Linux host run
-    #   sudo chown -R 1000:1000 data otoge_cache simai_cache debug
-    # or build with BOT_UID/BOT_GID set to the ids that own them
+    # the bot runs as the image's non-root user (BOT_UID, default 1000). Rootless Podman maps the user that owns
+    # these folders on the host (you on the Mac, through the machine) onto that id, so it can write them with no chown
+    userns_mode: "keep-id:uid=${BOT_UID:-1000},gid=${BOT_GID:-1000}"
     volumes:
       - ./data:/app/data
       - ./otoge_cache:/app/otoge_cache
@@ -31,22 +30,22 @@ services:
       - ./debug:/app/debug            # the raw page exports MAIMAI_DEBUG writes, so they survive the container
       - ./astrodx:/app/astrodx:ro     # an AstroDX songs folder copied onto the server, for the music in chart videos; read only
     init: true
-    # lets the bot reach an Ollama server on the host (MAIMAI_TRANSLATE_URL=http://host.docker.internal:11434). Docker Desktop on a Mac
-    # already defines the name; this makes a Linux host do the same
+    # lets the bot reach an Ollama server on the host (MAIMAI_TRANSLATE_URL=http://host.docker.internal:11434)
     extra_hosts:
       - "host.docker.internal:host-gateway"
     # Chromium runs with --no-sandbox, so it needs no capability and no privilege escalation
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     shm_size: "1gb"
-    restart: unless-stopped
+    # always rather than unless-stopped: podman-restart.service brings back only these when the machine boots
+    restart: always
     stop_grace_period: 20s
-    # the log is every request at INFO; unrotated, Docker keeps all of it for the life of the container
+    # the log is every request at INFO; unrotated, Podman keeps all of it for the life of the container.
+    # Podman takes max-size but not Docker's max-file, so it keeps the one file
     logging:
       driver: json-file
       options:
         max-size: "20m"
-        max-file: "3"
 
   # the website: pages, Discord sign-in, the Turnstile check, and the API the pages call.
   # point your https front (Cloudflare tunnel, Caddy, nginx) at 127.0.0.1:8765, the same port the old single container used
@@ -69,9 +68,8 @@ services:
     init: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
-    restart: unless-stopped
+    restart: always
     logging:
       driver: json-file
       options:
         max-size: "20m"
-        max-file: "3"

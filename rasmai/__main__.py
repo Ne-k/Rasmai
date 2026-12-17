@@ -19,7 +19,7 @@ def dump_stacks(signum=None, frame=None) -> None:
     """Log where every thread and every pending asyncio task is right now.
 
     A command stuck on "thinking" logs nothing on its own, so this is how to see what it waits on:
-    ``docker kill -s USR1 rasmai`` and then ``docker logs rasmai``.
+    ``podman kill -s USR1 rasmai`` and then ``podman logs rasmai``.
     """
     try:
         names = {t.ident: t.name for t in threading.enumerate()}

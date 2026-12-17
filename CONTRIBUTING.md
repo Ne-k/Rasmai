@@ -16,7 +16,7 @@ python dev.py run
 
 Starts the bot and the site together. `--bot-only` or `--web-only` if you only want one half. Site edits hot reload, the bot you restart yourself with `python dev.py bot`.
 
-No Docker needed for any of this.
+No containers needed for any of this.
 
 If you're changing anything about how charts get scored or picked, `python dev.py sample export.json` runs an exported account through the model and prints the profile, the picks and the traits. Quickest way to see if your change actually helped.
 

@@ -25,7 +25,7 @@ const REFUSED: Record<string, string> = {
   bad_commands: "One of those isn't a command that can be switched off.",
 };
 const RESTARTS: [action: string, label: string, warning: string][] = [
-  ["restart_bot", "restart bot", "Press again to restart the bot. It is down for about a minute until Docker starts it again."],
+  ["restart_bot", "restart bot", "Press again to restart the bot. It is down for about a minute until Podman starts it again."],
   ["restart_site", "restart website", "Press again to restart the website. The whole site, this page included, is down for a few seconds."],
 ];
 // the stored keys read as words here; newyear is the one that runs two together

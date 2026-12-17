@@ -165,7 +165,7 @@ def control_act(payload: Dict[str, Any]) -> Answer:
                 said = "Commands synced with Discord. Global ones can take up to an hour to show everywhere."
             else:
                 _on_loop(_restart_bot)
-                said = "The bot is restarting. It is gone for about a minute; Docker starts it again."
+                said = "The bot is restarting. It is gone for about a minute; Podman starts it again."
         except TimeoutError:
             # asked, and still at it: Discord can make a sync wait longer than this page does
             said = "Asked, and it is still running. Give it a minute."

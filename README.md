@@ -124,20 +124,48 @@ python dev.py sample export.json   # run a /export file through the model withou
 
 Put your `DISCORD_TOKEN` in `.env` after `setup`; for the site's sign-in you also need `DISCORD_CLIENT_ID` and `DISCORD_CLIENT_SECRET` from the Developer Portal with `http://localhost:3000/auth/callback` as a redirect. `MAIMAI_GUILD_ID` set to your server makes new slash commands appear there at once instead of after Discord's global delay. Edits to the site reload in the browser; the bot is restarted by hand (`python dev.py bot`).
 
-### Docker
+### Podman
 
-Two containers from one Dockerfile, `bot` and `web`. Only the site is published, on `127.0.0.1:8765` of the host. Put your https in front of it (Cloudflare tunnel, Caddy, nginx).
+Two containers from one Dockerfile, `bot` and `web`, run with rootless Podman. Only the site is published, on `127.0.0.1:8765` of the host. Put your https in front of it (Cloudflare tunnel, Caddy, nginx).
+
+On a Mac, Podman runs the containers in a small Linux VM, the machine. Set it up once. The checkout has to be under your home folder, which is the folder the machine shares:
+
+```bash
+brew install podman docker-compose      # podman compose hands the compose file to docker-compose
+podman machine init --disk-size 40 --now
+# brings back every container with restart: always when the machine boots
+podman machine ssh 'sudo loginctl enable-linger $USER && systemctl --user enable podman-restart.service'
+```
+
+To start the machine when you log in, save this as `~/Library/LaunchAgents/lol.rasmai.podman.plist` and run `launchctl load ~/Library/LaunchAgents/lol.rasmai.podman.plist`. `AbandonProcessGroup` matters: `podman machine start` exits once the VM is up, and without it launchd kills the VM along with it. Check the path with `which podman` (`/usr/local/bin/podman` on an Intel Mac).
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>lol.rasmai.podman</string>
+  <key>ProgramArguments</key><array><string>/opt/homebrew/bin/podman</string><string>machine</string><string>start</string></array>
+  <key>RunAtLoad</key><true/>
+  <key>AbandonProcessGroup</key><true/>
+</dict>
+</plist>
+```
+
+Then:
 
 ```bash
 cp .env.example .env            # DISCORD_TOKEN, MAIMAI_PUBLIC_URL, RASMAI_INTERNAL_SECRET
-docker compose up -d --build
+podman compose up -d --build
 ```
 
 Pushes to `main` build `ghcr.io/ne-k/rasmai` and `ghcr.io/ne-k/rasmai-web`, so on the server it's just:
 
 ```bash
-docker compose pull && docker compose up -d
+podman compose pull && podman compose up -d && podman image prune -f
 ```
+
+The prune drops the images the update replaced, which otherwise pile up in the machine's disk.
 
 `./data` (accounts, scores, history) and `./otoge_cache` (chart database and jackets) persist across rebuilds.
 
@@ -147,9 +175,9 @@ docker compose pull && docker compose up -d
 
 ```bash
 cp .env.beta.example .env.beta          # DISCORD_TOKEN of the beta application, MAIMAI_GUILD_ID of your test server
-docker compose -f docker-compose.beta.yml up -d --build
-docker compose -f docker-compose.beta.yml logs -f
-docker compose -f docker-compose.beta.yml down       # stop it; every command needs the -f, or Compose reads production's file
+podman compose -f docker-compose.beta.yml up -d --build
+podman compose -f docker-compose.beta.yml logs -f
+podman compose -f docker-compose.beta.yml down       # stop it; every command needs the -f, or Compose reads production's file
 ```
 
 With no website there is nowhere for `/login` to finish, so the beta cannot link a maimai account: commands that need your scores will not work on it, and the ones that do not (`/news`, `/ping`, looking a chart up) will. It does not touch `./data`, and it publishes no port.
@@ -173,7 +201,7 @@ Everything is in `.env`, see `.env.example` for the full list. The ones that mat
 | `MAIMAI_SNAPSHOT_MAX_AGE_HOURS` | How long a stored read is reused before a full read. Default 720. |
 | `MAIMAI_RECHECK_MINUTES` | How old an in-memory analysis gets before a command checks the site again. Default 3. |
 | `MAIMAI_MAX_CONCURRENT` | Score reads at once. Default 24. |
-| `RASMAI_RENDERER` | Where the `blitz` binary is, or `chromium` to draw every image with Chromium. The Docker image sets it to its own copy; unset elsewhere, Chromium draws everything. |
+| `RASMAI_RENDERER` | Where the `blitz` binary is, or `chromium` to draw every image with Chromium. The bot's image sets it to its own copy; unset elsewhere, Chromium draws everything. |
 | `MAIMAI_EMOJI` / `MAIMAI_PRESENCE` | Emoji pack upload, status tracking maintenance. Both on by default. |
 | `USER_AGENT` | How the bot names itself to the wikis and chart databases. Empty is `rasmai/1.0 (+MAIMAI_PUBLIC_URL)`; adding a contact address is the polite thing. |
 | `MAIMAI_TRANSLATE_URL` | An Ollama server that translates Japanese `/news` posts. Empty uses Google Translate. See below. |
@@ -183,14 +211,14 @@ Everything is in `.env`, see `.env.example` for the full list. The ones that mat
 
 ### Translating Japanese posts
 
-`/news` translates Japanese posts with Google Translate unless you give it a model of your own. On a Mac (an M4 mini with 16 GB is plenty), run [Ollama](https://ollama.com) on the Mac itself, not in Docker: it uses the GPU there and a container cannot.
+`/news` translates Japanese posts with Google Translate unless you give it a model of your own. On a Mac (an M4 mini with 16 GB is plenty), run [Ollama](https://ollama.com) on the Mac itself, not in a container: it uses the GPU there and a container cannot.
 
 ```bash
 brew install ollama && brew services start ollama
 ollama pull hf.co/unsloth/Hy-MT2-7B-GGUF:Q4_K_M     # Tencent's translation model, about half the size of translategemma:12b (8.1 GB), which also works but is weaker on Japanese names
 ```
 
-Then in `.env`, and `docker compose up -d`:
+Then in `.env`, and `podman compose up -d`:
 
 ```
 MAIMAI_TRANSLATE_URL=http://host.docker.internal:11434

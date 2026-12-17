@@ -2,7 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import { env } from "@/lib/env";
 import { json } from "@/lib/http";
 
-/** The bot asks the site to exit and Docker starts it again: how the developer panel restarts the site. Refused without the shared secret, so the public port cannot do it. */
+/** The bot asks the site to exit and Podman starts it again: how the developer panel restarts the site. Refused without the shared secret, so the public port cannot do it. */
 export async function POST(request: Request) {
   const secret = Buffer.from(env.internalSecret());
   const given = Buffer.from(request.headers.get("x-rasmai-internal") ?? "");

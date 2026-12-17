@@ -1,9 +1,9 @@
 # A second copy of the bot for testing, on its own Discord token and its own data, with no website.
 #
 #   cp .env.beta.example .env.beta        # the beta bot's token and your test server's id
-#   docker compose -f docker-compose.beta.yml up -d --build
-#   docker compose -f docker-compose.beta.yml logs -f
-#   docker compose -f docker-compose.beta.yml down
+#   podman compose -f docker-compose.beta.yml up -d --build
+#   podman compose -f docker-compose.beta.yml logs -f
+#   podman compose -f docker-compose.beta.yml down
 #
 # Every command needs that -f, down included: without it Compose reads docker-compose.yml, which is production's and refuses to run
 # without RASMAI_INTERNAL_SECRET.
@@ -34,8 +34,8 @@ services:
       MAIMAI_ASTRODX_DIR: /app/astrodx
       # nobody can open the developer page or run /notice on the beta
       MAIMAI_ADMIN_ID: ""
-    # as in production: the bot runs as the image's non-root user, so these must be writable by it. Docker Desktop on macOS maps that
-    # automatically; on a Linux host run   sudo chown -R 1000:1000 beta
+    # as in production: the bot runs as the image's non-root user, and rootless Podman maps the folders' owner onto it
+    userns_mode: "keep-id:uid=${BOT_UID:-1000},gid=${BOT_GID:-1000}"
     volumes:
       - ./beta/data:/app/data
       - ./beta/otoge_cache:/app/otoge_cache
@@ -56,4 +56,3 @@ services:
       driver: json-file
       options:
         max-size: "20m"
-        max-file: "3"
