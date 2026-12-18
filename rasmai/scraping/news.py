@@ -676,8 +676,6 @@ async def _second_look(session: aiohttp.ClientSession, username: str, base: str,
 BLUESKY_LINK = re.compile(r"^(?:https?://)?(?:www\.)?bsky\.app/profile/([^/?#\s]+)", re.IGNORECASE)
 X_LINK = re.compile(r"^(?:https?://)?(?:www\.|mobile\.)?(?:x|twitter)\.com/([A-Za-z0-9_]{1,15})(?:[/?#]|$)", re.IGNORECASE)
 X_NAME = re.compile(r"^[A-Za-z0-9_]{1,15}$")
-X_POST = re.compile(r"^(?:https?://)?(?:www\.|mobile\.)?(?:x|twitter)\.com/([A-Za-z0-9_]{1,15})/status/(\d+)", re.IGNORECASE)
-BLUESKY_POST = re.compile(r"^(?:https?://)?(?:www\.)?bsky\.app/profile/([^/?#\s]+)/post/([A-Za-z0-9]+)", re.IGNORECASE)
 LOOKUP_TRIES = 3            # Nitter instances asked about an account someone typed; all of them would be a minute of waiting for a typo
 
 
@@ -981,35 +979,6 @@ async def build_x_post(session: aiohttp.ClientSession, source: Source, item: Fee
         follow_up = await syndication_parent(session, item.id, source.handle) or ("", "")
     return Post(source.key, item.id, f"https://x.com/{source.handle}/status/{item.id}", source.label, avatar, parts, images, videos, wanted_video, follow_up,
                 tweet_time(item.id), is_maimai(written) or bool(follow_up and is_maimai(follow_up[1])), colour=await avatar_colour(session, avatar) or 0)
-
-
-async def post_at(session: aiohttp.ClientSession, link: str) -> Optional[Post]:
-    """The post at an X or Bluesky link, built as the live reader builds it but not yet translated; None when the link is neither or the post cannot be read."""
-    x, bluesky = X_POST.match(link.strip()), BLUESKY_POST.match(link.strip())
-    if x:
-        handle, post_id = x.groups()
-        # one of the bot's own accounts keeps its key, so the post is on record where the live reader and its thread edits look
-        source = next((s for s in SOURCES.values() if s.platform == "X" and s.handle.lower() == handle.lower()), None) or await find_account(session, f"x.com/{handle}")
-        if source is None:
-            return None
-        items, avatar = await fetch_feed(session, source.handle)
-        # shortcut: only a post still in the account's feed, its last twenty or so, can be sent; upgrade via the syndication endpoint for older ones
-        item = next((item for item in items if item.id == post_id), None)
-        return await build_x_post(session, source, item, avatar, english=False) if item else None
-    if bluesky:
-        handle, rkey = bluesky.groups()
-        source = next((s for s in SOURCES.values() if s.platform == "Bluesky" and s.handle.lower() == handle.lower()), None) or await find_account(session, f"bsky.app/profile/{handle}")
-        if source is None:
-            return None
-        uri = f"at://{source.did}/app.bsky.feed.post/{rkey}"
-        data = await _get_json(session, f"{PUBLIC_API}/app.bsky.feed.getPosts", {"uris": uri})
-        posts = data.get("posts") if isinstance(data, dict) else None
-        record = (posts[0].get("record") if posts and isinstance(posts[0], dict) else None) or None
-        if not isinstance(record, dict):
-            return None
-        post, _uris = await build_bluesky_post(session, source, record, uri)
-        return post
-    return None
 
 
 async def recent_posts(session: aiohttp.ClientSession, source: Source, count: int, maimai_only: Optional[bool] = None) -> List[Post]:

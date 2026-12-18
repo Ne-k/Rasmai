@@ -901,41 +901,10 @@ def _history():
             if asyncio.run(watch.history("gone", URL, ["maimai", "preformai"], 2)) != 1 or len(sent) != 2:
                 problems.append("a channel that stopped accepting posts was still sent the rest")
 
-            # a post picked by its link goes to the one channel as written, with the English put on it behind the send
-            async def fake_account(session, text):
-                return news.Source("x:kop_sega", "KOP", "X", "kop_sega") if text == "x.com/kop_sega" else None
-
-            async def fake_japanese(session, src, item, avatar, english=True):
-                return news.Post(src.key, item.id, item.link, src.label, avatar, (["English"] if english else []) + ["新曲が登場"])
-
-            async def fake_translate(session, written):
-                return "English " + written
-
-            async def settled(work):
-                result = await work         # the translation runs behind the send, so the loop gets a moment before it closes
-                await asyncio.sleep(0.05)
-                return result
-            kept_more = news.find_account, news.translate
-            news.find_account, news.translate, news.build_x_post = fake_account, fake_translate, fake_japanese
             _Webhook.edits = []
             try:
                 db.add_news_subscription("g", "c9", "maimai", URL + "9")
                 linked = NewsWatch()
-                with _webhooks() as went:
-                    # c8 follows nobody, so its webhook is not on record: the edit must come back through the one the send used
-                    answer = asyncio.run(settled(linked.post_link("c8", URL + "8", "https://x.com/kop_sega/status/1?a=x&s=20")))
-                    refused = asyncio.run(linked.post_link("c8", URL + "8", "https://x.com/kop_sega/status/42"))
-                    nonsense = asyncio.run(linked.post_link("c8", URL + "8", "https://example.com/kop_sega/status/1"))
-                first = _card(went[0][1]) if went else None
-                if answer or len(went) != 1 or first[0][0].split("\n")[0] != "新曲が登場" or first[3] != [("Open on X", "https://n/m/status/1")]:
-                    problems.append(f"a post by its link was not sent to the channel as written: {answer!r}, {[_card(o)[0] for _u, o in went]}")
-                edited = [_card(options)[0][0] for _u, _m, options in _Webhook.edits]
-                if len(edited) != 1 or not edited[0].startswith("English 新曲が登場\n\n> 新曲が登場"):
-                    problems.append(f"the English was not put on the sent card behind the send: {edited}")
-                if "couldn't read" not in refused or "couldn't read" not in nonsense:
-                    problems.append(f"a post not in the feed, or a link to no post, was not refused: {refused!r}, {nonsense!r}")
-                if db.news_sent_root("kop", "1") != "1":
-                    problems.append("a hand-posted post of one of the bot's own accounts was not recorded under its live key")
                 # an edit keeps what the card said about media it does not show
                 db.news_sent_save("maimai", "v1", ["v1"], "video", [("c9", "777", False)])
                 _Webhook.edits.clear()
@@ -971,7 +940,6 @@ def _history():
                     problems.append(f"with the id refused the picture was not uploaded again: {uploaded}, gallery {media}, {texts[:1]}")
                 _Webhook.parts.clear()
             finally:
-                news.find_account, news.translate = kept_more
                 news.build_x_post = fake_x
                 _Webhook.edits = []
     finally:
@@ -3202,7 +3170,7 @@ def _folds():
             await model["wait"].wait()
             return "English"
 
-        async def fake_revise(src, root, whole, webhooks=None):
+        async def fake_revise(src, root, whole):
             revised.append(whole.parts)
             return 1
         kept_translate, watch.revise = news.translate, fake_revise
@@ -3426,81 +3394,6 @@ def _fold_media():
         news.fetch_bytes = kept_bytes
         _Webhook.edits = []
     return problems
-
-
-@check("/news-post is the owner's alone: it sends the post at an X or Bluesky link to the channel it is run in through its webhook, refuses anybody else, is not held to the test posts' spacing, and says when the link cannot be read")
-def _post_link():
-    import discord
-    from rasmai.bot import core
-    from rasmai.bot.commands import news as command
-
-    problems = []
-    calls, answer = [], [""]
-
-    async def fake_post_link(channel_id, url, link):
-        calls.append((channel_id, url, link))
-        return answer[0]
-    kept_post_link, kept_spacing, kept_admin = core.news_watch.__dict__.get("post_link"), dict(command._history_at), command.ADMIN_USER_ID
-    core.news_watch.post_link = fake_post_link
-    command.ADMIN_USER_ID = "1"          # the fake interaction's user; the command may be unregistered here, so its function is run either way
-    news_post = getattr(command.news_post, "callback", command.news_post)
-    link = "https://x.com/SACREDRUlN/status/2120011281469960625?a=MGk4cSLQpK5oWXBBBYs&s=20"
-
-    def run(channel):
-        asked = _Interaction(guild=channel.guild)
-        asked.channel = channel
-        asyncio.run(news_post(asked, link))
-        return asked.said[-1] if asked.said else ""
-    try:
-        with _scratch(), _no_session():
-            command._history_at.clear()
-            channel = _Channel(80)
-            channel.type = discord.ChannelType.text
-            # anybody but the admin is refused before anything is read, whatever their channel rights
-            command.ADMIN_USER_ID = "2"
-            if run(channel) != "That command is not yours to run." or calls:
-                problems.append(f"somebody other than the admin ran it: {calls}")
-            command.ADMIN_USER_ID = "1"
-            said = run(channel)
-            if calls != [("80", f"{URL}-made80-1", link)] or not said.startswith("Posted to <#80>"):
-                problems.append(f"a post was sent with {calls} and answered {said!r}")
-            # not spaced like test posts: a thread is two or three links in a row
-            if not run(channel).startswith("Posted to <#80>") or len(calls) != 2:
-                problems.append(f"a second post right after the first was held back: {calls}")
-            # no Manage Webhooks in the channel: refused without a read
-            command._history_at.clear()
-            refused = _Channel(81, user_ok=False)
-            refused.type = discord.ChannelType.text
-            if "Manage Webhooks" not in run(refused) or len(calls) != 2:
-                problems.append("somebody without Manage Webhooks had a post sent")
-            # not a text channel: nothing to make a webhook in
-            elsewhere = _Channel(82)
-            elsewhere.type = discord.ChannelType.voice
-            if run(elsewhere) != "Run this in a server text channel." or len(calls) != 2:
-                problems.append("a post was sent from a channel that cannot hold a webhook")
-            # the link could not be read: the person is told what the watcher said
-            command._history_at.clear()
-            answer[0] = "I couldn't read that post."
-            if run(channel) != "I couldn't read that post." or len(calls) != 3:
-                problems.append("the reason a link could not be posted was not shown")
-            # a channel that follows nobody keeps no rows: the hook made for it before is found on the channel, not made again
-            answer[0] = ""
-            reused = _Channel(83)
-            reused.type = discord.ChannelType.text
-            reused.hooks = [type("H", (), {"name": command.WEBHOOK_NAME, "token": "t", "user": reused.guild.me, "url": f"{URL}-kept83"})()]
-            if not run(reused).startswith("Posted to <#83>") or calls[-1][1] != f"{URL}-kept83" or reused.created:
-                problems.append(f"a channel's own Rasmai webhook was not reused: {calls[-1]}, {reused.created} made")
-    finally:
-        if kept_post_link is None:
-            core.news_watch.__dict__.pop("post_link", None)
-        else:
-            core.news_watch.post_link = kept_post_link
-        command.ADMIN_USER_ID = kept_admin
-        command._history_at.clear()
-        command._history_at.update(kept_spacing)
-    return problems
-
-
 
 
 @check("a mirror serving an old copy of a feed is caught by another mirror the same round from a cold start, the fresher feed is taken whole so an edit still reads as one, and a mirror that fails one account is passed over for that account only")

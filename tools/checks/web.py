@@ -263,6 +263,7 @@ def _notice_writes(admin, notice_payload):
 
 @check("the site banner is set by one account, in one place, and says only what it was told to")
 def _site_notice():
+    import asyncio
     import discord
     import tempfile, pathlib
     from rasmai.bot.core import bot
@@ -282,6 +283,26 @@ def _site_notice():
         problems.append("/notice does not check who is running it")
     if not ADMIN_USER_ID:
         problems.append("no admin account is set, so the check would let anyone through")
+
+    # the tone is picked from three, the one up now picked already, and a submit carries the pick to the banner
+    from rasmai.bot.commands import notice
+    for current, expected in (("info", "info"), ("evil", "notice"), (None, "notice")):
+        field = notice.NoticeModal({"text": "x", "tone": current}).to_components()[2]["component"]
+        picked = [option["value"] for option in field.get("options", []) if option.get("default")]
+        if field.get("type") != 21 or [option["value"] for option in field["options"]] != ["notice", "info", "warning"] or picked != [expected]:
+            problems.append(f"the banner form's tone, opened on {current!r}, is not three choices with {expected!r} picked: {field}")
+    form, published = notice.NoticeModal({"text": "x", "tone": "info"}), []
+
+    async def publish(interaction, message, tone, link):
+        published.append(tone)
+    kept, notice._publish = notice._publish, publish
+    try:
+        form._refresh(None, [{"type": 18, "component": {"type": 21, "custom_id": form.tone.custom_id, "value": "warning"}}], {})
+        asyncio.run(form.on_submit(None))
+    finally:
+        notice._publish = kept
+    if published != ["warning"]:
+        problems.append(f"the tone picked in the banner form did not reach the banner: {published}")
 
     was, store.DATABASE_PATH = store.DATABASE_PATH, pathlib.Path(tempfile.mkdtemp()) / "t.sqlite3"
     store._database_ready = False

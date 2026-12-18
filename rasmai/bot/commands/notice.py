@@ -1,4 +1,4 @@
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, Optional
 import asyncio
 import logging
 
@@ -50,24 +50,7 @@ async def _maintenance_note() -> str:
     return "\n-# Until the planned maintenance on the status page is done, the site shows that instead." if band else ""
 
 
-def _tone(typed: str) -> Tuple[str, str]:
-    """The tone a typed word means, and a note for the setter when it was not one of them.
-
-    A form takes words rather than a menu, so the first letter is enough: "w" is a warning.
-    Anything else goes up as the ordinary tone rather than costing the writer their words.
-
-    :param typed: The tone as written in the form.
-    :type typed: str
-    :rtype: Tuple[str, str]
-    """
-    wanted = (typed or "").strip().lower()
-    for tone in TONES:
-        if wanted and tone.startswith(wanted):
-            return tone, ""
-    return "notice", f"`{wanted[:12]}` is not a tone, so it went up as **notice**." if wanted else ""
-
-
-async def _publish(interaction: discord.Interaction, message: str, tone: str, link: str, note: str = "") -> None:
+async def _publish(interaction: discord.Interaction, message: str, tone: str, link: str) -> None:
     """Put the banner up and tell the setter what went live, including anything that was dropped.
 
     :param interaction: The Discord interaction the command arrived on.
@@ -78,15 +61,13 @@ async def _publish(interaction: discord.Interaction, message: str, tone: str, li
     :type tone: str
     :param link: An https address to offer alongside the words, if any.
     :type link: str
-    :param note: Anything the setter should know about how their words were read.
-    :type note: str
     """
     stored = site_notice_set(message, tone, link, str(interaction.user.id))
     if not stored["text"]:
         await interaction.response.send_message(
             "That message was empty, so nothing changed. `/notice clear:True` takes the banner down.", ephemeral=True)
         return
-    notes = [note] if note else []
+    notes = []
     if link and not stored["link"]:
         notes.append("The link was dropped: a banner carries a plain https:// address or none.")
     notes.append("Anyone who dismissed an earlier banner sees this one, because the wording decides the banner.")
@@ -99,7 +80,7 @@ async def _publish(interaction: discord.Interaction, message: str, tone: str, li
 
 
 class NoticeModal(discord.ui.Modal, title="Site banner"):
-    """The banner as a form: its words, an address to point at, and how loud it looks.
+    """The banner as a form: its words, an address to point at, and which of the three colours it wears.
 
     A slash option is one line and 300 characters of banner is a paragraph, so the words are
     written here instead. The form opens filled in with whatever is up, so changing a word is
@@ -120,12 +101,12 @@ class NoticeModal(discord.ui.Modal, title="Site banner"):
             max_length=300,
             required=False,
         )
-        self.tone = discord.ui.TextInput(
-            default=str(current.get("tone") or "notice"),
-            placeholder="notice",
-            max_length=12,
-            required=False,
-        )
+        tone = current.get("tone") if current.get("tone") in TONES else "notice"
+        self.tone = discord.ui.RadioGroup(options=[
+            discord.RadioGroupOption(label="Notice", value="notice", description="Pink, for news", default=tone == "notice"),
+            discord.RadioGroupOption(label="Info", value="info", description="Cyan, for something to know", default=tone == "info"),
+            discord.RadioGroupOption(label="Warning", value="warning", description="Amber, for trouble or downtime", default=tone == "warning"),
+        ])
         self.add_item(discord.ui.Label(
             text="What every visitor reads",
             description=f"Up to {MAX_NOTICE} characters, across the top of every page.",
@@ -138,13 +119,11 @@ class NoticeModal(discord.ui.Modal, title="Site banner"):
         ))
         self.add_item(discord.ui.Label(
             text="Tone",
-            description="notice is pink, info cyan, warning amber. The first letter is enough.",
             component=self.tone,
         ))
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
-        tone, note = _tone(str(self.tone.value or ""))
-        await _publish(interaction, str(self.words.value or ""), tone, str(self.link.value or "").strip(), note)
+        await _publish(interaction, str(self.words.value or ""), self.tone.value or "notice", str(self.link.value or "").strip())
 
     async def on_error(self, interaction: discord.Interaction, error: Exception) -> None:
         logger.exception("the banner form failed")

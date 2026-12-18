@@ -599,10 +599,10 @@ class NewsWatch:
                 logger.exception("news: the messages a post became could not be kept, so its edits will not follow")
         return sum(result is True for result in results)
 
-    def translate_behind(self, post: Post, webhook: Optional[Tuple[str, str]] = None) -> None:
+    def translate_behind(self, post: Post) -> None:
         """Start a sent post's translation, remembered by the post: a thread or an edit that rebuilds the card meanwhile stops it, or the
         translation of the first post alone would land over the whole thread."""
-        task = asyncio.create_task(self.translate_later(post, webhook))
+        task = asyncio.create_task(self.translate_later(post))
         self._translating[post.id] = task
         self._running.add(task)
 
@@ -612,43 +612,22 @@ class NewsWatch:
                 del self._translating[post.id]
         task.add_done_callback(done)
 
-    async def translate_later(self, post: Post, webhook: Optional[Tuple[str, str]] = None) -> None:
-        """Put the English on a post sent as written: the post is out in seconds, and the model's time is spent behind it.
-
-        ``webhook`` is ``(channel, url)`` for a post sent by hand: that channel may follow nobody, so its webhook is not on record.
-        """
+    async def translate_later(self, post: Post) -> None:
+        """Put the English on a post sent as written: the post is out in seconds, and the model's time is spent behind it."""
         try:
             written = post.parts[-1] if post.parts else ""
             if not news.needs_english(written):
                 return
             english = await news.translate(self.session, written)
             if english and english != written:
-                edited = await self.revise(post.source, post.id, replace(post, parts=[english, written]), dict([webhook]) if webhook else None)
+                edited = await self.revise(post.source, post.id, replace(post, parts=[english, written]))
                 if not edited:
                     logger.info("news: a sent post's translation found no message left to edit")
         except Exception:
             logger.exception("news: translating a sent post failed")
 
-    async def post_link(self, channel_id: str, url: str, link: str) -> str:
-        """Send the post at an X or Bluesky link to one channel, as it would go out live, translated behind it; returns what to tell the person, "" when it went.
-
-        Nothing is marked seen and no age applies: this is a person choosing a post.
-        """
-        found = await news.post_at(self.session, link)
-        if found is None:
-            return "I couldn't read that post. It needs to be an X or Bluesky link to a post the account made recently."
-        kept: List[Tuple[str, str, bool]] = []
-        if not await self._deliver(channel_id, url, found, await self._files(found), kept=kept):
-            return "The channel's webhook didn't take it - try again in a minute."
-        if kept:
-            await asyncio.to_thread(news_sent_save, found.source, found.id, found.covers or [found.id], found.parts[-1] if found.parts else "", kept)
-            self.translate_behind(found, (channel_id, url))
-        return ""
-
-    async def revise(self, source: str, root: str, post: Post, webhooks: Optional[Dict[str, str]] = None) -> int:
+    async def revise(self, source: str, root: str, post: Post) -> int:
         """Edit every message a sent post became to say what it says now; returns how many were edited.
-
-        A channel's webhook comes from its subscriptions, or from ``webhooks`` for a channel that follows nobody and was sent a post by hand.
 
         The message's pictures and video stay as sent: the edit lists them to keep them, by id where the card's message gives nothing more,
         and the new card's gallery names them again.
@@ -661,7 +640,7 @@ class NewsWatch:
         fresh = {each.tag: await self._files(replace(each, thread=[])) for each in post.thread if each.images or each.videos} if messages else {}
 
         async def one(channel_id: str, message_id: str, unfurl: bool) -> bool:
-            url = (webhooks or {}).get(channel_id) or await asyncio.to_thread(news_webhook, channel_id)
+            url = await asyncio.to_thread(news_webhook, channel_id)
             if not url:
                 return False
             async with gate:
