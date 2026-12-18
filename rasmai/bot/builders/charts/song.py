@@ -1,6 +1,7 @@
 from typing import Any, Dict, List, Optional, Tuple
 import discord
 from rasmai.bot.ui import cards, palette
+from rasmai.bot.ui.components import MEDIUM
 import asyncio
 import logging
 
@@ -131,7 +132,7 @@ async def build_song(cached: Optional[CachedAnalysis], query: str, page: Optiona
     said.append(_pattern_text(cached, ref))
     page_info = await song_page(title, refs)
     videos = page_info["videos"]
-    said.append(unlock_text(page_info, cached))
+    unlock = unlock_text(page_info, cached)
     said = [text for text in said if text]
 
     files = image_files(shot, "rasmai-song.png")
@@ -145,12 +146,15 @@ async def build_song(cached: Optional[CachedAnalysis], query: str, page: Optiona
         footer += " · video via SilentBlue RemyWiki"
     view = SongView(owner_id, title, refs, rows, page, videos=videos, last_play=play["position"] if play else None,
                     region=getattr(cached, "region", "intl")) if owner_id is not None else None
+    # beside the picture, which shows the jacket too, the heading is one line and a large thumbnail would stand taller than it
     box = cards.card(palette.difficulty(ref.difficulty), _title_link(title, ref),
                      "" if drawn else f"{ref.artist}\n{ref.genre} · {_version_label(cached, ref)}",
-                     thumbnail=f"attachment://{thumb.filename}" if thumb else "")
-    # after the texts: the picture, the footer and its line, and the buttons
-    cards.listing(cards.add(box, discord.ui.Separator() if said else None), said, after=3 + (view.cost if view else 0))
-    cards.footer(cards.image(box, "rasmai-song.png" if shot else None), footer)
+                     thumbnail=f"attachment://{thumb.filename}" if thumb else "", size=MEDIUM if drawn else 0)
+    # after the texts: the unlock notes and what folds them, the picture, the footer and its line, and the buttons
+    cards.listing(cards.add(box, discord.ui.Separator() if said or unlock else None), said, after=(2 if unlock else 0) + 3 + (view.cost if view else 0))
+    # how to unlock a song matters until it has been played, so it starts open only for a player who has not
+    cards.fold(box, "How to unlock", unlock, expanded=not any(shown.get("played") for shown in rows))
+    cards.footer(cards.image(box, "rasmai-song.png" if shot else None), footer, view.HINT if view else "")
     return None, files, view.place(box) if view else cards.wrap(box)
 
 
@@ -256,7 +260,7 @@ async def build_song_details(cached: Optional[CachedAnalysis], query: str, owner
         else:
             summary = "none of its charts played yet"
         said.append(f"**You**\n{summary}")
-    said.append(unlock_text(page_info, cached))
+    unlock = unlock_text(page_info, cached)
     said = [text for text in said if text]
     footer = "levels, constants and note counts from otoge-db · title links to the dashboard"
     if videos.get(("", "official")) or page_info.get("unlock"):
@@ -269,15 +273,16 @@ async def build_song_details(cached: Optional[CachedAnalysis], query: str, owner
     box = cards.card(palette.difficulty(max(refs, key=lambda r: r.constant).difficulty), _title_link(title, first),
                      "" if drawn else f"{first.artist or 'artist unknown'}\n{' · '.join(facts)}",
                      thumbnail=f"attachment://{thumb.filename}" if thumb else "")
-    if lines or said:       # the footer brings its own line
+    if lines or said or unlock:       # the footer brings its own line
         cards.add(box, discord.ui.Separator())
-    # after the rows: the picture, the footer and its line, and the row of links
-    after = (1 if shot else 0) + 2 + (1 + len(view.links) if view else 0)
+    # after the rows: the unlock notes and what folds them, the picture, the footer and its line, and the row of links
+    after = (2 if unlock else 0) + (1 if shot else 0) + 2 + (1 + len(view.links) if view else 0)
     # each chart's button sits beside its row, three components a row; a song with more charts than that leaves room for keeps them in rows under the card
     beside = view is not None and bool(lines) and sum(1 for _ in box.walk_children()) + 3 * len(lines) + len(said) + after < cards.COMPONENTS_MAX
     if view is not None and not beside:
         after += row_cost(view.openers)
     cards.listing(box, [(line, view.openers[at] if beside else None) for at, line in enumerate(lines)] + said, after=after)
+    cards.fold(box, "How to unlock", unlock, expanded=not played)
     cards.footer(cards.image(box, "rasmai-song.png" if shot else None), footer)
     if view is None:
         return None, files, cards.wrap(box)

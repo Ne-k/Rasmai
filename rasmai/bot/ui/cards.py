@@ -1,10 +1,11 @@
 from contextvars import ContextVar
-from typing import Any, Optional, Sequence, Tuple, Union
+from typing import Any, Generator, Optional, Sequence, Tuple, Union
 import logging
 
 import discord
 
 from rasmai.bot.ui import palette
+from rasmai.bot.ui.components import Collapsible, Thumbnail, walk
 from rasmai.scraping.news import COMPONENTS_MAX, TEXT_ROOM
 
 logger = logging.getLogger(__name__)
@@ -57,7 +58,8 @@ def add(box: Any, *parts: Any) -> Any:
     return box
 
 
-def card(colour: Union[discord.Colour, int], title: str, subtext: str = "", *, above: str = "", thumbnail: str = "") -> discord.ui.Container:
+def card(colour: Union[discord.Colour, int], title: str, subtext: str = "", *, above: str = "", thumbnail: str = "",
+         size: int = 0) -> discord.ui.Container:
     """A card with its stripe and heading, ready for rows.
 
     :param colour: The stripe, one of :mod:`rasmai.bot.ui.palette`.
@@ -69,9 +71,12 @@ def card(colour: Union[discord.Colour, int], title: str, subtext: str = "", *, a
     :type above: str
     :param thumbnail: What an embed had as its thumbnail: ``attachment://name.png`` or an address, shown beside the heading.
     :type thumbnail: str
+    :param size: How large the thumbnail is drawn, such as ``components.MEDIUM``; 0 leaves it large.
+    :type size: int
     :rtype: discord.ui.Container
     """
-    return add(discord.ui.Container(accent_colour=colour), (heading(title, subtext, above), discord.ui.Thumbnail(thumbnail) if thumbnail else None))
+    picture = (Thumbnail(thumbnail, size) if size else discord.ui.Thumbnail(thumbnail)) if thumbnail else None
+    return add(discord.ui.Container(accent_colour=colour), (heading(title, subtext, above), picture))
 
 
 def listing(box: discord.ui.Container, rows: Sequence[Row], *, after: int) -> int:
@@ -101,7 +106,7 @@ def listing(box: discord.ui.Container, rows: Sequence[Row], *, after: int) -> in
             logger.warning("a list of %d rows was cut to %d to fit a message's text", len(pairs), len(kept))
             break
         kept.append((words, accessory))
-    left = COMPONENTS_MAX - 1 - sum(1 for _ in box.walk_children()) - after
+    left = COMPONENTS_MAX - 1 - sum(1 for _ in walk(box)) - after
     if not kept or left < 1:
         return 0
     if sum(3 if accessory is not None else 1 for _words, accessory in kept) <= left:
@@ -111,6 +116,24 @@ def listing(box: discord.ui.Container, rows: Sequence[Row], *, after: int) -> in
     else:
         add(box, "\n".join(words for words, _accessory in kept))
     return len(kept)
+
+
+def fold(box: discord.ui.Container, label: str, words: str, *, expanded: bool = False) -> discord.ui.Container:
+    """Add words to a card under a label the reader opens and closes, for detail few need at a glance. It is two components,
+    and words the message's text has no room for are left off, as :func:`listing` leaves off a row.
+
+    :param box: The card.
+    :type box: discord.ui.Container
+    :param label: What the closed part says, plain text.
+    :type label: str
+    :param words: What it holds; "" adds nothing.
+    :type words: str
+    :param expanded: Whether it starts open.
+    :type expanded: bool
+    """
+    if words and box.content_length() + len(words) + FOOTER_ROOM <= TEXT_ROOM:
+        box.add_item(Collapsible(label, discord.ui.TextDisplay(words), expanded=expanded))
+    return box
 
 
 def image(box: discord.ui.Container, *names: Any) -> discord.ui.Container:
@@ -147,7 +170,7 @@ def footnote(reply: Any, note: str) -> None:
     :param note: What to add.
     :type note: str
     """
-    items = list(reply.walk_children())
+    items = list(walk(reply))
     used = sum(len(item.content) for item in items if isinstance(item, discord.ui.TextDisplay))
     if used + len(note) + 8 > TEXT_ROOM:
         return
@@ -188,6 +211,10 @@ class Reply(discord.ui.LayoutView):
         if pictures is not None:
             super().add_item(pictures)
         return super().add_item(item)
+
+    def walk_children(self) -> Generator[discord.ui.Item, None, None]:
+        # discord.py finds what answers a press by this walk, and a menu's entries have to be in it
+        return walk(self)
 
 
 def wrap(*parts: Any) -> discord.ui.LayoutView:

@@ -96,6 +96,80 @@ def _components():
     return problems[:5]
 
 
+@check("the components discord.py does not know are written as Discord documents them, counted, and answered")
+def _new_components():
+    import asyncio, types
+    import discord
+    from discord.ui.view import ViewStore
+    from rasmai.bot.ui import cards, components
+    from rasmai.bot.ui.views import OwnerOnlyLayout
+    problems = []
+    pressed = []
+
+    async def tick(interaction):
+        pressed.append(cards.PRESSED.get())
+    button = discord.ui.Button(label="Tick")
+    button.callback = tick
+    link, action = components.MenuAction("Watch", url="https://example.com/v"), components.MenuAction.of(button)
+    menu = components.OverflowMenu(link, action)
+    if link.to_component_dict() != {"type": 26, "label": "Watch", "disabled": False, "style": 3, "url": "https://example.com/v"}:
+        problems.append(f"a link entry was written as {link.to_component_dict()}: a link carries a url and no custom_id")
+    if action.to_component_dict() != {"type": 26, "label": "Tick", "disabled": False, "style": 1, "custom_id": action.custom_id} or not 1 <= len(action.custom_id) <= 100:
+        problems.append(f"an entry that is answered was written as {action.to_component_dict()}")
+    if menu.to_component_dict() != {"type": 25, "groups": [{"components": [link.to_component_dict(), action.to_component_dict()]}]}:
+        problems.append(f"a menu was written as {menu.to_component_dict()}")
+    box = cards.card(0x123456, "Song", thumbnail="attachment://jacket.webp", size=components.MEDIUM)
+    if box.to_component_dict()["components"][0]["accessory"].get("size") != 2 or "size" in cards.card(0, "Song", thumbnail="attachment://j.webp").to_component_dict()["components"][0]["accessory"]:
+        problems.append("a sized thumbnail does not carry its size, or one with none carries one")
+    cards.fold(box, "How to unlock", "-# play it once")
+    folded = box.to_component_dict()["components"][-1]
+    if folded != {"type": 24, "items": [{"label": "How to unlock", "expanded": False, "components": [{"type": 10, "content": "-# play it once"}]}]}:
+        problems.append(f"a folded part was written as {folded}")
+    if box.content_length() != len("## Song") + len("-# play it once"):
+        problems.append("the words in a folded part are not counted in the card's text")
+    # the card's section, heading and thumbnail, the folded part and its text: five, and the row, its button, the menu and its two entries: five more
+    before = sum(1 for _ in components.walk(box))
+    cards.controls(box, discord.ui.Button(label="Song"), menu)
+    row = box.to_component_dict()["components"][-1]
+    if row["type"] != 1 or [part["type"] for part in row["components"]] != [2, 25]:
+        problems.append(f"a menu does not sit in a row beside a button: {row}")
+    if (before, sum(1 for _ in components.walk(box))) != (5, 10):
+        problems.append(f"a card's components were counted as {before} and then {sum(1 for _ in components.walk(box))}: a folded part's text and a menu's entries count")
+    full = cards.card(0, "List")
+    cards.controls(full, discord.ui.Button(label="a"), components.OverflowMenu(*(components.MenuAction(str(n), url="https://example.com") for n in range(8))))
+    # 39 places, less the card's text and the row with its button, menu and eight entries: 27 rows keep a component each and a 28th makes them share one
+    if cards.listing(full, ["row"] * 27, after=0) != 27 or sum(1 for _ in components.walk(full)) != 39:
+        problems.append(f"a list under a menu of eight was given {sum(1 for _ in components.walk(full)) - 12} components, not the 27 left of the 40")
+
+    async def run():
+        view = OwnerOnlyLayout(7, timeout=60)
+        view.add_item(box)
+        store = ViewStore(None)
+        store.add_view(view, 99)
+        found = store._views[99].get((26, action.custom_id))
+        if found is not action or any(key[1] == "" for key in store._views[99]):
+            return ["an entry that is answered is not where a press on it is looked up, or a link entry is"]
+        user = types.SimpleNamespace(id=7)
+        interaction = types.SimpleNamespace(message=types.SimpleNamespace(id=99), user=user, data={"component_type": 26, "custom_id": action.custom_id})
+        import rasmai.bot.commands.dev as dev
+        was, dev.turned_away = dev.turned_away, lambda *_a: asyncio.sleep(0, False)
+        try:
+            store.dispatch_view(26, action.custom_id, interaction)
+            await asyncio.sleep(0.05)
+        finally:
+            dev.turned_away = was
+        if pressed != [view]:
+            return [f"a press on a menu entry ran its callback {len(pressed)} times, or not through its view's check"]
+        # the message as Discord sends it back holds types discord.py drops; the buttons beside them must still be found
+        store.update_from_message(99, view.to_components())
+        view.disable()
+        if not action.disabled or not link.disabled or (2, view.children[0].children[-1].children[0].custom_id) not in store._views[99]:
+            return ["a view with a menu loses its button when its message is read back, or its entries stay live once it times out"]
+        return []
+    problems += asyncio.run(run())
+    return problems
+
+
 @check("no annotation names something defined further down its own file")
 def _forward_refs():
     """Python 3.12 evaluates annotations when a def is executed; 3.14 defers them.
@@ -231,7 +305,8 @@ def _favorites():
     def controls(view):
         if isinstance(view, ResultsView):
             return view.controls
-        return view.charts + view.actions if isinstance(view, SongView) else view.links + view.openers
+        # the chart page's video and favorite are entries of the menu that ends its row of actions
+        return view.charts + view.actions + view.more.actions if isinstance(view, SongView) else view.links + view.openers
 
     def rows(view):
         # the results controls keep the rows they are given; a chart page's chart buttons wrap five to a row and the row of actions under them may not
@@ -260,7 +335,7 @@ def _favorites():
                 counts = rows(view)
                 if any(n > 5 for n in counts.values()):
                     problems.append(f"{who} has a row with more than five buttons: {counts}")
-                links = [item.url for item in controls(view) if isinstance(item, discord.ui.Button) and item.label == "Favorites on DX NET"]
+                links = [item.url for item in controls(view) if getattr(item, "label", None) == "Favorites on DX NET"]
                 adds = [item for item in controls(view)
                         if getattr(item, "label", None) == "Add or remove favorite" or "Add picks to favorites" in (getattr(item, "label", None), getattr(item, "placeholder", None))]
                 wanted = "profile" not in name and "traits" not in name

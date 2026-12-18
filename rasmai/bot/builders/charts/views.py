@@ -6,6 +6,7 @@ import math
 from rasmai.engine.analysis import ChartRef
 from rasmai.bot.ui.formatting import TIER_SHORT, level_text
 from rasmai.bot.ui import cards, emoji
+from rasmai.bot.ui.components import MenuAction, OverflowMenu
 from rasmai.bot.ui.views import OwnerOnlyLayout
 from rasmai.scraping import wiki
 from rasmai.bot.builders.charts.page import DIFFICULTY_STYLE
@@ -79,6 +80,9 @@ class SongView(OwnerOnlyLayout):
     In history mode the same buttons move between charts' score graphs, and the
     toggle in the last row flips between the chart page and its history."""
 
+    # the footer's pointer to the menu, whose button alone does not say what is in it
+    HINT = "video and favorites under ⋯"
+
     def __init__(self, owner_id: int, title: str, refs: List[ChartRef], rows: List[Dict[str, Any]], page: int,
                  history: bool = False, videos: Optional[Dict[Tuple[str, str], str]] = None, last_play: Optional[int] = None,
                  region: str = "intl"):
@@ -102,14 +106,13 @@ class SongView(OwnerOnlyLayout):
         toggle.callback = self._toggle
         overview = discord.ui.Button(label="Song", style=discord.ButtonStyle.secondary)
         overview.callback = self._overview
-        self.actions: List[discord.ui.Button] = [toggle, overview]
+        self.actions: List[discord.ui.Item] = [toggle, overview]
         if last_play:
             # the chart's newest run on the recent list: judgements, timing, what each note type cost
             recent = discord.ui.Button(label="Last play", style=discord.ButtonStyle.secondary)
             recent.callback = self._last_play(last_play)
             self.actions.append(recent)
-        # Preview, a short looping picture of the chart's busiest stretch, is off until it is tested: its code is kept, and this puts the button back.
-        # The last row is full with it and Last play, so the favorites link moves to a row of its own when it returns
+        # Preview, a short looping picture of the chart's busiest stretch, is off until it is tested: its code is kept, and this puts the button back
         # preview = preview_button(refs[page])
         # if preview is not None:
         #     self.actions.append(preview)
@@ -117,13 +120,15 @@ class SongView(OwnerOnlyLayout):
         # full_video = full_video_button(refs[page])
         # if full_video is not None:
         #     self.actions.append(full_video)
-        self.actions.append(video_button(refs[page], self.videos, both_types))
-        self.actions.append(favorite_button(owner_id, region, title, refs[page].genre))
+        # the video and the favorite open from one menu, the least pressed of the row, which leaves it a place for Preview
+        self.more = OverflowMenu(MenuAction.of(video_button(refs[page], self.videos, both_types)),
+                                 MenuAction.of(favorite_button(owner_id, region, title, refs[page].genre)))
+        self.actions.append(self.more)
 
     @property
     def cost(self) -> int:
-        """Components its buttons take in the card."""
-        return row_cost(self.charts) + row_cost(self.actions)
+        """Components its buttons take in the card, the menu's entries among them."""
+        return row_cost(self.charts) + row_cost(self.actions) + len(self.more.actions)
 
     def place(self, box: discord.ui.Container) -> "SongView":
         """Put the chart buttons and the row under them at the foot of the card, and the card in this view."""

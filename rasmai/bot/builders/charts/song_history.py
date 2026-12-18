@@ -2,6 +2,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
 import discord
 from rasmai.bot.ui import cards, palette
+from rasmai.bot.ui.components import MEDIUM
 import asyncio
 
 from rasmai.engine.analysis import ChartRef, calculate_rating, has_ap_bonus, rank_for
@@ -129,9 +130,9 @@ async def build_song_history(cached: Optional[CachedAnalysis], title: str, page:
     view = SongView(owner_id, title, refs, rows, page, history=True, videos=await song_videos(title, refs),
                     last_play=newest["position"] if newest else None, region=getattr(cached, "region", "intl")) if owner_id is not None else None
     box = cards.card(palette.difficulty(ref.difficulty), f"{_title_link(title, ref)} · score history", subtext,
-                     thumbnail=f"attachment://{thumb.filename}" if thumb else "")
+                     thumbnail=f"attachment://{thumb.filename}" if thumb else "", size=MEDIUM)
     # after the texts: the graph, the footer and its line, and the buttons
     cards.listing(cards.add(box, discord.ui.Separator() if said else None), said, after=3 + (view.cost if view else 0))
     cards.image(box, "rasmai-history.png" if shot else None)
-    cards.footer(box, "" if shot else f"chart {page + 1} of {len(refs)} · a point per play seen and per best that moved")
+    cards.footer(box, "" if shot else f"chart {page + 1} of {len(refs)} · a point per play seen and per best that moved", view.HINT if view else "")
     return None, files, view.place(box) if view else cards.wrap(box)

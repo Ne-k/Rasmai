@@ -4,6 +4,7 @@ import logging
 
 import discord
 from rasmai.bot.ui import cards, palette
+from rasmai.bot.ui.components import MEDIUM
 
 from rasmai.engine.analysis import rank_for
 from rasmai.engine.losses import note_losses
@@ -161,7 +162,7 @@ async def build_lastplay(cached: CachedAnalysis, owner_id: int, position: int) -
             f"**{TIER_NAMES.get(play['difficulty'], play['difficulty'].upper())} {play['level']}** · "
             f"{play['chart_type'].upper()} · {detail.get('track') or play['track']} · "
             + (when or str(detail.get("played_at") or play["day"]))),
-        above=discord.utils.escape_markdown(player.name), thumbnail=f"attachment://{thumb.filename}" if thumb else "")
+        above=discord.utils.escape_markdown(player.name), thumbnail=f"attachment://{thumb.filename}" if thumb else "", size=MEDIUM)
     refs = charts_for(play["title"], a.chart_index)
     view = LastPlayView(owner_id, position, len(plays), play["title"], page_index(refs, play["chart_type"], play["difficulty"]))
     cards.add(box, discord.ui.Separator())

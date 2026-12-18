@@ -13,7 +13,7 @@ from rasmai.scraping import wiki
 
 
 def unlock_text(page: Dict[str, Any], cached: Optional[CachedAnalysis] = None) -> str:
-    """The wiki's unlock notes as one of a card's texts, or "" when it has none.
+    """The wiki's unlock notes as the words a card folds under "How to unlock", or "" when it has none.
 
     A note that names one of the player's own areas gets their distance there under it, so
     "reach 5,000 km in X" comes with how far along X they are.
@@ -45,7 +45,7 @@ def unlock_text(page: Dict[str, Any], cached: Optional[CachedAnalysis] = None) -
                 standing += f", next reward at {int(area['milestone']):,} km"
             from rasmai.bot.builders.areas import area_title
             out.append(f"-# ↳ [you in {area_title(area)}: {standing}]({area_url(area['name'])})")
-    return "**How to unlock**\n" + _fit(out)
+    return _fit(out)
 
 
 def video_button(ref: ChartRef, videos: Dict[Tuple[str, str], str], both_types: bool, row: int = 4) -> discord.ui.Button:

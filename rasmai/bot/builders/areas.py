@@ -4,6 +4,7 @@ import asyncio
 
 import discord
 from rasmai.bot.ui import cards, palette
+from rasmai.bot.ui.components import MEDIUM
 
 from rasmai.bot.state.cache import CachedAnalysis
 from rasmai.bot.ui.formatting import _fit, image_files, progress_bar, stamp, today
@@ -255,7 +256,7 @@ async def build_areas(cached: CachedAnalysis) -> Tuple[None, List[discord.File],
     corner = area_picture(pictured[0], "rasmai-area-art") if pictured else None
     if corner:
         files.append(corner)
-    box = cards.card(palette.LOOKUP, title, subtext, above=above, thumbnail=f"attachment://{corner.filename}" if corner else "")
+    box = cards.card(palette.LOOKUP, title, subtext, above=above, thumbnail=f"attachment://{corner.filename}" if corner else "", size=MEDIUM)
     cards.add(box, discord.ui.Separator())
     rows: List[str] = []
     if travelling:
