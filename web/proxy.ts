@@ -11,7 +11,7 @@ const DESCRIPTION = "How Rasmai works out which charts will raise your rating, b
 /** A PDF cannot carry an embed, so a previewer asking for the whitepaper gets the tags for one instead. People still get the PDF. */
 export function proxy(request: NextRequest) {
   const agent = request.headers.get("user-agent") ?? "";
-  // robots.txt is left out of the matcher, so a refused crawler can still read why
+  // robots.txt and llms.txt are left out of the matcher, so a refused crawler can still read why and what Rasmai is
   if (AI_CRAWLER_AGENT.test(agent)) return new NextResponse("Forbidden", { status: 403, headers: { "Content-Type": "text/plain" } });
   if (request.nextUrl.pathname !== "/whitepaper.pdf" || !PREVIEWERS.test(agent)) return NextResponse.next();
   const site = (process.env.MAIMAI_PUBLIC_URL ?? "https://rasmai.lol").trim().replace(/\/+$/, "");
@@ -38,4 +38,4 @@ ${card ? `<script id="discord:component-embed" type="application/json">${card}</
   });
 }
 
-export const config = { matcher: "/((?!robots\\.txt$).*)" };
+export const config = { matcher: "/((?!robots\\.txt$|llms\\.txt$).*)" };

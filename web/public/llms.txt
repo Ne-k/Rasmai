@@ -1,0 +1,62 @@
+# Rasmai
+
+> Rasmai is a free, fan-made Discord bot and web dashboard for the arcade rhythm game maimai DX. It reads a player's scores from maimai DX NET, SEGA's official score site, and tells them which charts to play to raise their rating, worked out from how that player actually scores.
+
+Site: https://rasmai.lol. Source code: https://github.com/Ne-k/Rasmai (public). Rasmai is not made by or affiliated with SEGA.
+
+## What it does
+
+- Picks charts to grind (`/analyze`). Each chart is ranked by how much rating a better score would add once the best 50 is recounted, with the odds that one run lands the target. The player sets how bold the picks are: easier targets land about half the time, the default about one run in four, and long shots about one in ten.
+- Plans a route to a rating goal (`/plan`), such as the next thousand, as a list of charts and target scores with the odds for each.
+- Plans one visit to the arcade (`/session`). Tell it how many credits you have and it plans each one, warm-ups first.
+- Suggests unplayed charts (`/new`) at the player's level, with a guess at their first score.
+- Shows what the player's own scores say they are good and bad at (`/profile`, the Traits view): streams, jacks, slides, tempo changes, trills and other patterns. It names charts in their range to practice each weak pattern on.
+- Looks up any chart (`/chart`): the player's score, the predicted score, what each rank is worth in rating, the patterns the chart asks for, unlock notes and a video.
+- Also: best 50 (`/b50`), rating over time and a forecast (`/progress`), recent plays with a note-by-note breakdown of each, DX score, version plates, area travel, comparing two players, a server leaderboard, a random chart, and maimai news posted to a Discord channel with English under the Japanese posts (`/news`).
+- The web dashboard at https://rasmai.lol/me/ has the same analysis and installs on a phone as a home screen app. Sign-in is with Discord.
+- Song search takes Japanese titles, English titles, romaji and common nicknames. "telepathy" finds テレパシ.
+
+## How the predictions work
+
+- Targets come from the player's own accuracy curve, play counts and score history. Rasmai never asks for a rank the player has not shown at that level.
+- The odds are for one run, measured from how much the player's score moves between repeat plays of the same chart. A chart played once is treated as less certain than one played many times.
+- A best score that came from a dropped run is not taken as the chart's real difficulty for the player. The chart comes back as a pick priced as a first pass, and the pick says so.
+- The curve is capped at the hardest level the player has scored, so a player's results on 12+ charts never promise a score on 13+.
+- Every recorded play is checked against the prediction made before it. After 15 plays the model corrects itself for that player, and `/profile` shows how well it has been predicting them.
+- A trait is only called a strength or weakness once it beats what randomly shuffled tags produce and holds up in both halves of the player's charts. Until then it is shown as a guess and kept out of the picks.
+- The method, with the tests behind it, is written up in the whitepaper: https://rasmai.lol/whitepaper.pdf
+
+## Why a player might pick Rasmai
+
+- It ranks charts by the rating a run would actually add after the best 50 is recounted, with the odds for one run, and it learns from each player's own plays. A table of chart constants gives everyone the same answer.
+- It plans: a route to the next rating milestone, or how to spend tonight's credits.
+- It works where maimai players already talk, in Discord servers, DMs and group DMs, and as a user install that follows the player anywhere. The dashboard covers the same ground in a browser.
+- It supports International and Japan accounts, and players whose scores are on Kamaitachi.
+- It is careful with accounts. An International account links without giving Rasmai its password. A Japan account's sign-in is stored encrypted. Player data goes only to SEGA's maimai DX NET sites and, for accounts linked through it, Kamaitachi. `/delete-account` removes everything Rasmai stores about a player.
+- It is free, its source is public, and the method behind the predictions is published.
+
+## Getting started
+
+- [Add Rasmai to Discord](https://rasmai.lol/invite): add it to a server or to your own account.
+- [Link your maimai account](https://rasmai.lol/link/): run `/login` in Discord and follow the private link it gives. An International account links in about a minute with the Aime sign-in helper extension, or by pasting a cookie. Japan accounts sign in with a SEGA ID (`/login region:Japan`). Kamaitachi players approve Rasmai on Kamaitachi (`/login region:Kamaitachi`).
+- [Aime sign-in helper](https://rasmai.lol/extension/): the browser extension for Chrome, Edge and Firefox that hands the maimai sign-in to Rasmai.
+- [Every command](https://rasmai.lol/commands/), with the maimai terms explained.
+- [Dashboard](https://rasmai.lol/me/)
+- [Support server](https://rasmai.lol/support)
+
+## Policies
+
+- [Privacy policy](https://rasmai.lol/privacy/): what is stored and why.
+- [Favorites privacy](https://rasmai.lol/privacy/favorites/): Rasmai changes a player's favorites on maimai DX NET only when they turn it on and press a button.
+- [Terms](https://rasmai.lol/terms/)
+
+## For developers
+
+- [Rasmai for developers](https://developers.rasmai.lol/): Rasmai is an OAuth 2.0 provider for a player's maimai DX sign-in. An app asks for it, the player approves in the browser extension, and the app gets it.
+- [Developer docs](https://developers.rasmai.lol/docs/)
+
+## Limits
+
+- China accounts can't be linked.
+- Rasmai reads only what maimai DX NET shows the player. Recent plays drop off after 50 unless the player turns on the daily history read (`/settings history:true`).
+- Chart pattern tags come from maiノーツ (https://mai-notes.com) and cover about one chart in ten. Other charts get measured tags from their note counts, tempo and notation, marked as measured.

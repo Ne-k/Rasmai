@@ -2969,6 +2969,23 @@ def _ai_crawlers():
     return [f"{name} was {'refused' if hit else 'let through'}" for name, hit in json.loads(done.stdout).items() if hit != agents[name][1]]
 
 
+@check("llms.txt exists and AI crawlers may read it: the proxy skips it and robots.txt allows it")
+def _llms_txt():
+    import re
+    web = ROOT / "web"
+    problems = []
+    if not (web / "public" / "llms.txt").is_file():
+        problems.append("web/public/llms.txt is missing")
+    found = re.search(r'matcher: "([^"]+)"', (web / "proxy.ts").read_text(encoding="utf-8"))
+    matcher = re.compile(found.group(1).replace("\\\\", "\\")) if found else None
+    expected = {"/llms.txt": False, "/robots.txt": False, "/": True, "/me/": True, "/llms.txt.bak": True}
+    if matcher is None or any(bool(matcher.fullmatch(path)) != hit for path, hit in expected.items()):
+        problems.append("the proxy matcher no longer skips exactly /robots.txt and /llms.txt")
+    if 'userAgent: AI_CRAWLERS, allow: "/llms.txt"' not in (web / "app" / "robots.ts").read_text(encoding="utf-8"):
+        problems.append("robots.txt does not let AI crawlers read /llms.txt")
+    return problems
+
+
 @check("the site counts a request body as it reads it, forwards only JSON objects, and limits /api/login")
 def _site_request_bodies():
     import re

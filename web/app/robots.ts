@@ -15,7 +15,7 @@ export default function robots(): MetadataRoute.Robots {
         // a sign-in step. None of it should turn up in a search result.
         disallow: ["/me", "/me/", "/p/", "/connect", "/connected", "/oauth", "/developers", "/link/?", "/api/", "/auth/", "/invite"],
       },
-      { userAgent: AI_CRAWLERS, disallow: "/" },
+      { userAgent: AI_CRAWLERS, allow: "/llms.txt", disallow: "/" },
     ],
     sitemap: `${site}/sitemap.xml`,
     host: site,
