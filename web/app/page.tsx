@@ -23,10 +23,11 @@ export async function generateMetadata(): Promise<Metadata> {
   const home = await getTranslations("home");
   const tagline = (await getTranslations("meta"))("tagline");
   return {
-    title: home("metaTitle"),
+    // the layout's "%s · Rasmai" template reaches only the pages below it, so the home page names itself
+    title: { absolute: `${home("metaTitle")} · Rasmai` },
     description: tagline,
     alternates: { canonical: "/" },
-    openGraph: { title: `${home("metaTitle")} · Rasmai`, description: tagline, url: "/", images: ["/opengraph-image"] },
+    openGraph: { title: `${home("metaTitle")} · Rasmai`, description: tagline, url: "/", siteName: "Rasmai", images: ["/opengraph-image"] },
   };
 }
 
@@ -53,19 +54,25 @@ const NEWS_SAMPLE = {
 };
 
 // what the site is, in the shape search engines read. Only facts that are on the page anyway.
+// WebSite is what Google reads for the site name it shows above a result
 const STRUCTURED = {
   "@context": "https://schema.org",
-  "@type": "SoftwareApplication",
-  name: "Rasmai",
-  applicationCategory: "GameApplication",
-  applicationSubCategory: "Discord bot",
-  operatingSystem: "Any",
-  url: "https://rasmai.lol/",
-  description:
-    "Rasmai looks at your maimai DX NET scores and tells you which charts to play to raise your rating.",
-  isAccessibleForFree: true,
-  offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
-  author: { "@type": "Person", name: "nek_ng" },
+  "@graph": [
+    { "@type": "WebSite", name: "Rasmai", url: "https://rasmai.lol/" },
+    {
+      "@type": "SoftwareApplication",
+      name: "Rasmai",
+      applicationCategory: "GameApplication",
+      applicationSubCategory: "Discord bot",
+      operatingSystem: "Any",
+      url: "https://rasmai.lol/",
+      description:
+        "Rasmai looks at your maimai DX NET scores and tells you which charts to play to raise your rating.",
+      isAccessibleForFree: true,
+      offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+      author: { "@type": "Person", name: "nek_ng" },
+    },
+  ],
 };
 
 const SITE = env.publicUrl();
