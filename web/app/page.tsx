@@ -146,7 +146,7 @@ export default async function LandingPage() {
             <span className="image-eyebrow">{t("demoEyebrow")}</span>
             <span className="image-name">{t("demoName")}</span>
             <span className="image-figure">
-              <span className="count" aria-label="+61" />
+              <span className="count" role="img" aria-label="+61" />
               <small>{t("demoTotal")}</small>
             </span>
           </div>
