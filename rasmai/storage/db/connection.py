@@ -120,6 +120,18 @@ def get_database_connection() -> sqlite3.Connection:
                 )
                 setup.execute(
                     """
+                    CREATE TABLE IF NOT EXISTS mythos_accounts (
+                        user_id    TEXT PRIMARY KEY,
+                        player     TEXT NOT NULL DEFAULT '',
+                        session    TEXT NOT NULL DEFAULT '',
+                        profile    TEXT,
+                        created_at TEXT NOT NULL,
+                        updated_at TEXT NOT NULL
+                    )
+                    """
+                )
+                setup.execute(
+                    """
                     CREATE TABLE IF NOT EXISTS rating_history (
                         user_id     TEXT NOT NULL,
                         recorded_at TEXT NOT NULL,
@@ -348,9 +360,11 @@ def get_database_connection() -> sqlite3.Connection:
                     )
                     """
                 )
-                # imported: the row came from a file the player sent, not from a read of maimai DX NET
+                # imported: the row came from a file, Kamaitachi or Mythos, not from a read of maimai DX NET
+                # server: where the score was made, by the name rasmai/storage/db/servers.py gives it; third_party: it is not an official one
                 for column in ("max_dx INTEGER NOT NULL DEFAULT 0", "track INTEGER NOT NULL DEFAULT 0",
-                               "judgement TEXT NOT NULL DEFAULT ''", "imported INTEGER NOT NULL DEFAULT 0"):
+                               "judgement TEXT NOT NULL DEFAULT ''", "imported INTEGER NOT NULL DEFAULT 0",
+                               "server TEXT NOT NULL DEFAULT ''", "third_party INTEGER NOT NULL DEFAULT 0"):
                     try:
                         setup.execute(f"ALTER TABLE chart_scores ADD COLUMN {column}")
                     except sqlite3.OperationalError:

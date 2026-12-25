@@ -137,6 +137,8 @@ async def build_lastplay(cached: CachedAnalysis, owner_id: int, position: int) -
     own zone and its place in the list; without it, every figure and the judgement table."""
     a = cached.analyzer
     player = a.player
+    if getattr(a, "server", ""):
+        return None, [], cards.notice("No judgements to show", "Judgements only come from maimai DX NET. `/recent` has these plays and their scores.")
     plays = recent_plays(cached)
     if not plays:
         return None, [], cards.notice("No recent plays", "Nothing on the account's recent-plays list yet.")

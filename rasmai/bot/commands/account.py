@@ -1,17 +1,18 @@
 from typing import Optional
-import asyncio
 
 import discord
 from rasmai.bot.ui import cards, palette
 from discord import app_commands
 
 from rasmai.bot.core import bot, light_cooldown, server_invite_url
-from rasmai.bot.ui.login import send_kamaitachi_card, send_login_card
+from rasmai.bot.ui.accounts import send_accounts_card
+from rasmai.bot.ui.login import send_login_card, start_kamaitachi_login
+from rasmai.bot.ui.mythos import send_mythos_card
 from rasmai.bot.tasks.presence import describe
 from rasmai.bot.ui.views import DeleteAccountView
-from rasmai.config import DISCORD_BOT_INVITE, MAIMAI_BASE_URLS, SUPPORT_INVITE, get_public_base_url, region_supported, unsupported_region_text
-from rasmai.scraping.kamaitachi import REGION as KAMAITACHI, authorize_url, link_ready
-from rasmai.storage.db import get_connected_account, issue_kamaitachi_state
+from rasmai.config import DISCORD_BOT_INVITE, MAIMAI_BASE_URLS, MYTHOS_REGION, SUPPORT_INVITE, get_public_base_url, region_supported, unsupported_region_text
+from rasmai.scraping.kamaitachi import REGION as KAMAITACHI
+from rasmai.storage.db import get_connected_account, get_mythos_account
 from rasmai.bot.commands.choices import REGION_CHOICES
 
 
@@ -21,6 +22,7 @@ async def help_command(interaction: discord.Interaction):
     sections = (
         ("Getting started",
          "**`/login`** - connect your maimai account (once, takes a minute)\n"
+         "**`/accounts`** - everything you have linked, and which scores count as official; third-party ones like Mythos stay out of your rating\n"
          "**`/refresh`** - read your scores again now; other commands reuse the saved copy while a quick check says nothing changed"),
         ("What to play",
          "**`/analyze`** - your recommendation poster, ranked best first; `challenge` sets how bold, `level` holds it to a level, a constant or a range\n"
@@ -65,22 +67,16 @@ async def help_command(interaction: discord.Interaction):
     await interaction.response.send_message(view=cards.wrap(box), ephemeral=True)
 
 
-async def _login_kamaitachi(interaction: discord.Interaction) -> None:
-    """Hand the person the link that connects their Kamaitachi account; the site's callback finishes it and reads the scores."""
-    if not link_ready():
-        await interaction.response.send_message("Kamaitachi linking isn't set up for this bot yet.", ephemeral=True)
-        return
-    state = await asyncio.to_thread(issue_kamaitachi_state, str(interaction.user.id))
-    await send_kamaitachi_card(interaction, authorize_url(state))
-
-
 @bot.tree.command(name="login", description="Connect your maimai account to the bot")
-@app_commands.describe(region="Your maimai region (default International; Japan signs in with SEGA ID; Kamaitachi connects there)")
+@app_commands.describe(region="Your maimai region (default International; Japan signs in with SEGA ID; Mythos and Kamaitachi are separate accounts)")
 @app_commands.choices(region=[*REGION_CHOICES, app_commands.Choice(name="Kamaitachi", value=KAMAITACHI)])
 async def login(interaction: discord.Interaction, region: Optional[app_commands.Choice[str]] = None):
     chosen = region.value if region else "intl"
     if chosen == KAMAITACHI:
-        await _login_kamaitachi(interaction)
+        await start_kamaitachi_login(interaction)
+        return
+    if chosen == MYTHOS_REGION:
+        await send_mythos_card(interaction)
         return
     if chosen not in MAIMAI_BASE_URLS:
         chosen = "intl"
@@ -91,6 +87,12 @@ async def login(interaction: discord.Interaction, region: Optional[app_commands.
             "International or Japan account, run `/login` and pick its region to link that one.", ephemeral=True)
         return
     await send_login_card(interaction, chosen)
+
+
+@bot.tree.command(name="accounts", description="Your linked accounts: official maimai, third-party servers and Kamaitachi")
+@light_cooldown
+async def accounts(interaction: discord.Interaction):
+    await send_accounts_card(interaction)
 
 
 @bot.tree.command(name="ping", description="Check that the bot is responding")
@@ -143,8 +145,9 @@ async def favorites(interaction: discord.Interaction):
 
 @bot.tree.command(name="delete-account", description="Delete your maimai account and everything stored about it")
 async def delete_account(interaction: discord.Interaction):
-    account = get_connected_account(str(interaction.user.id))
-    if not account:
+    user_id = str(interaction.user.id)
+    # a Mythos profile is stored on its own, so someone who linked only that still has something to delete
+    if not get_connected_account(user_id) and not get_mythos_account(user_id):
         await interaction.response.send_message("There is no linked account to delete.", ephemeral=True)
         return
     await interaction.response.send_message(view=DeleteAccountView(interaction.user.id), ephemeral=True)

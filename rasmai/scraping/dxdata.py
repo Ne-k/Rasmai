@@ -1,7 +1,10 @@
+from collections import Counter
 from datetime import datetime, timedelta
+from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 import json
 import logging
+import re
 import threading
 import time
 
@@ -14,6 +17,10 @@ from rasmai.storage.db import source_state_get, source_state_set
 logger = logging.getLogger(__name__)
 
 URL = "https://raw.githubusercontent.com/gekichumai/dxrating/main/packages/dxdata/dxdata.json"      # dxrating, MIT; THIRD_PARTY_NOTICES.md
+COVER_URL = "https://shama.dxrating.net/images/cover/v2/"
+COVER = re.compile(r"[0-9a-f]{64}")       # what a jacket is called there; anything else never reaches a path or an address
+MAX_COVER = 1024 * 1024
+JACKETS = Path("otoge_cache/jackets")
 SOURCE = "dxrating_dxdata"
 TTL = timedelta(days=1)
 TIMEOUT = 60
@@ -43,24 +50,39 @@ def distil(payload: Dict[str, Any]) -> Dict[str, Any]:
     aliases: Dict[str, List[str]] = {}
     constants: Dict[str, Dict[str, float]] = {}
     sheets: Dict[str, Dict[str, Any]] = {}
+    # the game's own music id for a song and chart type, which is all a private server such as Mythos
+    # reports a play under; dxrating is the only public table that carries it
+    music: Dict[str, str] = {}
+    # who each of those is by: the one thing that tells two songs called "Link" apart
+    artists: Dict[str, str] = {}
     # the version a DX chart arrived in, for songs that also have a standard chart: otoge-db files the
     # whole song under the standard chart's version, and the plates count each chart under its own
     editions: Dict[str, str] = {}
+    # the charts no official cabinet has any more, under the chart database's column names: it drops them, and a private server may still have them
+    removed: List[Dict[str, Any]] = []
+    # the Utage charts by music id, as [title, level]: they have no rating, and are only ever shown as plays
+    utage: Dict[str, List[str]] = {}
     for song in payload.get("songs") or []:
         title = str(song.get("title") or "")
-        folded = loose_title(title)
+        folded = loose_title(title) or title      # "∀" and "+♂" fold to nothing
         if not folded:
             continue
         locked = bool(song.get("isLocked"))
+        image = str(song.get("imageName") or "")
         names = [str(a) for a in (song.get("searchAcronyms") or []) if a]
         if names:
             aliases.setdefault(folded, []).extend(n for n in names if n not in aliases.get(folded, []))
         both = {"std", "dx"} <= {sheet.get("type") for sheet in song.get("sheets") or []}
         for sheet in song.get("sheets") or []:
             chart_type = str(sheet.get("type") or "")
+            if chart_type.startswith("utage") and sheet.get("internalId") is not None:
+                utage[str(sheet["internalId"])] = [title, str(sheet.get("level") or "")]
             if chart_type not in ("std", "dx"):
                 continue
             key = f"{folded}|{chart_type}|{sheet.get('difficulty')}"
+            if sheet.get("internalId") is not None:
+                music[str(sheet["internalId"])] = f"{folded}|{chart_type}"
+                artists[str(sheet["internalId"])] = str(song.get("artist") or "")
             if both and chart_type == "dx" and version_code(sheet.get("version")):
                 editions[key] = version_code(sheet.get("version"))
             history = sheet.get("multiverInternalLevelValue") or {}
@@ -80,6 +102,12 @@ def distil(payload: Dict[str, Any]) -> Dict[str, Any]:
             if where != "jic":
                 facts["g"] = where
             counts = sheet.get("noteCounts") or {}
+            if not where and sheet.get("difficulty") in DIFFICULTIES.values():
+                removed.append({"title": title, "artist": str(song.get("artist") or ""), "genre": str(song.get("category") or ""),
+                                "bpm": song.get("bpm") or "", "version": version_code(sheet.get("version")), "type": chart_type,
+                                "difficulty": sheet["difficulty"], "level": str(sheet.get("level") or ""),
+                                "constant": sheet.get("internalLevelValue") or 0, "notes": int(counts.get("total") or 0),
+                                "cover": f"{image}.jpg" if COVER.fullmatch(image) else ""})
             if counts.get("total"):
                 facts["n"] = [int(counts.get(field) or 0) for field in ("tap", "hold", "slide", "touch", "break")]
             released = str(sheet.get("releaseDate") or "")
@@ -91,7 +119,10 @@ def distil(payload: Dict[str, Any]) -> Dict[str, Any]:
                 sheets[key] = facts
     versions = [(str(v.get("version") or ""), str(v.get("releaseDate") or ""))
                 for v in payload.get("versions") or [] if v.get("releaseDate")]
-    return {"aliases": aliases, "constants": constants, "versions": versions, "sheets": sheets, "editions": editions}
+    shared = Counter(music.values())
+    artists = {number: artist for number, artist in artists.items() if shared[music[number]] > 1}
+    return {"aliases": aliases, "constants": constants, "versions": versions, "sheets": sheets,
+            "editions": editions, "music": music, "artists": artists, "removed": removed, "utage": utage}
 
 
 def fetch(etag: str = "") -> Tuple[str, Optional[Dict[str, Any]], str]:
@@ -130,14 +161,14 @@ def refresh(force: bool = False) -> bool:
     """
     with _lock:
         state = source_state_get(SOURCE) or {}
-        if _load(state) and not force:
+        # a copy stored before the removed charts were kept is replaced now, whole, and not once its day is up
+        if "removed" in _load(state) and not force:
             try:
                 if datetime.now() - datetime.fromisoformat(state["checked_at"]) < TTL:
                     return False
             except (ValueError, KeyError):
                 pass
-        # a copy stored before the editions were kept is fetched whole, not answered "unchanged"
-        status, data, etag = fetch(str(state.get("etag") or "") if "editions" in _load(state) else "")
+        status, data, etag = fetch(str(state.get("etag") or "") if "removed" in _load(state) else "")
         if status == "changed" and data and data["aliases"]:
             source_state_set(SOURCE, etag=etag, payload=json.dumps(data, ensure_ascii=False, separators=(",", ":")))
             _forget()
@@ -146,6 +177,37 @@ def refresh(force: bool = False) -> bool:
         if status == "unchanged":
             source_state_set(SOURCE)
         return False
+
+
+def fetch_jackets() -> int:
+    """Fetch the jackets of the removed songs, which the chart database has none of, once each; how many came. Never raises.
+
+    :rtype: int
+    """
+    came = 0
+    for name in sorted({row["cover"] for row in cached().get("removed") or [] if row["cover"]}):
+        path = JACKETS / name
+        if path.exists():
+            continue
+        try:
+            with requests.get(COVER_URL + name, headers={"User-Agent": USER_AGENT}, timeout=TIMEOUT, allow_redirects=False, stream=True) as response:
+                body = b""
+                for chunk in response.iter_content(65536):
+                    body += chunk
+                    if len(body) > MAX_COVER:
+                        break
+            if response.status_code != 200 or not body.startswith(b"\xff\xd8") or len(body) > MAX_COVER:
+                logger.info("dxrating has no jacket %s: %s", name, response.status_code)
+                continue
+            JACKETS.mkdir(parents=True, exist_ok=True)
+            part = path.with_suffix(".part")
+            part.write_bytes(body)
+            part.replace(path)          # whole or not at all: a half-written one would never be fetched again
+            came += 1
+        except (requests.RequestException, OSError) as error:
+            logger.info("fetching the removed songs' jackets stopped: %s", error)
+            break                       # the site or the disk is not answering: tomorrow's upkeep goes on from here
+    return came
 
 
 def _load(state: Dict[str, Any]) -> Dict[str, Any]:
@@ -172,7 +234,9 @@ def cached() -> Dict[str, Any]:
     checked, data = _memo
     if data is not None and time.monotonic() - checked < 300:
         return data
-    data = _load(source_state_get(SOURCE) or {})
+    fresh = _load(source_state_get(SOURCE) or {})
+    if fresh != data:           # the same object while nothing changed: every chart index is rebuilt for a new one
+        data = fresh
     _memo = (time.monotonic(), data)
     return data
 
@@ -252,3 +316,29 @@ def constant_at(title: str, chart_type: str, difficulty: str, when: datetime, re
         if version in history:
             current = history[version]
     return current
+
+
+# how Mythos numbers a play's difficulty: from one, with 6 for Utage, which has no rating
+DIFFICULTIES = {1: "basic", 2: "advanced", 3: "expert", 4: "master", 5: "remaster"}
+
+
+def chart_by_music_id(music_id: Any, difficulty: Any) -> Optional[Tuple[str, str, str]]:
+    """The chart a game music id names: its folded title, ``"std"`` or ``"dx"``, and the difficulty tier.
+
+    A song too new for anyone to have read its id yet has none here, so the answer is None until dxrating catches up.
+
+    :param music_id: The id a play reports, such as 11504.
+    :type music_id: Any
+    :param difficulty: 1 basic through 5 re:master, as Mythos numbers them.
+    :type difficulty: Any
+    :rtype: Optional[Tuple[str, str, str]]
+    """
+    try:
+        tier = DIFFICULTIES[int(difficulty)]
+    except (TypeError, ValueError, KeyError):
+        return None
+    found = (cached().get("music") or {}).get(str(music_id))
+    if not found or "|" not in found:
+        return None
+    folded, chart_type = found.rsplit("|", 1)
+    return folded, chart_type, tier

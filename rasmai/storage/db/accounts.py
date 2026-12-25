@@ -9,6 +9,7 @@ import sqlite3
 from rasmai.config import EXPIRED_ACCOUNT_DAYS, EXPIRED_ACCOUNT_WARN_DAYS
 from rasmai.security import LOGIN_CODE_TTL, _hash_code, decrypt_token, encrypt_token
 from rasmai.storage.db.connection import _dump_json_column, _load_json_column, get_database_connection
+from rasmai.storage.db.servers import MYTHOS, score_servers, server_flags, sort_servers
 from rasmai.util import _json_safe
 
 
@@ -189,7 +190,10 @@ def upsert_connected_account(user_id: str, region: str, token: str, official_pro
                     token            = excluded.token,
                     official_profile = COALESCE(excluded.official_profile, connected_accounts.official_profile),
                     avatar           = COALESCE(excluded.avatar, connected_accounts.avatar),
-                    latest_snapshot  = COALESCE(excluded.latest_snapshot, connected_accounts.latest_snapshot),
+                    -- a stored copy made of a third-party server's scores, or of nothing but Kamaitachi's, would pass for this sign-in's own
+                    latest_snapshot  = COALESCE(excluded.latest_snapshot, CASE WHEN connected_accounts.region != 'kamaitachi'
+                                                                                AND COALESCE(json_extract(connected_accounts.official_profile, '$.server'), '') = ''
+                                                                               THEN connected_accounts.latest_snapshot END),
                     updated_at       = excluded.updated_at,
                     session_expired  = '',
                     deletion_warned  = ''
@@ -207,6 +211,9 @@ def upsert_connected_account(user_id: str, region: str, token: str, official_pro
             )
     finally:
         connection.close()
+    # a source nobody knows is official only for an account with nothing but Kamaitachi, which this may have been until now: sorted
+    # before the first read, or that read would find its lower scores already beaten
+    sort_servers(user_id, server_flags(user_id, [row["server"] for row in score_servers(user_id)]))
 
 
 def get_connected_account(user_id: str, with_snapshot: bool = True) -> Optional[Dict[str, Any]]:
@@ -499,7 +506,8 @@ def _delete_account_rows(connection: Any, user_id: str, keep: Tuple[str, ...] = 
     cursor = connection.execute("DELETE FROM connected_accounts WHERE user_id = ?", (user_id,))
     for table in tables:
         if table != "connected_accounts" and table not in keep:
-            connection.execute(f'DELETE FROM "{table}" WHERE user_id = ?', (user_id,))
+            theirs = f" AND server != '{MYTHOS}'" if table == "chart_scores" and "mythos_accounts" in keep else ""
+            connection.execute(f'DELETE FROM "{table}" WHERE user_id = ?{theirs}', (user_id,))
     return cursor.rowcount > 0
 
 
@@ -575,9 +583,11 @@ def _erase_from_backup(user_id: str) -> None:
 
 def _not_maimai(connection: Any, user_id: str) -> Tuple[str, ...]:
     """What a maimai account's end leaves: a developer's applications are other people's way in, not maimai data, so they
-    stay, with the site sign-in that owns them. Someone with no application keeps nothing."""
+    stay, with the site sign-in that owns them. So does a Mythos profile that is still linked, with its scores. Someone with
+    neither keeps nothing."""
     owns = connection.execute("SELECT 1 FROM oauth_apps WHERE user_id = ? LIMIT 1", (user_id,)).fetchone()
-    return ("oauth_apps", "identities", "people") if owns else ()
+    mythos = connection.execute("SELECT 1 FROM mythos_accounts WHERE user_id = ? AND session != ''", (user_id,)).fetchone()
+    return (*(("oauth_apps",) if owns else ()), *(("mythos_accounts",) if mythos else ()), "identities", "people") if owns or mythos else ()
 
 
 def delete_connected_account(user_id: str, maimai_only: bool = False) -> bool:

@@ -3197,8 +3197,11 @@ def _import_marks_and_times():
         upsert_connected_account(user, "intl", "cookie://" + "a" * 64, official_profile={"name": "Nek", "rating": 13551})
 
         class Index:
-            def get(self, key, level=None):
+            def get(self, key, level=None, max_dx=0):
                 return True
+
+            def own_name(self, chart):
+                return ""
 
         now = datetime.now().replace(microsecond=0)
         earlier = now - timedelta(hours=3)
@@ -3324,21 +3327,21 @@ def _read_after_delete():
                             f"{swept} {held(gone)} {held(stays)} {len(oauth_apps(gone))}")
 
         follow_kamaitachi(follows, "someone", "intl")
-        kept = imports.fetch_pbs, imports.pb_rows
+        kept = imports.fetch_scores, imports.score_rows
 
         def answers_late(username, key=""):
             from rasmai.storage.db import delete_connected_account
             delete_connected_account(follows)          # the delete lands while Kamaitachi answers
-            return {"pbs": [{}]}
-        imports.fetch_pbs, imports.pb_rows = answers_late, lambda body: [{"titles": ["x"], "type": "dx", "tier": "master", "level": "", "percent": 100.0,
-                                                                         "judgements": {}, "fc": "", "time": None}]
+            return {"scores": [{}]}
+        imports.fetch_scores, imports.score_rows = answers_late, lambda body: [{"titles": ["x"], "artist": "", "type": "dx", "tier": "master", "level": "", "percent": 100.0,
+                                                                         "judgements": {}, "fc": "", "time": None, "added": None, "server": "Unknown"}]
         try:
             imports.kamaitachi_account(follows)
             problems.append("a re-read of a followed profile went on after its account was deleted")
         except KamaitachiError:
             pass
         finally:
-            imports.fetch_pbs, imports.pb_rows = kept
+            imports.fetch_scores, imports.score_rows = kept
         if get_connected_account(follows, False):
             problems.append("a re-read of a followed profile made its deleted account again")
     finally:

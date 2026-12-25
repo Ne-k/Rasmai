@@ -9,7 +9,7 @@ def forget_user(user_id: str) -> None:
 
     The database delete takes what is on disk; these are the copies held while the bot runs: the
     analysis and its pictures, a dashboard build waiting or just finished, a score read in progress,
-    the map data of the last light check, the minute they were last seen, and their Discord name
+    the map data of the last light check, when Mythos last failed them, the minute they were last seen, and their Discord name
     and avatar on the developer page. Each is dropped on its own, so one that is missing (a module
     never loaded in this process) does not keep the rest.
 
@@ -41,6 +41,10 @@ def forget_user(user_id: str) -> None:
         from rasmai.bot.builders.results import stored
         stored._fresh_areas.pop(uid, None)
 
+    def mythos_pause() -> None:
+        from rasmai.bot.builders.results import servers
+        servers._failed.pop(uid, None)
+
     def last_seen() -> None:
         from rasmai.storage.db import accounts
         accounts._SEEN.pop(uid, None)
@@ -50,7 +54,7 @@ def forget_user(user_id: str) -> None:
         admin._PEOPLE.pop(uid, None)
 
     steps: List[Callable[[], None]] = [analysis, dashboard_builds, score_read, read_slot, light_check,
-                                       last_seen, developer_page]
+                                       mythos_pause, last_seen, developer_page]
     for step in steps:
         try:
             step()

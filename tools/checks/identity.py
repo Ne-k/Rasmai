@@ -112,7 +112,7 @@ def _terms_recorded():
 
 @check("joining two accounts that both have a maimai account asks first, and deletes nothing until told which to keep")
 def _merge_needs_choice():
-    from rasmai.storage.db import create_person, get_connected_account, merge_accounts
+    from rasmai.storage.db import create_person, get_connected_account, link_mythos, merge_accounts, mythos_session, record_chart_scores, server_bests
 
     problems = []
     for keep in ("from", "to"):
@@ -129,6 +129,11 @@ def _merge_needs_choice():
                         connection.execute("INSERT INTO oauth_apps (id, user_id, name, created_at) VALUES (?, ?, 'An app', '2026-09-01T00:00:00')", (app, owner))
             finally:
                 connection.close()
+            # Mythos beside the Discord side's maimai: the question is about maimai alone, so its answer never takes Mythos away
+            link_mythos(DISCORD, "NEK", "sid=opaque")
+            for server in ("Mythos", "Missless"):
+                record_chart_scores(DISCORD, [("a|dx|master", "2026-09-01T10:00:00+09:00", 99.0, 1, "", "", "play")] if server == "Mythos" else
+                                    [("b|dx|master", "2026-09-01T10:00:00+09:00", 99.0, 1, "", "", "play")], imported=True, server=server, third_party=True)
             asked = merge_accounts(web, DISCORD)
             if asked.get("status") != "needs_choice" or asked.get("fromSummary", {}).get("player") != "web player" \
                     or asked.get("toSummary", {}).get("player") != "discord player" or asked["toSummary"].get("rating") != 12000:
@@ -143,6 +148,9 @@ def _merge_needs_choice():
             done = merge_accounts(web, DISCORD, keep)
             if done.get("status") != "merged":
                 problems.append(f"keep={keep} did not merge: {done}")
+            if mythos_session(DISCORD) != "sid=opaque" or set(server_bests(DISCORD, "Mythos")) != {"a|dx|master"} \
+                    or bool(server_bests(DISCORD, "Missless")) != (keep == "to"):
+                problems.append(f"keep={keep} took the Mythos link or its scores, or kept the other side's Kamaitachi scores")
             survivor = get_connected_account(DISCORD) or {}
             wanted = "web player" if keep == "from" else "discord player"
             if (survivor.get("officialProfile") or {}).get("name") != wanted:
@@ -156,12 +164,33 @@ def _merge_needs_choice():
     return problems
 
 
+@check("joining two maimai accounts keeps the scores of a Mythos sign-in that has lapsed, and takes the other side's when that one still works")
+def _lapsed_mythos_joins():
+    from rasmai.storage.db import create_person, drop_mythos_session, link_mythos, merge_accounts, mythos_session, record_chart_scores, server_bests
+
+    problems = []
+    for live in (False, True):
+        with _scratch():
+            web = create_person([_google()], "2026-10-02")["userId"]
+            _link_maimai(web, "web player", "b" * 64)
+            _link_maimai(DISCORD, "discord player", "c" * 64)
+            link_mythos(DISCORD, "OLD", "sid=old")
+            record_chart_scores(DISCORD, [("a|dx|master", "2026-09-01T10:00:00+09:00", 99.0, 1, "", "", "play")], imported=True, server="Mythos", third_party=True)
+            drop_mythos_session(DISCORD, "sid=old")
+            if live:
+                link_mythos(web, "NEW", "sid=new")
+            merge_accounts(web, DISCORD, "to" if live else "from")
+            if set(server_bests(DISCORD, "Mythos")) != {"a|dx|master"} or (mythos_session(DISCORD) or "") != ("sid=new" if live else ""):
+                problems.append(f"with {'a working' if live else 'no'} Mythos sign-in on the other side, joining left {server_bests(DISCORD, 'Mythos')}")
+    return problems
+
+
 @check("joining moves everything to the Discord id and re-seals the stored sign-in so the Discord id can open it")
 def _merge_moves_data():
     from rasmai.bot.state.prefs import get_prefs
     from rasmai.security import encrypt_token
-    from rasmai.storage.db import (create_person, get_connected_account, kamaitachi_key, load_chart_scores, merge_accounts,
-                                   record_chart_scores, set_user_settings)
+    from rasmai.storage.db import (create_person, get_connected_account, get_mythos_account, kamaitachi_key, link_mythos, load_chart_scores, merge_accounts,
+                                   mythos_session, record_chart_scores, set_user_settings)
 
     problems = []
     with _scratch() as store:
@@ -174,9 +203,13 @@ def _merge_moves_data():
         with connection:
             connection.execute("UPDATE connected_accounts SET kamaitachi_key = ? WHERE user_id = ?", (encrypt_token("kamai-key", web), web))
         connection.close()
+        link_mythos(web, "WEB", "sid=web")
+        link_mythos(DISCORD, "MINE", "sid=mine")
         done = merge_accounts(web, DISCORD, "to", _discord())
         if done.get("status") != "merged":
             problems.append(f"the merge did not go through: {done}")
+        if (get_mythos_account(DISCORD) or {}).get("player") != "MINE" or mythos_session(DISCORD) != "sid=mine":
+            problems.append("the Discord account kept its Mythos player with the other account's sign-in")
         moved = get_connected_account(DISCORD) or {}
         if moved.get("token") != f"cookie://{token}":
             problems.append("the sign-in could not be read under the Discord id after the move: it was not re-sealed")
@@ -355,6 +388,17 @@ def _identity_routes():
             status, merged = call("/internal/auth/merge", {"from": web, "to": DISCORD, "keep": "from", "identity": d})
             if (status, merged) != (200, {"ok": True, "userId": DISCORD}):
                 problems.append(f"merge answered {status} {merged}")
+            # a site account that counted Mythos official joins a Discord account with Mythos linked, which never is
+            from rasmai.storage.db import follow_kamaitachi, link_mythos, record_chart_scores, score_servers, set_user_settings
+            sorted_web = call("/internal/auth/create", {"identities": [{**g, "subject": "g-route-3", "email": ""}], "termsVersion": "2026-10-02"})[1]["userId"]
+            follow_kamaitachi(sorted_web, "someone", "kamaitachi")
+            set_user_settings(sorted_web, {"sources": {"Mythos": True}})
+            record_chart_scores(sorted_web, [("a|dx|master", "2026-09-01T10:00:00+09:00", 99.0, 1, "", "", "play")], imported=True, server="Mythos")
+            joined = "100000000000000077"
+            link_mythos(joined, "NEK", "sid=opaque")
+            call("/internal/auth/resolve", {"provider": "discord", "subject": joined, "email": "", "emailVerified": False, "sessionUserId": sorted_web})
+            if [(row["server"], row["official"]) for row in score_servers(joined)] != [("Mythos", False)]:
+                problems.append(f"joining accounts left Mythos scores official: {score_servers(joined)}")
             _link_maimai(OTHER_DISCORD, "other player", "1" * 64)
             clash = {"provider": "discord", "subject": DISCORD, "email": "", "emailVerified": False, "sessionUserId": OTHER_DISCORD}
             if call("/internal/auth/resolve", clash) != (409, {"ok": False, "error": "identity_taken"}):

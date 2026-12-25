@@ -11,7 +11,7 @@ from rasmai.bot.ui.views import PagedLayout, from_cache
 from rasmai.web.links import chart_url
 from rasmai.images.render import cover_html_factory
 from rasmai.images.pages import level_image_html
-from rasmai.bot.builders.charts.index import loose_key, songs_by_key, songs_by_loose_key
+from rasmai.bot.builders.charts.index import song_for_chart, songs_by_key, songs_by_loose_key
 from rasmai.bot.builders.charts.ladder import entry_note
 
 
@@ -30,7 +30,6 @@ def level_rows(cached: CachedAnalysis, level: str, sort: str) -> List[Dict[str, 
     a = cached.analyzer
     by_key = songs_by_key(cached)
     rows: List[Dict[str, Any]] = []
-    seen = set()
     constant = float(level) if is_constant(level) else None
 
     def at_level(shown: Any, value: float) -> bool:
@@ -41,7 +40,6 @@ def level_rows(cached: CachedAnalysis, level: str, sort: str) -> List[Dict[str, 
         if not at_level(song.level, float(song.difficulty or (ref.constant if ref else 0))) or str(song.difficulty_type).lower() == "utage":
             continue
         ref = a.chart_index.get(key)
-        seen.add(key)
         rows.append({
             "title": song.name, "difficulty": key[2], "chart_type": key[1], "level": level,
             "constant": float(song.difficulty or (ref.constant if ref else 0)),
@@ -50,11 +48,11 @@ def level_rows(cached: CachedAnalysis, level: str, sort: str) -> List[Dict[str, 
             "cover": song.cover_url or (ref.cover if ref else ""),
             "note": entry_note(cached, ref, song) if ref else "",
         })
-    played_loose = set(songs_by_loose_key(cached))
+    loose_map = songs_by_loose_key(cached)
     for ref in a.chart_index.values():
         if not at_level(ref.level, ref.constant) or ref.difficulty not in DIFFICULTY_ORDER:
             continue
-        if ref.key in seen or loose_key(ref.title, ref.chart_type, ref.difficulty) in played_loose:
+        if song_for_chart(loose_map, ref) is not None:
             continue
         if not a.chart_index.playable(ref):
             continue

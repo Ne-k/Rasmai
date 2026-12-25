@@ -1,4 +1,5 @@
 import copy
+import functools
 import itertools
 import re
 import threading
@@ -64,6 +65,25 @@ def loose_title(title: str) -> str:
     folded = unicodedata.normalize("NFKC", str(title or "")).casefold()
     return re.sub(r"[^0-9a-z぀-ヿ一-鿿가-힯]+", "", folded)
 
+@functools.lru_cache(maxsize=16384)
+def stored_title(title: str) -> str:
+    """A title as scores are stored under it: maimai DX NET's, less its spaces and the symbols it writes in more than one way.
+
+    :param title: The song title.
+    :type title: str
+    :rtype: str
+    """
+    normalized = unicodedata.normalize("NFKC", title or "").replace("\u3000", " ")
+    cleaned = re.sub(r"[◆☆★♪♡♢•·−\s]", "", normalized).strip()
+    # the song whose whole title is one ideographic space keeps that as its name, as the database does
+    return cleaned or ("　" if title and not title.strip() else "")
+
+def song_key(song: Any) -> Tuple[str, str, str]:
+    """The key a player's score goes by: its title, or the song's own name where another song took that title (see :meth:`ChartIndex.own_name`)."""
+    return (str(getattr(song, "stored", "") or getattr(song, "name", "")).casefold(), str(getattr(song, "chart_type", "")).lower() or "std",
+            str(getattr(song, "difficulty_type", "")).lower())
+
+
 _stamps = itertools.count(1)
 
 
@@ -75,13 +95,14 @@ class ChartIndex:
     released in their region)."""
 
     def __init__(self, region: Optional[str] = None) -> None:
-        # several songs can share a title (two "Link"s), so a key holds every chart that answers to it
+        # several songs can share a title (two "Link"s, or "Heartbeats" and "Heart Beats" once stored), so a key holds every chart that answers to it
         self._exact: Dict[Tuple[str, str, str], List[ChartRef]] = {}
         self._loose: Dict[Tuple[str, str, str], ChartRef] = {}
         self._flat: Optional[List[ChartRef]] = None      # every chart once, built on first use
         self.region = region
         self.stamp = next(_stamps)      # tells one index from the next, where an address would be reused
         self.current_version = 0       # the version the player is on, once their scores reveal it
+        self.newest = 0                # the last version a third-party server has, when these are its scores; 0 for no limit
         # The player's own song list on maimai DX NET, as (loose title, type, difficulty), is the last word on what they can pick:
         # a chart it leaves out is still behind an area, a ticket or an event for them, and one it shows is in their game whatever
         # the databases' region flags say. `listed` is a fresh read's whole list; from the stored copy, `unlisted` is what an earlier
@@ -91,7 +112,7 @@ class ChartIndex:
         self.also_here: FrozenSet[Tuple[str, str, str]] = frozenset()
 
     def playable(self, chart: ChartRef) -> bool:
-        if chart.deleted:
+        if chart.deleted or (self.newest and chart.version > self.newest):
             return False
         if self.listed is not None or self.unlisted or self.also_here:
             key = (loose_title(chart.title), chart.chart_type, chart.difficulty)
@@ -144,6 +165,10 @@ class ChartIndex:
             return False
         return True
 
+    @staticmethod
+    def _filed(key: Tuple[str, str, str]) -> Tuple[str, str, str]:
+        return (stored_title(key[0]).casefold() or key[0], key[1], key[2])
+
     def add(self, chart: ChartRef) -> None:
         # the database holds a song again under its reading ("タナカ" for "田中"), and again in a later
         # source file with the artist reworded or a constant revised, so the same chart arrives more
@@ -151,24 +176,56 @@ class ChartIndex:
         # ("Link", "trust") carry different ones and are both kept. A repeat replaces what is stored,
         # because the files are read oldest first and the last word is the current one.
         self._flat = None
-        same = self._exact.setdefault(chart.key, [])
-        for position, other in enumerate(same):
-            if other.cover == chart.cover if chart.cover else (other.artist == chart.artist and other.constant == chart.constant):
-                same[position] = chart
-                return
-        same.append(chart)
-        loose = loose_title(chart.title)
+        same = self._exact.setdefault(self._filed(chart.key), [])
+        position = next((n for n, other in enumerate(same) if (other.cover == chart.cover if chart.cover else
+                                                               (other.artist == chart.artist and other.constant == chart.constant))), len(same))
+        replaced = same[position:position + 1]
+        same[position:position + 1] = [chart]
+        loose = (self.own_name(chart) or loose_title(chart.title), chart.chart_type, chart.difficulty)
         # a title made only of symbols ("∀", "+♂", the untitled "　") folds to nothing; nothing must not match everything
-        if loose:
-            self._loose.setdefault((loose, chart.chart_type, chart.difficulty), chart)
+        if loose[0] and (loose not in self._loose or any(self._loose[loose] is other for other in replaced)):
+            self._loose[loose] = chart
 
-    def get(self, key: Tuple[str, str, str], level: Optional[str] = None) -> Optional[ChartRef]:
-        """The chart for a key; when several songs share the title, the one whose level agrees with `level` (the site's).
+    def own_name(self, chart: ChartRef) -> str:
+        """The title a score is stored under when another song took this one's title first, its artist added; "" for every other song.
 
-        :param key: The chart, as ``(title, chart type, difficulty)``.
+        :param chart: A chart of this index.
+        :type chart: ChartRef
+        :rtype: str
+        """
+        same = self._exact.get(self._filed(chart.key)) or [chart]
+        return "" if same[0] is chart else loose_title(f"{chart.title} {chart.artist}")
+
+    def stored_as(self, key: Tuple[str, str, str], chart: Optional[ChartRef]) -> Tuple[str, str, str]:
+        """The key a score on this chart is stored under, from the one its title gives."""
+        return ((self.own_name(chart) if chart else "") or key[0], *key[1:])
+
+    def shared(self) -> Dict[str, List[ChartRef]]:
+        """The charts of every title more than one song has, by the key maimai DX NET's scores on them would all go under."""
+        return {"|".join(key): charts for key, charts in self._exact.items() if len(charts) > 1}
+
+    def with_max(self, key: Tuple[str, str, str], max_dx: int) -> Optional[ChartRef]:
+        """The one chart of a title several songs share whose highest DX score this is, or None when it does not settle which."""
+        same = self._exact.get(self._filed(key), ())
+        fits = [chart for chart in same if chart.notes * 3 == max_dx] if max_dx and len(same) > 1 else []
+        return fits[0] if len(fits) == 1 else None
+
+    def namesakes(self, key: Tuple[str, str, str], level: str) -> List[ChartRef]:
+        """The charts of different songs that this title and level both fit, or none when they name one chart."""
+        same = [chart for chart in self._exact.get(self._filed(key), ()) if str(chart.level).strip() == str(level).strip()]
+        return same if len(same) > 1 else []
+
+    def get(self, key: Tuple[str, str, str], level: Optional[str] = None, artist: str = "", max_dx: int = 0) -> Optional[ChartRef]:
+        """The chart for a key; when several songs share the title, the one with that highest DX score, or by `artist`, or else the one whose level agrees with `level` (the site's).
+
+        :param key: The chart, as ``(title, chart type, difficulty)``; a title from :meth:`own_name` finds its song too.
         :type key: Tuple[str, str, str]
         :param level: A displayed level such as ``"13"`` or ``"13+"``.
         :type level: Optional[str]
+        :param artist: Who the song is by, where the source says.
+        :type artist: str
+        :param max_dx: The most DX score the chart can give, three for every note, where the source says.
+        :type max_dx: int
         :returns: The chart, or ``None`` when nothing matches.
         :rtype: Optional[ChartRef]
         """
@@ -177,17 +234,39 @@ class ChartIndex:
             # The untitled song: the database calls it one ideographic space, and maimai DX NET lists it with
             # an empty name. Unmatched, it counted as unknown, and every restart fetched the database again for it.
             key = ("　", key[1], key[2])
-        charts = self._exact.get(key)
+        charts = self._exact.get(self._filed(key))
         if charts:
+            told = self.with_max(key, max_dx)
+            if told is not None:
+                return told
+            if len(charts) > 1 and artist:
+                by = loose_title(artist)
+                for chart in charts:
+                    if loose_title(chart.artist) == by:
+                        return chart
             if len(charts) > 1 and level:
                 wanted = str(level).strip()
                 for chart in charts:
                     if str(chart.level).strip() == wanted:
                         return chart
-            return charts[0]
+            return next((chart for chart in charts if chart.key[0] == key[0]), charts[0])
         title, chart_type, difficulty = key
         loose = loose_title(title)
         return self._loose.get((loose, chart_type, difficulty)) if loose else None
+
+    def of(self, song: Any) -> Optional[ChartRef]:
+        """The chart a player's score is on. The most DX score it could have had tells songs that share a title apart. A score kept without
+        that is told by its level, and by its artist only where the levels agree: maimai DX NET's are given an artist by title alone.
+
+        :param song: A score, with its ``name``, ``chart_type``, ``difficulty_type``, ``level``, ``artist`` and ``max_dx``.
+        :type song: Any
+        :rtype: Optional[ChartRef]
+        """
+        key = (str(getattr(song, "name", "")).casefold(), str(getattr(song, "chart_type", "")).lower() or "std",
+               str(getattr(song, "difficulty_type", "")).lower())
+        level = str(getattr(song, "level", "") or "")
+        artist, max_dx = getattr(song, "artist", ""), int(getattr(song, "max_dx", 0) or 0)
+        return self.with_max(key, max_dx) or next((chart for chart in self.namesakes(key, level) if chart.artist == artist), None) or self.get(key, level)
 
     def __contains__(self, key: Tuple[str, str, str]) -> bool:
         return self.get(key) is not None
@@ -206,7 +285,7 @@ class ChartIndex:
     def values(self):
         return list(self._charts())
 
-def build_chart_index(songs_data: Dict[str, Dict[str, Any]], region: Optional[str] = None) -> ChartIndex:
+def build_chart_index(songs_data: Dict[str, Dict[str, Any]], region: Optional[str] = None, removed: bool = False) -> ChartIndex:
     """Flatten the otoge-db song table into one entry per chart.
 
     Region and removal flags are kept on each chart rather than used to drop it,
@@ -217,6 +296,8 @@ def build_chart_index(songs_data: Dict[str, Dict[str, Any]], region: Optional[st
     :type songs_data: Dict[str, Dict[str, Any]]
     :param region: ``"intl"``, ``"jp"`` or ``"cn"``.
     :type region: Optional[str]
+    :param removed: Whether to add the charts the official game dropped, which a third-party server may still have.
+    :type removed: bool
     :returns: The index, holding every chart the database lists.
     :rtype: ChartIndex
     """
@@ -226,8 +307,9 @@ def build_chart_index(songs_data: Dict[str, Dict[str, Any]], region: Optional[st
         stored = dxdata.cached()
         known = stored.get("sheets") or {}
         editions = stored.get("editions") or {}
+        dropped = stored.get("removed") or [] if removed else []
     except Exception:                    # the index has to build with or without the second source
-        known, editions = {}, {}
+        known, editions, dropped = {}, {}, []
     for record in songs_data.values():
         raw_title = str(record.get("title", ""))
         title = raw_title.strip() or ("　" if raw_title else "")     # the untitled song's title is one ideographic space
@@ -287,15 +369,22 @@ def build_chart_index(songs_data: Dict[str, Dict[str, Any]], region: Optional[st
                 edition=editions.get(f"{folded}|{chart_type}|{difficulty}") or edition,
             )
             index.add(chart)
+    for lost in dropped:
+        constant = parse_constant(lost["constant"]) or parse_constant(lost["level"])
+        if constant <= 0 or index.get((lost["title"], lost["type"], lost["difficulty"])) is not None:
+            continue
+        index.add(ChartRef(title=lost["title"], chart_type=lost["type"], difficulty=lost["difficulty"], constant=constant, level=lost["level"],
+                           notes=lost["notes"], genre=lost["genre"], artist=lost["artist"], cover=lost["cover"], version=version_major(lost["version"]),
+                           intl=False, listed_intl=False, regions="", deleted=True, bpm=float(lost["bpm"] or 0), edition=lost["version"]))
     return index
 
 
-# one built index per region, as (songs_data, dxrating copy, index), rebuilt when either source is replaced
-_built: Dict[Optional[str], Tuple[Any, Any, ChartIndex]] = {}
+# one built index per region, with and without the removed charts, as (songs_data, dxrating copy, index), rebuilt when either source is replaced
+_built: Dict[Tuple[Optional[str], bool], Tuple[Any, Any, ChartIndex]] = {}
 _built_lock = threading.Lock()
 
 
-def chart_index_for(songs_data: Dict[str, Dict[str, Any]], region: Optional[str] = None) -> ChartIndex:
+def chart_index_for(songs_data: Dict[str, Dict[str, Any]], region: Optional[str] = None, removed: bool = False) -> ChartIndex:
     """``build_chart_index``, built once and handed out as a copy per player.
 
     An index is about six megabytes, and every analysis used to build its own. The copy shares the
@@ -307,6 +396,8 @@ def chart_index_for(songs_data: Dict[str, Dict[str, Any]], region: Optional[str]
     :type songs_data: Dict[str, Dict[str, Any]]
     :param region: ``"intl"``, ``"jp"`` or ``"cn"``.
     :type region: Optional[str]
+    :param removed: As :func:`build_chart_index` takes it.
+    :type removed: bool
     :rtype: ChartIndex
     """
     try:
@@ -315,11 +406,11 @@ def chart_index_for(songs_data: Dict[str, Dict[str, Any]], region: Optional[str]
     except Exception:
         known = None
     with _built_lock:
-        held = _built.get(region)
+        held = _built.get((region, removed))
         if held is None or held[0] is not songs_data or held[1] is not known:
-            index = build_chart_index(songs_data, region=region)
+            index = build_chart_index(songs_data, region=region, removed=removed)
             index._charts()             # the flat list too, built once rather than once per copy
-            held = _built[region] = (songs_data, known, index)
+            held = _built[region, removed] = (songs_data, known, index)
     mine = copy.copy(held[2])
     mine.stamp = next(_stamps)
     return mine

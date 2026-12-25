@@ -30,13 +30,13 @@ def _history_points(cached: CachedAnalysis, ref: ChartRef) -> List[Dict[str, Any
     :type ref: ChartRef
     :rtype: List[Dict[str, Any]]
     """
-    keys = {"|".join(ref.key)}
+    keys = {"|".join(cached.analyzer.chart_index.stored_as(ref.key, ref))}
     song = song_for_chart(songs_by_loose_key(cached), ref)
     if song is not None:
         keys.add("|".join(chart_key(song)))
     points = []
     seen = set()
-    for row in load_chart_scores(cached.user_id, sorted(keys)):
+    for row in load_chart_scores(cached.user_id, sorted(keys), getattr(cached.analyzer, "server", "")):
         try:
             when = datetime.fromisoformat(str(row["played_at"]))
         except ValueError:

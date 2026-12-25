@@ -6,7 +6,7 @@ import logging
 
 from rasmai.engine import analysis
 from rasmai.bot.state import reads
-from rasmai.bot.state.cache import CachedAnalysis, cache_get
+from rasmai.bot.state.cache import VIEWING, CachedAnalysis, cache_get
 from rasmai.bot.ui import cards
 from rasmai.bot.ui.progress import Progress
 from rasmai.config import RECHECK_AFTER
@@ -14,6 +14,7 @@ from rasmai.storage.db import touch_account, save_play_counts
 
 from rasmai.bot.builders.results.stored import _still_current
 from rasmai.bot.builders.results.fresh import _fresh_analysis
+from rasmai.bot.builders.results.servers import server_analysis
 
 logger = logging.getLogger(__name__)
 
@@ -98,6 +99,8 @@ async def load_analysis(interaction: discord.Interaction, force: bool = False) -
     user_id = str(interaction.user.id)
     # every command counts as using the app, not just a read: the developer page reports on it
     asyncio.get_running_loop().run_in_executor(None, touch_account, user_id)
+    if VIEWING.get():
+        return await server_analysis(interaction, user_id, VIEWING.get(), force)
     if not force:
         cached = cache_get(user_id)
         if cached is not None:

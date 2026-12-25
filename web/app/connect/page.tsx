@@ -11,7 +11,7 @@ import { errorCopy } from "@/components/copy";
 import { useTranslations } from "next-intl";
 
 type ConnectInfo = {
-  method?: "cookie" | "segaid";
+  method?: "cookie" | "segaid" | "mythos";
   loginLink: string;
   expiresDisplay: string;
   region: string;
@@ -144,6 +144,7 @@ function Connect() {
       </Shell>
     );
   }
+  if (info.method === "mythos") return <MythosConnect info={info} link={`${window.location.origin}/api/link/${code}.${user}`} />;
   const onExpired = () => setErrorKind("expired");
   return japan ? <JapanConnect info={info} code={code} user={user} onExpired={onExpired} /> : <CookieConnect info={info} code={code} user={user} onExpired={onExpired} way={way} />;
 }
@@ -161,6 +162,33 @@ function useProblemCopy() {
     }
     return String(data.error ?? t("failed"));
   };
+}
+
+/** Mythos is linked by the extension alone, which reports the result itself: here is only the link to give it. */
+function MythosConnect({ info, link }: { info: ConnectInfo; link: string }) {
+  const t = useTranslations("flow");
+  const [copied, setCopied] = useState<"" | "copied" | "shown">("");
+  const rich = {
+    ...tags,
+    site: (c: React.ReactNode) => (
+      <a href={info.loginLink} target="_blank" rel="noopener noreferrer">
+        {c}
+      </a>
+    ),
+  };
+  return (
+    <Shell tag="step 2 of 3" lit={2} footLeft={t("neverSeesPassword")} footRight={t("validUntil", { time: info.expiresDisplay })}>
+      <h1>{t.rich("mythosTitle", tags)}</h1>
+      <p className="lede">{t.rich("mythosBody", rich)}</p>
+      <div className="btn-row">
+        <button type="button" className="button pink" onClick={() => navigator.clipboard.writeText(link).then(() => setCopied("copied"), () => setCopied("shown"))}>
+          {copied === "copied" ? t("helperCopied") : t("helperCopy")}
+        </button>
+      </div>
+      {copied === "shown" && <code style={{ display: "block", marginTop: 8, overflowWrap: "anywhere" }}>{link}</code>}
+      <div className="aside">{t.rich("mythosKeeps", tags)}</div>
+    </Shell>
+  );
 }
 
 /** The international gateway keeps its sign-in in a cookie no script may read any more, so the person copies it themselves. */

@@ -12,6 +12,8 @@ os.environ.setdefault("MAIMAI_ADMIN_ID", "100000000000000042")
 os.environ.setdefault("MAIMAI_CONTROL_GUILD_ID", "100000000000000043")
 # and nothing in the sweep may ask the real status page about maintenance
 os.environ.setdefault("INSTATUS_API", "")
+# the folder of debug exports keeps the newest forty, so the ones a check wrote would push out the real ones
+os.environ["MAIMAI_DEBUG_EXPORT_JSON"] = "false"
 
 FAILURES = []
 
@@ -24,7 +26,7 @@ except (AttributeError, OSError):
 
 # The order the sweep reads in. Each of these runs its checks as it is imported, so this list is
 # what decides the order they are reported in, and a new file only counts once it is named here.
-TOPICS = ["wiring", "rating", "session", "lookup", "habits", "traits", "simai", "web", "load", "storage", "identity", "kamaitachi", "cohort", "news", "envfile", "otoge", "preview", "astrodx", "feedback", "parsers"]
+TOPICS = ["wiring", "rating", "session", "lookup", "habits", "traits", "simai", "web", "load", "storage", "identity", "kamaitachi", "cohort", "news", "envfile", "otoge", "preview", "astrodx", "feedback", "parsers", "mythos"]
 
 
 def check(name):

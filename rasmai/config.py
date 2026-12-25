@@ -119,7 +119,11 @@ MAIMAI_BASE_URLS = {
 # has no sign-in here yet; it is kept in the tables above so its pages have somewhere to point.
 SUPPORTED_REGIONS = ("intl", "jp")
 
-REGION_NAMES = {"intl": "International", "jp": "Japan", "cn": "China"}
+REGION_NAMES = {"intl": "International", "jp": "Japan", "cn": "China", "mythos": "Mythos"}
+
+# Mythos is a private server with accounts of its own, not a maimai DX NET region: it has no base URL above and stays out
+# of SUPPORTED_REGIONS, so the maintenance probe and the region pages leave it alone. It rides the login-code flow only.
+MYTHOS_REGION = "mythos"
 
 # how each unsupported region signs in, for saying why its account cannot be linked
 REGION_SIGN_IN = {

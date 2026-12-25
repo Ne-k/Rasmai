@@ -1,14 +1,20 @@
 from datetime import datetime, timedelta
-from typing import Any, Dict, Iterator, List, Optional, Tuple
+from typing import Any, Dict, Iterable, Iterator, List, Optional, Tuple
 import logging
 import re
 
-from rasmai.bot.state.snapshots import play_rows
-from rasmai.scraping.kamaitachi import REGION, KamaitachiError, fetch_pbs, pb_rows
-from rasmai.storage.db import (
-    best_recorded_scores, drop_kamaitachi_key, follow_kamaitachi, get_connected_account, kamaitachi_key, import_rating_points, load_judgements, load_play_counts,
-    load_recorded_plays, record_chart_scores, save_play_counts,
+from rasmai.bot.state.cache import CachedAnalysis, cache_put, forget_analysis
+from rasmai.bot.state.snapshots import (
+    analyzer_from_server, analyzer_from_snapshot, chart_key, persist_progress, play_rows, rate_from_best50, songs_from_bests, split_shared_titles,
 )
+from rasmai.scraping.kamaitachi import REGION, KamaitachiError, fetch_scores, score_rows
+from rasmai.security import kamaitachi_limiter
+from rasmai.storage.db import (
+    COMBO_MARKS, MYTHOS, best_recorded_scores, choose_official, drop_kamaitachi_key, drop_removed_mythos, follow_kamaitachi, get_connected_account, home_server, import_rating_points,
+    kamaitachi_key, load_judgements, load_play_counts, load_recorded_plays, mythos_wanted, name_imported_scores, record_chart_scores, score_servers, save_play_counts,
+    server_bests, server_flags, sort_servers, split_same_title, third_party_scores, unlink_mythos, update_account_snapshot,
+)
+from rasmai.storage.models import PlayerInfo
 
 logger = logging.getLogger(__name__)
 
@@ -88,6 +94,8 @@ def import_payload(user_id: str, data: Dict[str, Any], analyzer: Any, index: Any
     """
     if not isinstance(data, dict) or not isinstance(data.get("charts"), list) or not isinstance(data.get("fields"), list):
         raise ValueError("That is not a Rasmai export: it has no chart table.")
+    if data.get("server"):
+        raise ValueError("That file holds scores from a third-party server, so it can't be added to your official ones.")
     now = datetime.now()
     recorded_at = _when(data.get("recordedAt"), now)
     if not recorded_at:
@@ -110,7 +118,7 @@ def import_payload(user_id: str, data: Dict[str, Any], analyzer: Any, index: Any
         accuracy = _accuracy(chart.get("accuracy"))
         if not name or tier not in tiers or not accuracy:
             continue
-        key = _chart_key(name, chart.get("chart_type"), tier)
+        key = _stored_key(index, name, chart.get("chart_type"), tier, chart.get("level"), _int(chart.get("max_dx"), 10000))
         if real(key) and (key not in known or accuracy > known[key] + 0.00005):
             bests.append((key, recorded_at, accuracy, _int(chart.get("dx_score"), 10000),
                           _text(chart.get("fc_status"), 8), _text(chart.get("fs_status"), 8), "best"))
@@ -123,7 +131,7 @@ def import_payload(user_id: str, data: Dict[str, Any], analyzer: Any, index: Any
         recent.append({
             "songName": _text(record.get("songName")), "musicType": _text(record.get("musicType"), 4),
             "difficulty": _text(record.get("difficulty"), 12), "achievement": _int(record.get("achievement"), 1010000),
-            "dxScore": _int(record.get("dxScore"), 10000), "maxDxScore": _int(record.get("maxDxScore"), 10000),
+            "level": _text(record.get("level"), 4), "dxScore": _int(record.get("dxScore"), 10000), "maxDxScore": _int(record.get("maxDxScore"), 10000),
             "fc": _text(record.get("fc"), 8), "fs": _text(record.get("fs"), 8), "track": _int(record.get("track"), 99),
             "playedAt": _text(record.get("playedAt"), 40),
         })
@@ -169,11 +177,17 @@ def import_payload(user_id: str, data: Dict[str, Any], analyzer: Any, index: Any
     }
 
 
+def _stored_key(index: Any, name: str, chart_type: Any, tier: str, level: Any, max_dx: int) -> str:
+    """The key a score is stored under: its title, or the song's own name when an earlier song took that title."""
+    ref = index.get((name, str(chart_type).lower() or "std", str(tier).lower()), str(level or ""), max_dx=max_dx)
+    return _chart_key((ref is not None and index.own_name(ref)) or name, chart_type, tier)
+
+
 def _matches(entries: List[Dict[str, Any]], index: Any) -> Iterator[Tuple[Dict[str, Any], Any, float]]:
     """Each best that names a chart the database knows, with that chart and the score as a checked percent."""
     for entry in entries:
         ref = next((found for title in entry["titles"]
-                    if (found := index.get((_text(title).casefold(), entry["type"], entry["tier"]), entry["level"] or None))), None)
+                    if (found := index.get((_text(title).casefold(), entry["type"], entry["tier"]), entry["level"] or None, entry["artist"]))), None)
         accuracy = _accuracy(entry["percent"])
         if ref is not None and accuracy:
             yield entry, ref, accuracy
@@ -184,66 +198,203 @@ def _dx_score(counts: Dict[str, int]) -> int:
     return _int(3 * (counts.get("pcrit", 0) + counts.get("perfect", 0)) + 2 * counts.get("great", 0) + counts.get("good", 0), 10000)
 
 
-def record_pbs(user_id: str, entries: List[Dict[str, Any]], seen: int, analyzer: Any, index: Any) -> Dict[str, int]:
-    """Merge personal bests read from Kamaitachi into the stored history; what is already there is left alone.
+def _moment(millis: Any, now: datetime) -> Optional[str]:
+    """A Kamaitachi time as the stored history writes one; None when there is none or it cannot be right."""
+    try:
+        return _when(datetime.fromtimestamp(millis / 1000).astimezone().isoformat(timespec="seconds"), now)
+    except (TypeError, OverflowError, OSError, ValueError):
+        return None
 
-    Each best is matched to the chart database by the song's title or one of its other names, and kept
-    only when it beats what is recorded. A best with a time becomes a dated play and one without is
-    dated now, as a best; either way the song is stored under the name maimai DX NET would have given it,
-    so it lands beside the scores already held rather than under a second spelling.
+
+def record_pbs(user_id: str, entries: List[Dict[str, Any]], seen: int, analyzer: Any, index: Any, wider: Any = None) -> Dict[str, int]:
+    """Merge the personal bests of a Kamaitachi profile into the stored history, one per chart and server; what is already there is left alone.
+
+    Each score is matched to the chart database by the song's title or one of its other names. The best of each chart on
+    each server is kept when it beats what is recorded on its side: the official scores together, and every third-party
+    server for itself. A best with a time becomes a dated play and one without is dated when Kamaitachi got it, as a best;
+    either way the song is stored under the name maimai DX NET would have given it, so it lands beside the scores already
+    held rather than under a second spelling. Scores brought in before servers were told apart are given theirs first.
 
     :param user_id: The Discord user id.
     :type user_id: str
-    :param entries: The bests, as :func:`rasmai.scraping.kamaitachi.pb_rows` reads them.
+    :param entries: The scores, as :func:`rasmai.scraping.kamaitachi.score_rows` reads them.
     :type entries: List[Dict[str, Any]]
-    :param seen: How many bests Kamaitachi sent, readable or not.
+    :param seen: How many scores Kamaitachi sent, readable or not.
     :type seen: int
     :param analyzer: A scraper, for the title normalisation stored names use.
     :type analyzer: Any
-    :param index: The chart database; a best on a chart it does not know is counted as unmatched.
+    :param index: The chart database; a score on a chart it does not know is counted as unmatched.
     :type index: Any
-    :returns: How many bests and plays were new, how many bests found no chart, and how many were seen.
+    :param wider: The same with the songs the official game dropped, which only a third-party score may be on.
+    :type wider: Any
+    :returns: How many bests and plays were new, how many scores found no chart, and how many were seen.
     :rtype: Dict[str, int]
     """
     now = datetime.now()
-    known = best_recorded_scores(user_id)
-    bests: List[Tuple[Any, ...]] = []
-    plays: List[Tuple[Any, ...]] = []
+    every: Dict[str, List[Tuple[Optional[float], float, str]]] = {}
+    bests: Dict[Tuple[str, str], Dict[str, Any]] = {}
     matched = 0
-    for entry, ref, accuracy in _matches(entries, index):
+    lost: Dict[Tuple[str, str], int] = {}       # the scores on a dropped song, by chart and server
+    moves = []
+    for entry, ref, accuracy in _matches(entries, wider or index):
         matched += 1
-        key = _chart_key(analyzer._normalize_official_song_name(ref.title), entry["type"], entry["tier"])
-        if key in known and accuracy <= known[key] + 0.00005:
-            continue
-        known[key] = accuracy
-        counts = entry["judgements"] or {}
-        total = sum(counts.values())
-        dx = _dx_score(counts)
+        title, own = analyzer._normalize_official_song_name(ref.title), (wider or index).own_name(ref)
+        key = _chart_key(own or title, entry["type"], entry["tier"])
+        if wider is not None and index.get(ref.key) is None:
+            lost[key, entry["server"]] = lost.get((key, entry["server"]), 0) + 1
+        if own:
+            moves.append((_chart_key(title, entry["type"], entry["tier"]), key, accuracy, entry["server"]))
+        every.setdefault(key, []).append((entry["time"] / 1000 if entry["time"] is not None else None, accuracy, entry["server"]))
         fc = _text(entry["fc"], 8)
-        moment = None
-        if entry["time"] is not None:
-            try:
-                moment = _when(datetime.fromtimestamp(entry["time"] / 1000).astimezone().isoformat(timespec="seconds"), now)
-            except (OverflowError, OSError, ValueError):
-                pass
-        if moment:
-            plays.append((key, moment, accuracy, dx, fc, "", "play", _int(3 * total, 10000), 0))
-        else:
-            bests.append((key, now.astimezone().isoformat(timespec="seconds"), accuracy, dx, fc, "", "best"))
+        best = bests.get((key, entry["server"]))
+        if best is not None and COMBO_MARKS.index(best["fc"]) > COMBO_MARKS.index(fc):
+            fc = best["fc"]         # the lamp stays from the run that earned it
+        if best is None or (accuracy, entry["time"] is not None) > (best["accuracy"], best["entry"]["time"] is not None):
+            best = bests[(key, entry["server"])] = {"accuracy": accuracy, "entry": entry}
+        best["fc"] = fc
+    if moves:
+        firsts = {(key, accuracy) for key, scores in every.items() for _, accuracy, _ in scores}
+        split_same_title(user_id, [move for move in moves if (move[0], move[2]) not in firsts])
+    name_imported_scores(user_id, every)
+    flags = server_flags(user_id, {server for _, server in bests})
+    sort_servers(user_id, flags)
+    known: Dict[str, Dict[str, float]] = {}
+    rows: Dict[str, List[Tuple[Any, ...]]] = {}
+    for (key, server), best in sorted(bests.items(), key=lambda item: -item[1]["accuracy"]):
+        if (key, server) in lost and not flags[server]:
+            matched -= lost[key, server]
+            continue
+        side = server if flags[server] else ""
+        if side not in known:
+            known[side] = {chart: held["achievement"] for chart, held in server_bests(user_id, side).items()}
+        if best["accuracy"] <= known[side].get(key, 0.0) + 0.00005:
+            continue
+        known[side][key] = best["accuracy"]
+        counts = best["entry"]["judgements"] or {}
+        played = _moment(best["entry"]["time"], now)
+        when = played or _moment(best["entry"]["added"], now) or now.astimezone().isoformat(timespec="seconds")
+        rows.setdefault(server, []).append((key, when, best["accuracy"], _dx_score(counts), best["fc"], "", "play" if played else "best",
+                                            _int(3 * sum(counts.values()), 10000), 0))
     # a profile followed by its public name may be anybody's, so its scores are marked as a file's are
-    return {"bests": record_chart_scores(user_id, bests, imported=True), "plays": record_chart_scores(user_id, plays, imported=True),
-            "unmatched": seen - matched, "seen": seen}
+    new = {kind: sum(record_chart_scores(user_id, [row for row in held if row[6] == kind], imported=True, server=server, third_party=flags[server],
+                                         only_if=(lambda connection: mythos_wanted(connection, user_id)) if server == MYTHOS else None)
+                     for server, held in rows.items()) for kind in ("best", "play")}
+    return {"bests": new["best"], "plays": new["play"], "unmatched": seen - matched, "seen": seen}
+
+
+def settle(user_id: str, gone: Iterable[Tuple[str, float]] = ()) -> Optional[CachedAnalysis]:
+    """Work out again what an account shows from its stored scores, after some of them were added, removed or changed sides.
+
+    An account with a maimai sign-in, a lapsed one too, shows what maimai DX NET last said, so there its held analysis is only dropped. One with
+    none shows its official scores, the stored copy of an earlier maimai read among them, less every score in that copy
+    that is known only from a third-party server; and when it has no official score at all, its largest server.
+
+    :param user_id: The Discord or site user id.
+    :type user_id: str
+    :param gone: Third-party scores just deleted, by chart key and percent, which the stored copy may still hold.
+    :type gone: Iterable[Tuple[str, float]]
+    :returns: The analysis now in memory; None for an account with a sign-in or with no score left.
+    :rtype: Optional[CachedAnalysis]
+    """
+    from rasmai.scraping.scraper import MaimaiRatingAnalyzer
+    forget_analysis(user_id)
+    held = get_connected_account(user_id)
+    if held is None or held.get("token"):
+        return None
+    home = home_server(user_id)
+    if home:
+        analyzer = analyzer_from_server(user_id, home)
+    else:
+        analyzer = (None if (held.get("latestSnapshot") or {}).get("server") else analyzer_from_snapshot(user_id, held)) or MaimaiRatingAnalyzer()
+        analyzer.user_id = user_id
+        index = analyzer.chart_index
+        for song in analyzer.songs:
+            song.stored = index.own_name(found) if (found := index.of(song)) else ""
+        split_shared_titles(user_id, analyzer)
+        official = server_bests(user_id)
+        elsewhere = third_party_scores(user_id) | set(gone)
+        songs = {}
+        for song in analyzer.songs:
+            # an older copy keeps a title and a level alone; where two songs share both, only the stored scores know whose this is
+            if index.with_max(chart_key(song), song.max_dx) is None and any(_chart_key(index.own_name(ref) or song.name, song.chart_type, song.difficulty_type) in official
+                   for ref in index.namesakes(chart_key(song), song.level)):
+                continue
+            key = "|".join(chart_key(song))
+            if song.accuracy <= official.get(key, {}).get("achievement", 0.0) + 0.00005 or (key, round(song.accuracy, 4)) not in elsewhere:
+                songs[key] = song
+        for key, song in songs_from_bests(analyzer, official).items():
+            if song.accuracy > (songs[key].accuracy if key in songs else 0.0) + 0.00005:
+                songs[key] = song
+        analyzer.songs = list(songs.values())
+        if not analyzer.player.name:
+            analyzer.player = PlayerInfo(name=str(held.get("kamaitachi") or ""))
+        analyzer.play_counts = load_play_counts(user_id)
+        analyzer.recorded_plays = load_recorded_plays(user_id)
+        analyzer.judgements = load_judgements(user_id)
+    if analyzer is None or not analyzer.songs:
+        profile = held.get("officialProfile") or {}
+        name = str(held.get("kamaitachi") or "") if profile.get("server") else profile.get("name")     # not the one with the server written after it
+        update_account_snapshot(user_id, {**profile, "name": name, "rating": 0, "server": ""}, {})
+        return None
+    recommendations, value_charts = rate_from_best50(analyzer)
+    persist_progress(user_id, analyzer, read=False)
+    cached = CachedAnalysis(user_id=user_id, region=analyzer.region, analyzer=analyzer, recommendations=recommendations, value_charts=value_charts)
+    cache_put(cached)
+    return cached
+
+
+def choose_sources(user_id: str, official: List[str]) -> None:
+    """Take the player's word on which servers are official, and bring everything stored into line with it.
+
+    :param user_id: The Discord or site user id.
+    :type user_id: str
+    :param official: The servers picked as official; every other one the player has is third party.
+    :type official: List[str]
+    """
+    choose_official(user_id, official)
+    read = None
+    if (get_connected_account(user_id, False) or {}).get("kamaitachi") and kamaitachi_limiter.allow(user_id):
+        # a score its old side already beat was never stored, so the profile is read again for the ones the new side lacks
+        try:
+            read, _counts = kamaitachi_account(user_id)
+        except KamaitachiError as error:
+            logger.info("the Kamaitachi profile could not be read after its sources were sorted: %s", error.kind)
+    if read is None:
+        settle(user_id)
+
+
+def accounts_joined(user_id: str) -> None:
+    """Sort every server again once a site account has moved onto this one, since what each side knew decides it for both, and work the best 50 out again."""
+    sort_servers(user_id, server_flags(user_id, [row["server"] for row in score_servers(user_id)]))
+    settle(user_id, drop_removed_mythos(user_id))
+
+
+def mythos_linked(user_id: str) -> None:
+    """Bring the official scores up to date before a Mythos profile just linked is first read: Mythos scores counted as official until now
+    leave the best 50, and a followed Kamaitachi profile is read again. Its scores stored before servers were told apart look like
+    a file's until then, and the first Mythos play would take their place as what this player's commands show."""
+    if (get_connected_account(user_id, False) or {}).get("kamaitachi"):
+        merge_followed(user_id)
+    settle(user_id)
+
+
+def remove_mythos(user_id: str) -> None:
+    """Unlink Mythos and take its scores out of everything they had reached, the best 50 of a player who counted them official included."""
+    sort_servers(user_id, {MYTHOS: True})
+    gone = third_party_scores(user_id)
+    unlink_mythos(user_id)
+    settle(user_id, gone)
 
 
 def kamaitachi_account(user_id: str, username: str = "", key: str = "") -> Tuple[Any, Dict[str, int]]:
     """Follow a Kamaitachi profile, or read again the one already followed, whatever else the account has.
 
-    An account with a working maimai sign-in goes on reading maimai DX NET: the profile's bests are merged into its history,
-    which is all an import ever did, and the profile is remembered so every refresh merges it again.
+    An account with a working maimai sign-in goes on reading maimai DX NET: the profile's scores are merged into its history,
+    and the profile is remembered so every refresh merges it again.
 
     An account with no sign-in, new or given up once it expired, takes its scores from the profile: each chart keeps the
-    better of what is stored and what the profile holds, so nothing read from maimai earlier is lost, and since no in-game
-    rating can be read the rating is the best 50 of the result.
+    better of what is stored and the best official score the profile holds, so nothing read from maimai earlier is lost, and
+    since no in-game rating can be read the rating is the best 50 of the result.
 
     Kamaitachi's own sign-in hands over a key for the profile; a profile followed by name before that sign-in existed
     is still read by name until the person connects it again.
@@ -256,69 +407,42 @@ def kamaitachi_account(user_id: str, username: str = "", key: str = "") -> Tuple
     :type key: str
     :returns: The analysis now in memory, or None for an account that still reads maimai; and what :func:`record_pbs` returns.
     :rtype: Tuple[Any, Dict[str, int]]
-    :raises KamaitachiError: As :func:`rasmai.scraping.kamaitachi.fetch_pbs` raises; ``kamaitachi`` when the profile has no
+    :raises KamaitachiError: As :func:`rasmai.scraping.kamaitachi.fetch_scores` raises; ``kamaitachi`` when the profile has no
         scores, or none Rasmai knows a chart for and nothing is stored either.
     """
-    from rasmai.bot.builders.charts import shared_index
-    from rasmai.bot.state.cache import CachedAnalysis, cache_get, cache_put, forget_analysis
-    from rasmai.bot.state.snapshots import analyzer_from_snapshot, persist_progress
+    from rasmai.bot.builders.charts import shared_index, third_party_index
     from rasmai.scraping.scraper import MaimaiRatingAnalyzer
-    from rasmai.storage.models import PlayerInfo, SongInfo
     held = get_connected_account(user_id)
     followed = not username         # no name given: the profile already followed is read again
     username = username or str((held or {}).get("kamaitachi") or "")
     key = key or kamaitachi_key(user_id)
     try:
-        body = fetch_pbs(username, key)
+        body = fetch_scores(username, key)
     except KamaitachiError as error:
         if error.kind == "relink":
             drop_kamaitachi_key(user_id)       # revoked on Kamaitachi: the account goes back to reading by name and is asked to connect again
         raise
-    entries = pb_rows(body)
+    entries = score_rows(body)
     # following makes the account when there is none, so a read that began before its account was deleted would bring it back
     if followed and not get_connected_account(user_id, False):
         raise KamaitachiError("kamaitachi", "That account has been deleted.")
     if not entries:
         raise KamaitachiError("kamaitachi", "That Kamaitachi profile has no maimai DX scores.")
-    seen = len(body.get("pbs") or [])
-    if held and held.get("token") and not held.get("sessionExpired"):
-        cached = cache_get(user_id)
-        counts = record_pbs(user_id, entries, seen, cached.analyzer if cached else MaimaiRatingAnalyzer(),
-                            cached.analyzer.chart_index if cached else shared_index())
+    index = shared_index()
+    signed_in = bool(held and held.get("token") and not held.get("sessionExpired"))
+    if not signed_in and not ((held or {}).get("latestSnapshot") or {}).get("charts") and next(_matches(entries, index), None) is None:
+        raise KamaitachiError("kamaitachi", "That profile has no maimai DX scores Rasmai recognises.")
+    # the row first: the plays, the rating point and the snapshot are all stored against it. Only a new link gives a lapsed
+    # maimai sign-in up: reading a followed profile again must not, since a sign-in is marked lapsed on a passing fault too
+    if not followed:
         follow_kamaitachi(user_id, username, REGION, key)
+    counts = record_pbs(user_id, entries, len(body.get("scores") or []), MaimaiRatingAnalyzer(), index, third_party_index())
+    gone = drop_removed_mythos(user_id)
+    if signed_in:
         if counts["bests"] or counts["plays"]:
             forget_analysis(user_id)        # rebuilt on the next ask, with the new scores in its history
         return None, counts
-    analyzer = (analyzer_from_snapshot(user_id, held) if held else None) or MaimaiRatingAnalyzer()
-    index = analyzer.chart_index
-    best = {_chart_key(song.name, song.chart_type, song.difficulty_type): song for song in analyzer.songs}
-    for entry, ref, accuracy in _matches(entries, index):
-        name = analyzer._normalize_official_song_name(ref.title)
-        chart = _chart_key(name, entry["type"], entry["tier"])
-        if chart not in best or accuracy > best[chart].accuracy:
-            best[chart] = SongInfo(name=name, chart_type=entry["type"], difficulty_type=entry["tier"], accuracy=accuracy, level=ref.level,
-                                 difficulty=ref.constant, fc_status=_text(entry["fc"], 8), dx_score=_dx_score(entry["judgements"] or {}),
-                                 is_new=False)
-    if not best:
-        raise KamaitachiError("kamaitachi", "That profile has no maimai DX scores Rasmai recognises.")
-    # the row first: the plays, the rating point and the snapshot are all stored against it
-    follow_kamaitachi(user_id, username, REGION, key)
-    counts = record_pbs(user_id, entries, seen, analyzer, index)
-    analyzer.user_id = user_id
-    analyzer.songs = list(best.values())
-    if not analyzer.player.name:
-        analyzer.player = PlayerInfo(name=username)
-    analyzer.play_counts = load_play_counts(user_id)
-    analyzer.recorded_plays = load_recorded_plays(user_id)
-    analyzer.judgements = load_judgements(user_id)
-    analyzer.generate_recommendations()
-    # read off the first pass and analysed again, since what is worth playing depends on the rating
-    analyzer.player.rating = analyzer.best50.total
-    recommendations, value_charts = analyzer.generate_recommendations()
-    persist_progress(user_id, analyzer)
-    cached = CachedAnalysis(user_id=user_id, region=analyzer.region, analyzer=analyzer, recommendations=recommendations, value_charts=value_charts)
-    cache_put(cached)
-    return cached, counts
+    return settle(user_id, gone), counts
 
 
 def merge_followed(user_id: str) -> None:

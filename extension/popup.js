@@ -11,6 +11,8 @@ const forWho = document.getElementById("for");
 let tab = null;
 const linkField = document.getElementById("link");
 let way = "copy";
+// which account the link in the box is after; only an /api/link check ever moves it off the gateway's
+let want = "sega";
 let link = null;
 let typing;
 let busy = false;
@@ -39,16 +41,18 @@ function say(text, bad = false, href = "") {
 }
 
 function showCard(state, cookie) {
+  const from = source(want);
   card.dataset.state = state;
+  document.getElementById("kind").textContent = want === "mythos" ? "Mythos sign-in" : "Aime sign-in";
   document.getElementById("badge").textContent = { found: "signed in", none: "not signed in", sent: "sent", unknown: "not checked" }[state];
   const until = document.getElementById("until");
   until.textContent = "";
   if (state === "none") {
     const a = document.createElement("a");
-    a.href = GATEWAY_LOGIN;
+    a.href = from.login;
     a.target = "_blank";
     a.rel = "noopener";
-    a.textContent = "Sign in on the maimai site";
+    a.textContent = `Sign in on ${from.where}`;
     until.append(a);
   } else if (cookie?.expirationDate) {
     until.textContent = `Expires ${new Date(cookie.expirationDate * 1000).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}`;
@@ -57,7 +61,7 @@ function showCard(state, cookie) {
 
 async function peek() {
   try {
-    if (!(await api.permissions.contains({ origins: [`https://${GATEWAY_HOST}/*`] }))) return;
+    if (!(await api.permissions.contains({ origins: [origin(want)] }))) return;
     const [active] = await api.tabs.query({ active: true, currentWindow: true });
     const cookie = await signIn(active?.id);
     showCard(cookie ? "found" : "none", cookie);
@@ -96,6 +100,9 @@ async function inPage(value) {
 }
 
 async function look() {
+  // the in-page ways stay on the gateway: any site can put a form on its page, but only a checked /api/link
+  // whose grant Rasmai signed is ever told a Mythos session
+  want = "sega";
   [tab] = await api.tabs.query({ active: true, currentWindow: true });
   const { host, origin, protocol, hostname } = new URL(tab?.url || "about:blank");
   let found = null;
@@ -119,6 +126,11 @@ async function look() {
 async function readLink() {
   lastRead = linkField.value.trim();
   link = null;
+  if (want !== "sega") {
+    // before anything shows the Copy button again, which must never act on a Mythos session
+    want = "sega";
+    showCard("unknown");
+  }
   say("");
   if (!linkField.value.trim()) return look();
   const url = linkUrl(linkField.value);
@@ -145,9 +157,20 @@ async function readLink() {
     }
     showWho(await bot(data.grant, url.origin));
     if (url.href !== linkUrl(linkField.value)?.href) return;
+    // a Mythos session is every cookie of its site, so unlike the gateway's one value it never goes to a site nobody vouches for
+    if (data.want === "mythos" && !known) {
+      lead.textContent = "Only a verified bot can ask for your Mythos sign-in.";
+      return;
+    }
+    // only past the last check on the box, so a link the person replaced mid-check cannot leave its account behind
+    want = data.want === "mythos" ? "mythos" : "sega";
     link = { url };
     forWho.textContent = known && typeof data.for === "string" && data.for ? `For ${data.for.slice(0, 48)}` : "";
-    lead.textContent = "";
+    lead.textContent = want === "mythos" ? "Sends only your Mythos sign-in." : "";
+    button.textContent = want === "mythos" ? "Link Mythos" : "Send";
+    // a Mythos session is a whole Cookie header: there is nowhere to paste it, so it is not put on the clipboard
+    copyButton.hidden = want === "mythos";
+    showCard("unknown");
     button.disabled = false;
   } catch {
     lead.textContent = "Couldn't reach it.";
@@ -155,7 +178,7 @@ async function readLink() {
 }
 
 async function sendToLink(link, value) {
-  const done = await handOver(link.url, value);
+  const done = await handOver(link.url, value, want);
   if (!done.ok) return say(done.error, true);
   say(`Linked${done.player ? ` as ${done.player}` : ""}.`);
   linkField.value = "";
@@ -164,14 +187,16 @@ async function sendToLink(link, value) {
 }
 
 async function signedIn() {
-  // Firefox: permissions.request has to be the first await of a click
-  if (!(await api.permissions.request({ origins: [`https://${GATEWAY_HOST}/*`] }))) {
-    say("It needs permission to read your maimai sign-in.", true);
+  const from = source(want);
+  // Firefox: permissions.request has to be the first await of a click. Mythos is asked for only here, and only for a
+  // link that asked for it, so nobody who never links Mythos is made to grant it.
+  if (!(await api.permissions.request({ origins: [origin(want)] }))) {
+    say(`It needs permission to read your ${from.account} sign-in.`, true);
     return null;
   }
-  const cookie = await signIn(tab?.id);
+  const cookie = await signIn(tab?.id, want);
   showCard(cookie ? "found" : "none", cookie);
-  if (!cookie) say("Not signed in.", true, GATEWAY_LOGIN);
+  if (!cookie) say(`Not signed in on ${from.where}.`, true, from.login);
   return cookie ?? null;
 }
 

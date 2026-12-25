@@ -89,7 +89,7 @@ async def ensure_play_counts(cached: Optional[CachedAnalysis], refs: List[ChartR
             continue
         if a.play_counts.get(chart_key(song), 0) > 0:
             continue
-        wanted.setdefault(song.official_idx, (song.official_idx, song.name, (song.chart_type or "std").lower()))
+        wanted.setdefault(song.official_idx, (song.official_idx, song.stored or song.name, (song.chart_type or "std").lower()))
     if not wanted:
         return
     try:
@@ -121,9 +121,10 @@ def last_play(cached: Optional[CachedAnalysis], ref: ChartRef) -> Optional[Dict[
         return None
     from rasmai.bot.builders.history import recent_plays
     from rasmai.bot.builders.charts.index import loose_key
-    wanted = loose_key(ref.title, ref.chart_type, ref.difficulty)
+    index = cached.analyzer.chart_index
+    wanted, own = loose_key(ref.title, ref.chart_type, ref.difficulty), index.own_name(ref)
     for play in recent_plays(cached):
-        if loose_key(play["title"], play["chart_type"], play["difficulty"]) == wanted:
+        if loose_key(play["title"], play["chart_type"], play["difficulty"]) == wanted and index.own_name(index.get(play["key"]) or ref) == own:
             return play
     return None
 

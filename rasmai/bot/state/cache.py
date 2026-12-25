@@ -1,10 +1,11 @@
+from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from typing import List, Dict, Optional, Tuple, Any
 
 from rasmai.config import ANALYSIS_CACHE_MAX
 from rasmai.engine import analysis
-from rasmai.storage.db import holiday_now
+from rasmai.storage.db import holiday_now, home_view
 from rasmai.storage.models import Recommendation
 from rasmai.scraping.scraper import MaimaiRatingAnalyzer
 
@@ -167,14 +168,22 @@ class CachedAnalysis:
         return plan
 
 
-_analysis_cache: Dict[str, CachedAnalysis] = {}
+# The third-party server a reply is about, "" for the player's own scores. A command's `server` option sets it, and a view's
+# check sets it again when one of its buttons is pressed; work done behind a reply has none and so is about the player's own.
+VIEWING: ContextVar[str] = ContextVar("rasmai_server", default="")
+
+_analysis_cache: Dict[str, CachedAnalysis] = {}     # by user id, with the server after it for one of a third-party server
+
+
+def _slot(user_id: str) -> str:
+    return f"{user_id}|{VIEWING.get()}" if VIEWING.get() else user_id
 
 
 def cache_get(user_id: str) -> Optional[CachedAnalysis]:
-    cached = _analysis_cache.get(user_id)
+    cached = _analysis_cache.get(_slot(user_id))
     if cached and datetime.now() - cached.created < ANALYSIS_TTL:
         return cached
-    _analysis_cache.pop(user_id, None)
+    _analysis_cache.pop(_slot(user_id), None)
     return None
 
 
@@ -184,12 +193,34 @@ def cache_put(cached: CachedAnalysis) -> None:
     now = datetime.now()
     for user_id in [k for k, v in list(_analysis_cache.items()) if now - v.created >= ANALYSIS_TTL]:   # list(): one step, so another thread's put cannot change it mid-walk
         _analysis_cache.pop(user_id, None)
-    _analysis_cache[cached.user_id] = cached
+    _analysis_cache[_slot(cached.user_id)] = cached
     while len(_analysis_cache) > ANALYSIS_CACHE_MAX:
         oldest = min(list(_analysis_cache.items()), key=lambda item: item[1].created)[0]
         _analysis_cache.pop(oldest, None)
 
 
+def _slots(user_id: str) -> List[str]:
+    return [key for key in list(_analysis_cache) if key == user_id or key.startswith(f"{user_id}|")]
+
+
+def answer_held(user_id: str, server: str) -> bool:
+    """Whether a command about to run can answer without a read of maimai DX NET, asked before its options are read.
+
+    :param user_id: The Discord user id.
+    :type user_id: str
+    :param server: The third-party server the command names, or "" for none.
+    :type server: str
+    :rtype: bool
+    """
+    fresh = {key for key in _slots(user_id) if (held := _analysis_cache.get(key)) and datetime.now() - held.created < ANALYSIS_TTL}
+    if server or user_id in fresh or not fresh:
+        return bool(fresh)
+    # only a third-party server's is held: enough for somebody whose own scores those are, while a player with a maimai sign-in still has to be read
+    home = home_view(user_id)
+    return bool(home) and f"{user_id}|{home}" in fresh
+
+
 def forget_analysis(user_id: str) -> None:
-    _analysis_cache.pop(user_id, None)
+    for key in _slots(user_id):
+        _analysis_cache.pop(key, None)
 

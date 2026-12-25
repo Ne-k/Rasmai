@@ -83,6 +83,14 @@ export type BetaFeature = {
 
 export type Beta = { on: Record<string, boolean>; features: BetaFeature[] };
 
+/** A server's name is free text written by third parties. */
+export type Source = { server: string; official: boolean; charts: number; fixed: boolean };
+/** The best score on each chart from one source; `playedAt` is "" where Kamaitachi has no time for it, `official` the best official score elsewhere. */
+export type SourceCharts = {
+  total: number;
+  charts: { title: string; type: string; difficulty: string; level: string; cover: string; achievement: number; fc: string; playedAt: string; official: number | null }[];
+};
+
 export type Overview = {
   user: DiscordUser;
   linked: boolean;
@@ -95,6 +103,8 @@ export type Overview = {
   kamaitachi?: string;
   /** Whether the profile was linked through Kamaitachi's own sign-in, rather than followed by its name alone. */
   kamaitachiKeyed?: boolean;
+  /** Each server Kamaitachi hands over scores from, most charts first. */
+  sources?: Source[];
   /** Whether a map of the areas was ever read for the account. */
   hasAreas?: boolean;
   profile?: { name: string; rating: number; dan: string; title: string; totalPlayCount: number; updatedAt: string; nameplate?: string };

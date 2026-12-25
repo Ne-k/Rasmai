@@ -1,6 +1,6 @@
 from concurrent.futures import Future, TimeoutError as NotYet
 from datetime import datetime, timedelta
-from typing import Dict, List, Optional, Tuple, Any
+from typing import Dict, List, Optional, Tuple
 import itertools
 import logging
 import math
@@ -11,6 +11,7 @@ import time
 from rasmai.bot.state.cache import CachedAnalysis, cache_get, cache_put
 from rasmai.bot.state.snapshots import analyzer_from_snapshot
 from rasmai.bot.tasks.chart_db import resolve_unknown_later
+from rasmai.engine.analysis import song_key
 from rasmai.config import ANALYSIS_BUILDS, ANALYSIS_CACHE_MAX, ANALYSIS_WAIT
 from rasmai.storage.db import get_connected_account
 
@@ -176,5 +177,4 @@ def warm_recent() -> None:
         logger.exception("warming analyses after the restart failed")
 
 
-def _chart_key(song: Any) -> Tuple[str, str, str]:
-    return (str(song.name).casefold(), (song.chart_type or "std").lower(), (song.difficulty_type or "").lower())
+_chart_key = song_key

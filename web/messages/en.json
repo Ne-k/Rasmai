@@ -236,7 +236,7 @@
     "touchSpeed": "touch speed",
     "unlink": "unlink",
     "unlinkAsk": "unlink maimai account…",
-    "unlinkHint": "Deletes your maimai session, scores, history and play counts. You stay signed in with Discord here.",
+    "unlinkHint": "Deletes your maimai session, scores, history and play counts. You stay signed in with Discord here. A linked Mythos account stays; remove it with /accounts in Discord.",
     "unlinkYes": "yes, unlink and delete"
   },
   "cols": {
@@ -934,7 +934,11 @@
         "c01": {
           "c01_login": {
             "name": "/login",
-            "what": "Links your maimai account. Every other command needs it, and you only do it once. You get a link to a setup page, and it takes about a minute. International accounts link on a computer: with the Aime sign-in helper extension, or by pasting one value from the Aime gateway. For a Japan account, run <code>/login region:Japan</code> and sign in with your SEGA ID. For Kamaitachi scores, run <code>/login region:Kamaitachi</code> and press the button in its reply to approve Rasmai on Kamaitachi. Chinese version accounts can't be linked yet."
+            "what": "Links your maimai account. Every other command needs it, and you only do it once. You get a link to a setup page, and it takes about a minute. International accounts link on a computer: with the Aime sign-in helper extension, or by pasting one value from the Aime gateway. For a Japan account, run <code>/login region:Japan</code> and sign in with your SEGA ID. For Kamaitachi scores, run <code>/login region:Kamaitachi</code> and press the button in its reply to approve Rasmai on Kamaitachi. For Mythos, run <code>/login region:Mythos</code> and enter the access code from your Mythos card. Chinese version accounts can't be linked yet."
+          },
+          "c01b_accounts": {
+            "name": "/accounts",
+            "what": "Everything you have linked, and which scores count as official."
           },
           "c02_help": {
             "name": "/help",
@@ -956,23 +960,23 @@
         "c01": {
           "c01_analyze": {
             "name": "/analyze",
-            "args": "[challenge] [level]",
-            "what": "Your grind list. Each row has a chart, the score to aim for and your <odds>odds</odds> of getting it. <code>challenge</code> changes the targets. Easier lands about half the time, balanced one in four, challenging one in six and long shots one in ten. <code>level</code> limits it to a level like <code>13+</code>, a <constant>constant</constant> like <code>13.2</code>, or a range like <code>13.0-13.4</code>."
+            "args": "[challenge] [level] [server]",
+            "what": "Your grind list. Each row has a chart, the score to aim for and your <odds>odds</odds> of getting it. <code>challenge</code> changes the targets. Easier lands about half the time, balanced one in four, challenging one in six and long shots one in ten. <code>level</code> limits it to a level like <code>13+</code>, a <constant>constant</constant> like <code>13.2</code>, or a range like <code>13.0-13.4</code>. <code>server</code> shows a third-party server like Mythos instead."
           },
           "c02_plan": {
             "name": "/plan",
-            "args": "[target] [difficulty] [min_level]",
-            "what": "Plans a route to a rating you pick. You get a list of targets that add up to it, with the odds for each and a running total."
+            "args": "[target] [difficulty] [min_level] [server]",
+            "what": "Plans a route to a rating you pick. You get a list of targets that add up to it, with the odds for each and a running total. <code>server</code> shows a third-party server like Mythos instead."
           },
           "c03_session": {
             "name": "/session",
-            "args": "[credits]",
-            "what": "Tell it how many credits you have. Each one goes where gain times odds is highest, with warm-ups first. A chart only repeats if you missed it the first time."
+            "args": "[credits] [server]",
+            "what": "Tell it how many credits you have. Each one goes where gain times odds is highest, with warm-ups first. A chart only repeats if you missed it the first time. <code>server</code> shows a third-party server like Mythos instead."
           },
           "c04_new": {
             "name": "/new",
-            "args": "[difficulty] [level] [focus]",
-            "what": "Charts you've never played that fit your level, with a guess at what you'd score first try. <code>focus</code> leans the list toward a <trait>trait</trait> you're weak or strong at."
+            "args": "[difficulty] [level] [focus] [server]",
+            "what": "Charts you've never played that fit your level, with a guess at what you'd score first try. <code>focus</code> leans the list toward a <trait>trait</trait> you're weak or strong at. <code>server</code> shows a third-party server like Mythos instead."
           },
           "c05_random": {
             "name": "/random",
@@ -986,7 +990,8 @@
         "c01": {
           "c01_b50": {
             "name": "/b50",
-            "what": "The 50 charts that make up your rating, 15 from the <newpool>new pool</newpool> and 35 from the <oldpool>old pool</oldpool>."
+            "args": "[server]",
+            "what": "The 50 charts that make up your rating, 15 from the <newpool>new pool</newpool> and 35 from the <oldpool>old pool</oldpool>. <code>server</code> shows a third-party server like Mythos instead."
           },
           "c02_chart": {
             "name": "/chart",
@@ -1000,8 +1005,8 @@
           },
           "c04_recent": {
             "name": "/recent",
-            "args": "[play]",
-            "what": "Your recent sessions, every play, your new bests and what counted for rating. <code>play:1</code> opens one play with every <judgement>judgement</judgement> and how much it cost you."
+            "args": "[play] [server]",
+            "what": "Your recent sessions, every play, your new bests and what counted for rating. <code>play:1</code> opens one play with every <judgement>judgement</judgement> and how much it cost you. <code>server</code> shows a third-party server like Mythos instead."
           },
           "c05_dxscore": {
             "name": "/dxscore",
@@ -1026,7 +1031,8 @@
         "c01": {
           "c01_profile": {
             "name": "/profile",
-            "what": "Your skill level based on your own results. It shows your <curve>curve</curve>, the constant you're comfortable at, the hardest chart you've gotten an S on, and how accurate the predictions have been lately."
+            "args": "[server]",
+            "what": "Your skill level based on your own results. It shows your <curve>curve</curve>, the constant you're comfortable at, the hardest chart you've gotten an S on, and how accurate the predictions have been lately. <code>server</code> shows a third-party server like Mythos instead."
           },
           "c02_profile": {
             "name": "/profile",
@@ -1066,7 +1072,8 @@
         "c01": {
           "c01_refresh": {
             "name": "/refresh",
-            "what": "Gets your scores from maimai DX NET right now. You rarely need it: every command already checks for new plays."
+            "args": "[server]",
+            "what": "Gets your scores from maimai DX NET right now. You rarely need it: every command already checks for new plays. <code>server</code> reads a third-party server like Mythos instead."
           },
           "c02_export": {
             "args": "[json|csv]",
@@ -1132,6 +1139,7 @@
           "i12": "<b>Your settings</b> from <code>/settings</code>: default layout, default targets and difficulty, the note and touch speeds for chart videos, and opt-ins that are <b>off unless you turn them on</b>: letting other people run <code>/compare</code> against your stored scores, appearing on <code>/leaderboard</code> in servers you share with the bot, a public profile link (below), a daily read of your recent-plays page (below) and a Discord message about what that read found. With the compare, leaderboard and profile options off, nobody else can see anything about your account through Rasmai.",
           "i13": "<b>One-time login codes</b>, stored only as hashes, with the name of the account they were made for (such as your Discord name), which the extension's approval window shows. They work once, expire after 10 minutes and are deleted within a day.",
           "i07b": "<b>Scores from Kamaitachi.</b> If you connect Kamaitachi (from the link step, <code>/login region:Kamaitachi</code> or the dashboard's <b>connect Kamaitachi</b> button), you approve Rasmai on Kamaitachi (kamai.tachi.ac) and Kamaitachi gives Rasmai a key for your profile. Rasmai keeps the key encrypted with your account, beside your Kamaitachi username, and uses it only to read your maimai DX scores, when you connect and each time your scores are refreshed. Nothing else about you is sent. A profile followed by username before connecting existed is still read from its public scores until you connect it. The bests and plays go into your history. Stopping following removes the key, you can revoke it on Kamaitachi at any time, and all of it is deleted with your account.",
+          "i07c": "<b>Your Mythos account, if you link one.</b> Rasmai swaps the access code you enter for a Mythos sign-in and doesn't keep the code. It keeps the sign-in, encrypted, with your Mythos player name and the plays it reads from Mythos, and uses it only to read those plays. If you link with the browser extension instead, it sends that sign-in from your browser. Mythos scores stay out of your rating, best 50 and public profile.",
           "i06b": "<b>Anonymous statistics.</b> Rasmai counts your best score on each chart and your rating together with every other linked account's, to work out how often the people who play a chart get an SS compared with players of their rating on charts of the same level. This is on for every linked account unless you switch off <b>Count my scores in anonymous statistics</b> in the public profile box on the dashboard's Account tab. Your choice is kept with your settings. There is no separate copy on disk: the bot reads your stored scores into memory and rebuilds the count once an hour. A chart's page on the site and the bot show only totals: how many players have played the chart, how many of them got an SS and how many would be expected to. They never show a name, an account ID or any one person's score, and show nothing at all for a chart too few players have played to hide who they are. The per-chart totals also nudge the score Rasmai expects on a chart you haven't played yet: a chart most players find harder than its level is expected a little lower, for everyone. That moves predictions, recommendations and plans, never your rating, and it uses only the totals, never one person's scores. Switching it off only stops your scores counting toward other people's results.",
           "i14": "<b>Server news subscriptions.</b> When a server manager sets up <code>/news subscribe</code>, Rasmai keeps the server and channel IDs, which accounts that channel gets (including any public Bluesky or X account a manager added), and the webhook URL it made there. Rasmai encrypts the webhook URL in the database and only decrypts it to post. Rasmai deletes all of it when the channel is stopped with <code>/news unsubscribe</code> or has every account unticked, when the webhook or channel gets deleted, or when the bot leaves the server. Nothing about the people in the server is kept.",
           "i15": "<b>Apps you register.</b> If you make an app on developers.{site}, Rasmai keeps its name, description, website and privacy policy addresses, redirect addresses and picture, a one-way hash of its client secret, and your Discord handle, which players see as the app's maker. They stay until you delete the app or your account. Unlinking only maimai on the dashboard's Account tab keeps them.",
@@ -1192,6 +1200,7 @@
           "i03b": "<b>The support server.</b> If you join Rasmai's support server on Discord, what you post there can be read by its members and is subject to <discord>Discord's privacy policy</discord>. Don't post your login link, SEGA ID or password. Rasmai itself sends that server nothing about you.",
           "i03c": "<b>Apps you approve.</b> When you approve an app in the extension's approval window, the app gets your maimai sign-in and can use it as you on maimai DX NET. What it does with it is up to the app and its own privacy policy, which the window links to when the app has one. Rasmai sends it only the sign-in, when that runs out, and an ID that is different for every app.",
           "i02c": "<b>Kamaitachi</b>, only if you connect it or upload its file yourself. Connecting sends you to <kamaitachi>kamai.tachi.ac</kamaitachi> to approve Rasmai, and Rasmai then reads your scores there with the key Kamaitachi gives it. Scores you upload there are under Kamaitachi's own policy, not this one.",
+          "i02e": "<b>Mythos</b>, only if you link it. Rasmai sends solips.app, the site that shows Mythos scores, your access code once and then your sign-in each time it reads your plays.",
           "i02d": "<b>The news sources.</b> <code>/news</code> reads public posts from Bluesky, and from X through public Nitter mirrors. Japanese posts are translated by a model running on the bot's own machine if one is set up, or by Google Translate if not. Nothing about you or your server is sent to any of them."
         }
       },
@@ -1200,7 +1209,7 @@
         "p02": "Replies Rasmai posted in Discord stay in Discord. Delete them there if you want them gone.",
         "title": "How long it is kept, and how to delete it",
         "u01": {
-          "i01": "<b>Yourself, at once.</b> Run <code>/delete-account</code> in Discord, or press <b>unlink</b> on the dashboard's Account tab. Either immediately deletes your session key or SEGA ID sign-in, profile, profile link, stored scores, play history, judgement details, area progress, rating readings, settings, beta feedback, play-count cache, any login codes, the favorites agreement and the list of songs Rasmai added. Your dashboard sign-in cookie stays until you sign out or it expires, and it only holds your Discord ID and name.",
+          "i01": "<b>Yourself, at once.</b> Run <code>/delete-account</code> in Discord, or press <b>unlink</b> on the dashboard's Account tab. Either immediately deletes your session key or SEGA ID sign-in, profile, profile link, stored scores, play history, judgement details, area progress, rating readings, settings, beta feedback, play-count cache, any login codes, the favorites agreement and the list of songs Rasmai added. If you linked Mythos, <code>/delete-account</code> deletes that too. <b>Unlink</b>, and the automatic deletion above, leave a Mythos link that still works, and its scores, until you remove it with <code>/accounts</code>. Your dashboard sign-in cookie stays until you sign out or it expires, and it only holds your Discord ID and name.",
           "i02": "<b>How it is deleted.</b> The same way however it happens: by you, by the operator, or automatically after 30 days. Rasmai removes every row stored under your Discord account and overwrites its space in the database file, so it can't be read back out of the file, then writes back and empties the database's change log straight after. Any copy the bot is holding in memory is dropped at the same moment, and so is your data in the one backup copy the server keeps from a past database upgrade, and in any debugging copies the operator has switched on. Once it is gone it can't be restored.",
           "i03": "<b>By contact.</b> If you cannot use either, for example because you no longer have access to the Discord account, or you want everything about you removed including any record that you were ever linked, write to {contact}. Say which Discord account or maimai player name the data belongs to. The operator deletes it by hand, normally within a few days, and replies when it is done. The same address handles a request for a copy of what is stored, though <code>/export</code> and the dashboard's <b>download JSON</b> button give you that at any time."
         }
@@ -1208,7 +1217,7 @@
       "security": {
         "title": "Security",
         "u01": {
-          "i01": "Stored sign-ins (session keys, and Japan accounts' SEGA IDs and passwords) are encrypted with AES-256-GCM, which also detects any change to a stored value. The 256-bit key is derived with scrypt from a secret that lives only on the server, never in the database. Each sign-in is tied to its own account, so a copy moved onto another account can't be opened.",
+          "i01": "Stored sign-ins (session keys, Mythos sign-ins, and Japan accounts' SEGA IDs and passwords) are encrypted with AES-256-GCM, which also detects any change to a stored value. The 256-bit key is derived with scrypt from a secret that lives only on the server, never in the database. Each sign-in is tied to its own account, so a copy moved onto another account can't be opened.",
           "i02": "When a sign-in is replaced or deleted, the old copy is overwritten in the database file, not just marked free. Sign-ins stored under the older encryption were re-encrypted the same way.",
           "i03": "A Japan account's SEGA ID and password are only ever sent to maimaidx.jp, over HTTPS, to sign in. They are never shown back to you or anyone else, never written to a log and never included in <code>/export</code>.",
           "i04": "Login links are single-use, tied to your Discord account, and expire after ten minutes.",
@@ -1679,6 +1688,9 @@
     "phones": "<b>On a phone?</b> iPhone and iPad can't link yet. On Android, use the extension in Firefox or the Lemur browser. Or open your link on a computer.",
     "keepsIntl": "<b>What Rasmai keeps.</b> Only your sign-in value, encrypted. <code>/delete-account</code> deletes it.",
     "stuckIntl": "<b>Stuck?</b> If the link expired, run <code>/login</code> again. A Japan account uses <code>/login region:Japan</code>. Chinese-version accounts can't be linked yet.",
+    "mythosTitle": "Link your <em>Mythos</em> account.",
+    "mythosBody": "Add the <b>Aime sign-in helper</b> to <chrome>Chrome</chrome> or <firefox>Firefox</firefox> and sign in at <site>solips.app</site>. Then open the helper and paste your link into it.",
+    "mythosKeeps": "<b>What Rasmai keeps.</b> Only the Mythos sign-in, encrypted, and the scores it reads. Remove it any time from <code>/accounts</code> in Discord.",
     "helperCopy": "copy my link",
     "helperCopied": "✓ copied"
   },
@@ -1885,7 +1897,16 @@
     "byName": "<b>{name}</b> was linked by username, before Kamaitachi sign-in was available. Connect again so Rasmai reads your scores with your approval instead of from your public profile.",
     "connected": "Kamaitachi is connected. Rasmai has read <b>{name}</b>'s scores and reads them again every time you refresh.",
     "connectedSignedOut": "Kamaitachi is connected to your Rasmai account, and Rasmai has read your scores. Sign in to see them here, or go back to Discord.",
-    "linkHint": "This opens kamai.tachi.ac, where you approve Rasmai, and brings you back here with your scores. Your rating becomes your best 50. You can link maimai later."
+    "linkHint": "This opens kamai.tachi.ac, where you approve Rasmai, and brings you back here with your scores. Your rating becomes your best 50. You can link maimai later.",
+    "sourcesSub": "which scores count as official",
+    "sourcesHint": "maimai DX NET scores always count. Rasmai sorted the rest, so fix any it got wrong. Third-party scores stay out of your rating, best 50 and history, and only help predict your scores.",
+    "sourceCharts": "{n, plural, one {# chart} other {# charts}}",
+    "sourceShow": "show {server} charts",
+    "sourceHelp": "Your best score on each chart from here. Think back to where you were playing at these times.",
+    "sourceOfficial": "Official best",
+    "sourcePlayed": "Played",
+    "sourceNoTime": "no time given",
+    "sourceLatest": "The latest {n} of {total}."
   },
   "cohort": {
     "observed": "SS or better by {rate} of {n, plural, one {# player} other {# players}}, {expected} expected for its level",

@@ -157,6 +157,8 @@ def public_payload(slug: str) -> Optional[Dict[str, Any]]:
 
     profile = account.get("officialProfile") or {}
     snapshot = account.get("latestSnapshot") or {}
+    if profile.get("server") or snapshot.get("server"):
+        return None         # nothing but third-party scores, and a public profile is an official one
     charts = snapshot_charts(snapshot)
     shows = {name: bool(prefs.get(f"public_{name}")) for name in PUBLIC_SECTIONS}
     payload: Dict[str, Any] = {
@@ -189,13 +191,14 @@ def public_payload(slug: str) -> Optional[Dict[str, Any]]:
         }
     if shows["recent"]:
         recent = []
-        for play in (load_play_history(user_id, RECENT_ON_SHOW) or []):
+        for play in (load_play_history(user_id, RECENT_ON_SHOW, "") or []):
             parts = (str(play.get("key") or "").split("|") + ["", "", ""])[:3]
-            recent.append({"title": parts[0], "type": parts[1] or "std", "difficulty": parts[2],
+            chart = covers.get(tuple(parts)) if covers is not None else None
+            recent.append({"title": chart.title if chart else parts[0], "type": parts[1] or "std", "difficulty": parts[2],
                            "achievement": round(float(play.get("achievement") or 0), 4),
                            "rank": rank_for(float(play.get("achievement") or 0)),
                            "day": str(play.get("played_at") or "")[:10],
-                           "cover": _cover_for(covers, parts[0], parts[1], parts[2])})
+                           "cover": chart.cover if chart else ""})
         payload["recent"] = recent
     if shows["traits"]:
         payload["traits"], payload["traitAxes"], payload["traitFamilies"] = _traits_on_show(user_id, account)
@@ -238,10 +241,10 @@ def _covers() -> Optional[Any]:
         return None
 
 
-def _cover_for(covers: Optional[Any], title: str, chart_type: str, difficulty: str) -> str:
+def _cover_for(covers: Optional[Any], title: str, chart_type: str, difficulty: str, level: str = "", max_dx: int = 0) -> str:
     if covers is None:
         return ""
-    chart = covers.get((str(title), (chart_type or "std").lower(), (difficulty or "").lower()))
+    chart = covers.get((str(title), (chart_type or "std").lower(), (difficulty or "").lower()), level, max_dx=max_dx)
     return str(getattr(chart, "cover", "") or "") if chart else ""
 
 
@@ -252,7 +255,8 @@ def _charts_on_show(rows: List[Dict[str, Any]], covers: Optional[Any]) -> List[D
         "constant": round(float(row.get("constant") or row.get("difficulty") or 0), 1),
         "accuracy": round(float(row.get("accuracy") or 0), 4), "rank": rank_for(float(row.get("accuracy") or 0)),
         "rating": int(row.get("rating") or 0), "fc": str(row.get("fc_status") or ""), "fs": str(row.get("fs_status") or ""),
-        "cover": _cover_for(covers, row.get("name") or "", str(row.get("chart_type") or ""), str(row.get("difficulty_type") or "")),
+        "cover": _cover_for(covers, row.get("name") or "", str(row.get("chart_type") or ""), str(row.get("difficulty_type") or ""),
+                            str(row.get("level") or ""), int(row.get("max_dx") or 0)),
     } for row in rows]
 
 

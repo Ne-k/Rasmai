@@ -26,8 +26,7 @@ def entry_note(cached: CachedAnalysis, ref: ChartRef, song: Any) -> str:
         return ""
     is_new = bool(a.current_version) and ref.version == a.current_version
     pool = a.best50.pool_for(is_new)
-    key = chart_key(song) if song is not None else ref.key
-    if key in pool.in_pool:
+    if song is not None and a.best50.holds(song):
         return IN_BEST
     if pool.headroom() > 0:
         return "any score counts (open slot)"

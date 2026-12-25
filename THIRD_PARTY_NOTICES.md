@@ -42,7 +42,7 @@ SOFTWARE.
 
 ## dxrating
 
-Song aliases and per-version chart constants are read from `packages/dxdata/dxdata.json` in https://github.com/gekichumai/dxrating (`rasmai/scraping/dxdata.py`).
+Song aliases, per-version chart constants, music ids, Utage titles and the charts the official game removed are read from `packages/dxdata/dxdata.json` in https://github.com/gekichumai/dxrating, and the jackets of removed songs from dxrating.net (`rasmai/scraping/dxdata.py`).
 
 ```
 MIT License

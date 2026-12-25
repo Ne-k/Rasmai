@@ -2,7 +2,7 @@ from dataclasses import dataclass
 import math
 from typing import Any, Dict, FrozenSet, Iterable, List, Optional, Tuple
 
-from rasmai.engine.analysis import ChartIndex, ChartRef, DIFFICULTY_ORDER
+from rasmai.engine.analysis import ChartIndex, ChartRef, DIFFICULTY_ORDER, song_key
 from rasmai.engine.analysis.planning.predict import chart_prediction
 from rasmai.engine.analysis.rating import ACHIEVEMENT_CAP, Spread, _normal_cdf, odds_of
 
@@ -196,7 +196,7 @@ def _best_scores(songs: Iterable[Any], index: ChartIndex) -> Dict[int, Any]:
         difficulty = str(song.difficulty_type or "").lower()
         if difficulty not in DIFFICULTY_ORDER:
             continue          # utage has no plate
-        chart = index.get((str(song.name), str(song.chart_type or "std").lower(), difficulty), getattr(song, "level", None))
+        chart = index.of(song)
         if chart is None:
             continue
         held = best.get(id(chart))
@@ -392,7 +392,7 @@ def plate_missing(songs: Iterable[Any], index: ChartIndex, key: str, goal: str, 
     odds: Dict[int, Optional[float]] = {}
     for chart, score in missing:
         accuracy = float(score.accuracy or 0) if score is not None else 0.0
-        chart_id = (str(score.name).casefold(), str(score.chart_type or "std").lower(), str(score.difficulty_type).lower()) if score is not None else chart.key
+        chart_id = song_key(score) if score is not None else chart.key
         guess = _expect(profile, chart_id, chart.constant, accuracy, score is not None)
         odds[id(chart)] = chance(goal, *guess, centre) if guess else None
     if any(p is not None for p in odds.values()):

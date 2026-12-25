@@ -5,6 +5,7 @@ import urllib.parse
 import logging
 
 from rasmai.config import PLAY_COUNT_FETCH_LIMIT, PLAY_COUNT_UNKNOWN, get_maimai_base_url
+from rasmai.engine.analysis import song_key
 from rasmai.scraping.scraper.markup import attr, parse, select, select_one, text
 
 logger = logging.getLogger(__name__)
@@ -58,12 +59,13 @@ class PlaylogPages:
         wanted: List[Tuple[str, str, str]] = []
         ordered_keys: List[Tuple[str, str, str]] = []
         for rec in recommendations[:60]:
-            ordered_keys.append((rec.song.casefold(), rec.chart_type, rec.difficulty_type))
+            key = (rec.song.casefold(), rec.chart_type, rec.difficulty_type)
+            ordered_keys.append(self.chart_index.stored_as(key, self.chart_index.get(key, rec.level, rec.artist)))
         if plan:
             for step in plan.steps:
                 ordered_keys.append(step.option.key)
         by_key = {
-            (song.name.casefold(), (song.chart_type or "std").lower(), (song.difficulty_type or "").lower()): song
+            song_key(song): song
             for song in self.songs
         }
         seen_idx: set = set()
@@ -74,7 +76,7 @@ class PlaylogPages:
             if not song or not song.official_idx or song.official_idx in seen_idx:
                 continue
             seen_idx.add(song.official_idx)
-            wanted.append((song.official_idx, song.name, (song.chart_type or "std").lower()))
+            wanted.append((song.official_idx, song.stored or song.name, (song.chart_type or "std").lower()))
             if len(wanted) >= limit:
                 break
         return wanted
@@ -205,7 +207,7 @@ class PlaylogPages:
 
         scored: Dict[Tuple[str, str], set] = {}
         for song in self.songs:
-            scored.setdefault(((song.name or "").casefold(), (song.chart_type or "std").lower()), set()).add(
+            scored.setdefault(((song.stored or song.name or "").casefold(), (song.chart_type or "std").lower()), set()).add(
                 (song.difficulty_type or "").lower()
             )
 

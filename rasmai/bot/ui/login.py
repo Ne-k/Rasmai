@@ -8,8 +8,9 @@ import discord
 from rasmai.bot.ui import cards
 from rasmai.bot.ui.formatting import build_kamaitachi_card, build_kamaitachi_done_card, build_login_done_card, build_login_walkthrough_pages
 from rasmai.bot.ui.views import LoginView
+from rasmai.scraping.kamaitachi import authorize_url, link_ready
 from rasmai.security import LOGIN_CODE_TTL
-from rasmai.storage.db import get_connected_account, is_discord_id
+from rasmai.storage.db import get_connected_account, is_discord_id, issue_kamaitachi_state
 from rasmai.web.links import build_login_session_payload
 
 logger = logging.getLogger(__name__)
@@ -142,6 +143,15 @@ async def send_kamaitachi_card(interaction: discord.Interaction, url: str) -> No
         if now - sent > LOGIN_CODE_TTL:
             _kamaitachi_cards.pop(user_id, None)
     _kamaitachi_cards[str(interaction.user.id)] = (interaction, now)
+
+
+async def start_kamaitachi_login(interaction: discord.Interaction) -> None:
+    """Hand the person the link that connects their Kamaitachi account; the site's callback finishes it and reads the scores."""
+    if not link_ready():
+        await interaction.response.send_message("Kamaitachi linking isn't set up for this bot yet.", ephemeral=True)
+        return
+    state = await asyncio.to_thread(issue_kamaitachi_state, str(interaction.user.id))
+    await send_kamaitachi_card(interaction, authorize_url(state))
 
 
 def kamaitachi_card_waiting(user_id: str) -> bool:

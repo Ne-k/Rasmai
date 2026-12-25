@@ -6,7 +6,7 @@ from rasmai.engine.losses import note_losses
 from rasmai.bot.state.snapshots import compact_snapshot, moved_by_recent
 from rasmai.engine import analysis
 from rasmai.engine.analysis import rank_for
-from rasmai.storage.db import favorites_export, judged_marks, judgement_for, load_first_play_guesses, load_play_history, load_rating_history
+from rasmai.storage.db import favorites_export, judged_marks, judgement_for, load_first_play_guesses, load_play_history, load_rating_history, scores_from
 from rasmai.util import _json_safe
 from rasmai.web.dashboard.analysis import _chart_key
 
@@ -35,15 +35,13 @@ def play_payload(cached: CachedAnalysis, idx: str) -> Optional[Dict[str, Any]]:
 
 def charts_payload(cached: CachedAnalysis) -> List[Dict[str, Any]]:
     a = cached.analyzer
-    in_new = a.best50.new_pool.in_pool if a.best50 else set()
-    in_old = a.best50.old_pool.in_pool if a.best50 else set()
     moved = {id(song) for song in moved_by_recent(a)}
     rows = []
     for song in a.songs:
         if (song.difficulty_type or "").lower() == "utage":
             continue
         key = _chart_key(song)
-        ref = a.chart_index.get(key)
+        ref = a.chart_index.of(song)
         rows.append({
             "title": ref.title if ref else song.name, "type": key[1], "difficulty": key[2], "level": song.level,
             "constant": round(float(song.difficulty or 0), 1), "accuracy": round(float(song.accuracy or 0), 4),
@@ -52,11 +50,35 @@ def charts_payload(cached: CachedAnalysis) -> List[Dict[str, Any]]:
             "maxDx": (ref.notes * 3) if ref and ref.notes else 0, "new": bool(song.is_new),
             "plays": max(0, a.play_counts.get(key, 0)), "cover": ref.cover if ref else "",
             "genre": ref.genre if ref else "", "artist": ref.artist if ref else "",
-            "inBest50": key in (in_new if song.is_new else in_old),
+            "inBest50": bool(a.best50 and a.best50.holds(song)),
             "estimated": bool(getattr(song, "constant_estimated", False)),
             "recent": id(song) in moved,      # its best is a score from the recent-plays list
         })
     return rows
+
+
+SOURCE_CHARTS = 200
+
+
+def source_payload(user_id: str, server: str) -> Dict[str, Any]:
+    """What one Kamaitachi source holds, for its owner to work out where it is from: the latest charts, and how many there are.
+
+    :param user_id: The Discord or site user id.
+    :type user_id: str
+    :param server: The source's name, as ``score_servers`` gives it.
+    :type server: str
+    :rtype: Dict[str, Any]
+    """
+    from rasmai.bot.builders.charts import shared_index
+    index = shared_index()
+    held = scores_from(user_id, server)
+    charts = []
+    for score in held[:SOURCE_CHARTS]:
+        title, kind, tier = (score["key"].rsplit("|", 2) + ["", ""])[:3]
+        ref = index.get((title, kind, tier))
+        charts.append({"title": ref.title if ref else title, "type": kind, "difficulty": tier, "level": ref.level if ref else "", "cover": ref.cover if ref else "",
+                       "achievement": score["achievement"], "fc": score["fc"], "playedAt": score["played_at"], "official": score["official"]})
+    return {"charts": charts, "total": len(held)}
 
 
 def recent_payload(user_id: str, cached: Optional[CachedAnalysis], limit: int = 400) -> List[Dict[str, Any]]:
@@ -81,6 +103,7 @@ def recent_payload(user_id: str, cached: Optional[CachedAnalysis], limit: int = 
     # the site's id for a play: from the fifty it still lists, and from every page already kept, so a play
     # that scrolled off months ago still opens the judgements that were stored for it
     idx_of: Dict[Tuple[Tuple[str, str, str], str], str] = {}
+    shown: Dict[Tuple[str, str, str], Tuple[str, str]] = {}      # title and level as played, for what the chart database lacks: Utage
     for (chart_key, when), idx in judged_marks(user_id).items():
         parts = chart_key.split("|")
         if len(parts) == 3:
@@ -92,8 +115,10 @@ def recent_payload(user_id: str, cached: Optional[CachedAnalysis], limit: int = 
         for record in a.recent_songs or []:
             when = record.get("playedAt", "")
             when = when.isoformat(timespec="seconds") if isinstance(when, datetime) else str(when)
+            key = recent_key(a, record)
+            shown[key] = (str(record.get("songName") or ""), str(record.get("level") or ""))
             if record.get("idx"):
-                idx_of[(recent_key(a, record), when)] = str(record["idx"])
+                idx_of[(key, when)] = str(record["idx"])
     out: List[Dict[str, Any]] = []
     for position, play in enumerate(plays):
         parts = play["key"].split("|")
@@ -102,13 +127,12 @@ def recent_payload(user_id: str, cached: Optional[CachedAnalysis], limit: int = 
         ref = a.chart_index.get(key) if a is not None else None
         achievement = float(play["achievement"])
         constant = float(song.difficulty or 0) if song else (ref.constant if ref else 0.0)
-        is_new = bool(song.is_new) if song else bool(ref and a and a.current_version and ref.version == a.current_version)
-        in_b50 = bool(a and a.best50) and key in a.best50.pool_for(is_new).in_pool
+        in_b50 = bool(song and a.best50 and a.best50.holds(song))
         played_at = str(play["played_at"])
         out.append({
             "position": position + 1, "key": key, "idx": idx_of.get((key, played_at), ""),
-            "title": song.name if song else (ref.title if ref else key[0]),
-            "difficulty": key[2], "chart_type": key[1], "level": str(song.level if song else (ref.level if ref else "")),
+            "title": song.name if song else (ref.title if ref else shown.get(key, ("",))[0] or key[0]),
+            "difficulty": key[2], "chart_type": key[1], "level": str(song.level if song else (ref.level if ref else shown.get(key, ("", ""))[1])),
             "constant": round(constant, 1),
             "achievement": achievement, "rank": rank_for(achievement),
             "dx": play["dx_score"], "max_dx": play["max_dx"], "track": play["track"],

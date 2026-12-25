@@ -1,4 +1,5 @@
 from typing import List, Optional
+import asyncio
 import re
 
 import discord
@@ -6,9 +7,11 @@ from discord import app_commands
 
 from rasmai.bot.builders.charts import LEVEL_PATTERN, LEVEL_SORTS
 from rasmai.engine.analysis import constant_span
+from rasmai.bot.state.cache import VIEWING
 from rasmai.bot.state.prefs import SPEED_LABELS, get_prefs
 from rasmai.bot.builders.results import OUTPUT_LABELS
-from rasmai.config import REGION_NAMES, SUPPORTED_REGIONS
+from rasmai.config import MYTHOS_REGION, REGION_NAMES, SUPPORTED_REGIONS
+from rasmai.storage.db import third_party_servers
 
 
 OUTPUT_CHOICES = [
@@ -43,6 +46,24 @@ CHALLENGE_CHOICES = [
     app_commands.Choice(name="Challenging - a stretch, about one in six", value="hard"),
     app_commands.Choice(name="Long shots - the biggest gain on the board, about one in ten", value="extreme"),
 ]
+
+
+SERVER_HELP = "Show your scores from a third-party server instead, such as Mythos (default: your official scores)"
+
+
+class ServerOption(app_commands.Transformer):
+    """The `server` option. It sets the server for the whole reply, so a command only has to take it, and `ensure_linked` checks it."""
+
+    async def transform(self, _interaction: discord.Interaction, value: str) -> str:
+        VIEWING.set(value.strip()[:40])
+        return value
+
+    async def autocomplete(self, interaction: discord.Interaction, current: str) -> List[app_commands.Choice[str]]:
+        names = await asyncio.to_thread(third_party_servers, str(interaction.user.id))
+        return [app_commands.Choice(name=name, value=name) for name in names if current.strip().casefold() in name.casefold()][:25]
+
+
+Server = app_commands.Transform[str, ServerOption]
 
 
 def _output_value(choice: Optional[app_commands.Choice[str]], user_id: int) -> str:
@@ -102,4 +123,7 @@ EXPORT_CHOICES = [app_commands.Choice(name="JSON", value="json"), app_commands.C
 
 
 # only the regions an account can be linked from: China stays out of the picker until it has a sign-in
-REGION_CHOICES = [app_commands.Choice(name=REGION_NAMES[region], value=region) for region in SUPPORTED_REGIONS]
+# Mythos is listed with the regions because that is how a player picks it, but it is a private server with its own
+# accounts, not a maimai one: it stays out of SUPPORTED_REGIONS, which drives the maimai maintenance probe
+REGION_CHOICES = [app_commands.Choice(name=REGION_NAMES[region], value=region)
+                  for region in (*SUPPORTED_REGIONS, MYTHOS_REGION)]

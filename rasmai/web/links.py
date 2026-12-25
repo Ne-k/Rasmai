@@ -2,12 +2,16 @@ from typing import Dict
 import re
 import urllib.parse
 
-from rasmai.config import get_public_base_url
+from rasmai.config import MYTHOS_REGION, get_public_base_url
 from rasmai.storage.db import issue_login_code, login_code_expiry
 from rasmai.security import create_opaque_user_id
 
 # signing in here with auto login ticked is what sets the cookie the person copies; a signed-in browser lands on maimai DX NET
 GATEWAY_LOGIN = "https://lng-tgk-aime-gw.am-all.net/common_auth/login?site_id=maimaidxex&redirect_url=https://maimaidx-eng.com/maimai-mobile/&back_url=https://maimai.sega.com/"
+
+# Mythos signs in on its own score site with the card's access code; the helper then moves the session that makes, so the
+# code itself never reaches Rasmai
+MYTHOS_LOGIN = "https://solips.app/maimai/"
 
 
 def build_login_link_payload(opaque_user_id: str, code: str, region: str) -> Dict[str, str]:
@@ -15,19 +19,20 @@ def build_login_link_payload(opaque_user_id: str, code: str, region: str) -> Dic
 
     :param code: The login code.
     :type code: str
-    :param region: ``"intl"``, ``"jp"`` or ``"cn"``.
+    :param region: ``"intl"``, ``"jp"``, ``"cn"`` or ``"mythos"``.
     :type region: str
     :rtype: Dict[str, str]
     """
     base_url = get_public_base_url()
-    # both are linked on the connect page itself: a Japan account with its SEGA ID, an International one with the gateway's
-    # sign-in cookie, which the person copies from their own browser since SEGA hid it from scripts
+    # Japan is linked on the connect page itself with its SEGA ID; International with the gateway's sign-in cookie, which
+    # the person copies from their own browser since SEGA hid it from scripts. Mythos is the helper's job alone.
+    mythos = region == MYTHOS_REGION
     return {
         "code": code,
         "expiresAt": login_code_expiry().isoformat(),
         "opaqueUserId": opaque_user_id,
-        "method": "segaid" if region == "jp" else "cookie",
-        "loginLink": "" if region == "jp" else GATEWAY_LOGIN,
+        "method": MYTHOS_REGION if mythos else "segaid" if region == "jp" else "cookie",
+        "loginLink": MYTHOS_LOGIN if mythos else "" if region == "jp" else GATEWAY_LOGIN,
         "connectUrl": f"{base_url}/connect/?code={code}&user={opaque_user_id}",
         # what the Aime sign-in helper extension is given: the connect page's own credential, in the shape /api/link reads
         "helperLink": "" if region == "jp" else f"{base_url}/api/link/{code}.{opaque_user_id}",

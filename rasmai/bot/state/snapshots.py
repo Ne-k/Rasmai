@@ -4,9 +4,11 @@ import logging
 import traceback
 
 from rasmai.storage.db import (
-    best_recorded_scores, load_judgements, record_area_progress, record_chart_scores, record_rating_point,
-    recorded_play_times, save_first_play_guesses, update_account_snapshot,
+    MYTHOS, best_recorded_scores, get_connected_account, get_mythos_account, load_judgements, load_play_history, load_recorded_plays,
+    record_area_progress, record_chart_scores, record_rating_point, recorded_play_times, move_scores, save_first_play_guesses, scores_elsewhere, scores_under,
+    server_bests, update_account_snapshot,
 )
+from rasmai.engine.analysis import song_key
 from rasmai.config import MAIMAI_BASE_URLS, SNAPSHOT_MAX_AGE
 from rasmai.util import _json_safe
 
@@ -17,15 +19,18 @@ RECENT_LIST = 50      # maimai DX NET lists this many recent plays and no more
 
 
 CHART_FIELDS = ("name", "chart_type", "difficulty_type", "accuracy", "rating", "level",
-                "constant", "fc_status", "fs_status", "is_new", "dx_score")
+                "constant", "fc_status", "fs_status", "is_new", "dx_score", "max_dx")
 
 
-def chart_key(song: Any) -> Tuple[str, str, str]:
-    return (
-        str(getattr(song, "name", "")).casefold(),
-        (str(getattr(song, "chart_type", "")).lower() or "std"),
-        str(getattr(song, "difficulty_type", "")).lower(),
-    )
+chart_key = song_key
+
+
+def recent_key(analyzer: Any, record: Dict[str, Any]) -> Tuple[str, str, str]:
+    """The key a play on the recent list is stored under: its title, or the song's own name where two songs share that title."""
+    key = (analyzer._normalize_official_song_name(str(record.get("songName", ""))).casefold(), str(record.get("musicType") or "std").lower(),
+           str(record.get("difficulty") or "").lower())
+    index = analyzer.chart_index
+    return index.stored_as(key, index.get(key, str(record.get("level") or ""), max_dx=int(record.get("maxDxScore") or 0)))
 
 
 def compact_snapshot(analyzer: Any) -> Dict[str, Any]:
@@ -45,9 +50,11 @@ def compact_snapshot(analyzer: Any) -> Dict[str, Any]:
             song.name, (song.chart_type or "std").lower(), (song.difficulty_type or "").lower(),
             round(float(song.accuracy or 0), 4), int(song.rating or 0), song.level,
             round(float(song.difficulty or 0), 1), song.fc_status or "", song.fs_status or "",
-            bool(song.is_new), int(song.dx_score or 0),
+            bool(song.is_new), int(song.dx_score or 0), int(song.max_dx or 0),
         ])
     return {
+        # only on a snapshot of third-party scores, which an account without a single official one shows as its own
+        **({"server": analyzer.server} if getattr(analyzer, "server", "") else {}),
         "name": player.name,
         "rating": int(player.rating or 0),
         "best50": best50.total if best50 else 0,
@@ -93,8 +100,7 @@ def play_rows(analyzer: Any, recent: List[Dict[str, Any]]) -> List[Tuple[Any, ..
     """
     rows: List[Tuple[Any, ...]] = []
     for record in recent or []:
-        name = analyzer._normalize_official_song_name(str(record.get("songName", ""))).casefold()
-        key = "|".join((name, str(record.get("musicType") or "std").lower(), str(record.get("difficulty") or "").lower()))
+        key = "|".join(recent_key(analyzer, record))
         achievement = float(record.get("achievement") or 0) / 10000.0
         if not (0 < achievement <= 101.0):
             continue
@@ -123,9 +129,10 @@ def first_play_guesses(user_id: str, rows: List[Tuple[Any, ...]]) -> List[Dict[s
     from rasmai.engine.analysis.profile.model import SCORE_MODEL
     from rasmai.storage.db import get_connected_account
     from rasmai.util import instant
-    known = best_recorded_scores(user_id)
+    known = set(best_recorded_scores(user_id))
     if not known:
         return []
+    known.update(row["chart_key"] for row in scores_elsewhere(user_id))      # played on another server, so no first run
     seen = [instant(row[1]) for row in rows if row[6] == "play"]
     stored = [instant(when) for when in recorded_play_times(user_id)]
     # shortcut: a full recent list that starts after the newest stored play may have dropped runs before it, so none of it
@@ -178,6 +185,37 @@ def first_play_guesses(user_id: str, rows: List[Tuple[Any, ...]]) -> List[Dict[s
     return out
 
 
+def split_shared_titles(user_id: str, analyzer: Any) -> None:
+    """Move stored scores on a song that shares its title with another one to the name of its own, from before the two were told apart.
+
+    A score kept with the most DX score its chart can give says which song it is on. A best read without that is the
+    second song's when it is that song's best now, or more than the first one has.
+
+    :param user_id: The Discord user id.
+    :type user_id: str
+    :param analyzer: The scraper; its songs are the player's bests now, or none when only the recent list was read.
+    :type analyzer: Any
+    """
+    index = analyzer.chart_index
+    shared = index.shared()
+    best: Dict[str, float] = {}
+    for song in analyzer.songs:
+        key = "|".join(chart_key(song))
+        best[key] = max(best.get(key, 0.0), float(song.accuracy or 0))
+    moves = []
+    for row in scores_under(user_id, list(shared)):
+        key, score = str(row["chart_key"]), float(row["achievement"])
+        title = shared[key][0].key
+        told = index.with_max(title, row["max_dx"])
+        name = "|".join(index.stored_as(title, told)) if told is not None and index.own_name(told) else None
+        if told is None and not row["imported"] and abs(score - best.get(key, 0.0)) >= 0.00005:
+            held = [own for own in ("|".join(index.stored_as(title, chart)) for chart in shared[key][1:]) if own in best]
+            name = next((own for own in held if abs(score - best[own]) < 0.00005), held[0] if len(held) == 1 and score > best.get(key, 0.0) else None)
+        if name:
+            moves.append((name, key, row["played_at"]))
+    move_scores(user_id, moves)
+
+
 def store_scores(user_id: str, rows: List[Tuple[Any, ...]]) -> int:
     """Store score rows a read of maimai DX NET revealed, keeping first what the model expected of any chart they are the first score on.
 
@@ -222,6 +260,7 @@ def record_plays(user_id: str, analyzer: Any, recent: List[Dict[str, Any]]) -> i
     :type recent: List[Dict[str, Any]]
     :rtype: int
     """
+    split_shared_titles(user_id, analyzer)      # first, or a play stored before under the shared title comes in again under its own
     added = store_scores(user_id, play_rows(analyzer, recent))
     store_recent(user_id, recent)
     return added
@@ -236,10 +275,8 @@ def judgement_key(analyzer: Any, record: Dict[str, Any]) -> Tuple[str, str]:
     :type record: Dict[str, Any]
     :rtype: Tuple[str, str]
     """
-    name = analyzer._normalize_official_song_name(str(record.get("songName", ""))).casefold()
-    key = "|".join((name, str(record.get("musicType") or "std").lower(), str(record.get("difficulty") or "").lower()))
     played_at = record.get("playedAt", "")
-    return key, played_at.isoformat(timespec="seconds") if isinstance(played_at, datetime) else str(played_at)
+    return "|".join(recent_key(analyzer, record)), played_at.isoformat(timespec="seconds") if isinstance(played_at, datetime) else str(played_at)
 
 
 def collect_judgements(user_id: str, analyzer: Any, recent: List[Dict[str, Any]], region: str = "intl", limit: int = 50) -> int:
@@ -317,7 +354,10 @@ def record_scores(user_id: str, analyzer: Any) -> int:
     :type analyzer: Any
     :rtype: int
     """
+    if getattr(analyzer, "server", ""):
+        return 0        # made of stored third-party scores, and nothing maimai DX NET said
     rows = play_rows(analyzer, analyzer.recent_songs or [])
+    split_shared_titles(user_id, analyzer)
     known = best_recorded_scores(user_id)
     now = datetime.now().astimezone().isoformat(timespec="seconds")
     for song in analyzer.songs:
@@ -365,11 +405,11 @@ def analyzer_from_snapshot(user_id: str, account: Dict[str, Any]) -> Optional[An
             name=r["name"], chart_type=r["chart_type"], difficulty_type=r["difficulty_type"],
             accuracy=float(r["accuracy"] or 0), rating=int(r["rating"] or 0), level=str(r["level"]),
             difficulty=float(r["constant"] or 0), fc_status=r["fc_status"], fs_status=r["fs_status"],
-            is_new=bool(r["is_new"]), dx_score=int(r["dx_score"] or 0),
+            is_new=bool(r["is_new"]), dx_score=int(r["dx_score"] or 0), max_dx=int(r.get("max_dx") or 0),
         )
         for r in rows
     ]
-    analyzer.user_id = user_id
+    analyzer.user_id, analyzer.server = user_id, str(snapshot.get("server") or "")
     # a count only moves with a play, and a stored read is only used while nothing was played since it
     analyzer.play_counts = load_play_counts(user_id, ttl=SNAPSHOT_MAX_AGE)
     analyzer.recorded_plays = load_recorded_plays(user_id)
@@ -385,16 +425,95 @@ def analyzer_from_snapshot(user_id: str, account: Dict[str, Any]) -> Optional[An
     return analyzer
 
 
-def persist_progress(user_id: str, analyzer: Any) -> None:
+def songs_from_bests(analyzer: Any, bests: Dict[str, Dict[str, Any]]) -> Dict[str, Any]:
+    """Stored bests as the songs an analysis is made of, by chart key; a chart the database does not know is left out.
+
+    :param analyzer: The scraper, for its chart database and the spelling of titles.
+    :type analyzer: Any
+    :param bests: What ``server_bests`` returned.
+    :type bests: Dict[str, Dict[str, Any]]
+    :rtype: Dict[str, Any]
+    """
+    from rasmai.storage.models import SongInfo
+    songs: Dict[str, Any] = {}
+    for key, best in bests.items():
+        parts = tuple(key.rsplit("|", 2))
+        ref = analyzer.chart_index.get(parts) if len(parts) == 3 and parts[2] != "utage" else None
+        if ref is not None:
+            songs[key] = SongInfo(name=analyzer._normalize_official_song_name(ref.title), chart_type=parts[1], difficulty_type=parts[2],
+                                  accuracy=best["achievement"], level=ref.level, artist=ref.artist, difficulty=ref.constant, fc_status=best["fc"],
+                                  fs_status=best["fs"], dx_score=best["dx_score"], max_dx=ref.notes * 3, stored=analyzer.chart_index.own_name(ref), is_new=False)
+    return songs
+
+
+def analyzer_from_server(user_id: str, server: str) -> Optional[Any]:
+    """An analyzer over the scores stored for one third-party server, or None when there are none it can use.
+
+    The server is written after the player's name, which every card and picture carries, so none passes for an official one.
+
+    :param user_id: The Discord or site user id.
+    :type user_id: str
+    :param server: The server's name.
+    :type server: str
+    :rtype: Optional[Any]
+    """
+    from rasmai.scraping import dxdata
+    from rasmai.scraping.scraper import MaimaiRatingAnalyzer
+    from rasmai.storage.models import PlayerInfo
+    account = get_connected_account(user_id) or {}
+    profile = account.get("officialProfile") or {}
+    analyzer = MaimaiRatingAnalyzer()
+    # shortcut: which songs a server left out is not known, so its charts are the player's own region's up to the version it runs; ask it if one ever says
+    analyzer.region = account.get("region") if account.get("region") in MAIMAI_BASE_URLS else "intl"
+    analyzer.user_id, analyzer.server = user_id, server
+    analyzer.songs = list(songs_from_bests(analyzer, server_bests(user_id, server)).values())
+    if not analyzer.songs:
+        return None
+    name = str((get_mythos_account(user_id) or {}).get("player") or "") if server == MYTHOS else ""
+    analyzer.player = PlayerInfo(name=f"{name or account.get('kamaitachi') or 'You'} · {server}",
+                                 avatar_base64=str(profile.get("avatar_base64") or ""), icon_url=str(profile.get("icon_url") or ""))
+    analyzer.recorded_plays = load_recorded_plays(user_id)
+    analyzer.judgements = load_judgements(user_id)
+    utage = {f"{analyzer._normalize_official_song_name(title).casefold()}|dx|utage": (title, level) for title, level in (dxdata.cached().get("utage") or {}).values()}
+    for play in load_play_history(user_id, RECENT_LIST, server):
+        parts = tuple(play["key"].rsplit("|", 2))
+        ref = analyzer.chart_index.get(parts) if len(parts) == 3 else None
+        title, level = (ref.title, ref.level) if ref is not None else utage.get(play["key"], ("", ""))
+        if title:
+            # in the shape of maimai DX NET's recent list, less the id its judgement page is opened by
+            analyzer.recent_songs.append({
+                "songName": title, "musicType": parts[1], "difficulty": parts[2], "level": level, "playedAt": play["played_at"],
+                "achievement": round(float(play["achievement"]) * 10000), "dxScore": play["dx_score"], "maxDxScore": play["max_dx"],
+                "fc": play["fc"], "fs": play["fs"], "track": play["track"]})
+    return analyzer
+
+
+def rate_from_best50(analyzer: Any) -> Tuple[List[Any], Dict[str, Any]]:
+    """Analyse scores that came with no in-game rating: the best 50 is the rating, and what is worth playing depends on it.
+
+    :param analyzer: The scraper and the scores it holds.
+    :type analyzer: Any
+    :returns: The recommendations and the value charts, as ``generate_recommendations`` gives them.
+    :rtype: Tuple[List[Any], Dict[str, Any]]
+    """
+    analyzer.generate_recommendations()
+    analyzer.player.rating = analyzer.best50.total
+    return analyzer.generate_recommendations()
+
+
+def persist_progress(user_id: str, analyzer: Any, read: bool = True) -> None:
     """Store the rating point, the compact snapshot and the scores seen; never lets a storage error reach the command.
 
     :param user_id: The Discord user id.
     :type user_id: str
     :param analyzer: The scraper and the analysis it holds.
     :type analyzer: Any
+    :param read: False for an analysis put together from what is stored: its scores are held already, under where they were made.
+    :type read: bool
     """
     try:
-        record_scores(user_id, analyzer)
+        if read:
+            record_scores(user_id, analyzer)
     except Exception:
         logger.exception("Could not record chart scores")
     try:
@@ -404,17 +523,19 @@ def persist_progress(user_id: str, analyzer: Any) -> None:
     try:
         player = analyzer.player
         best50 = analyzer.best50
-        record_rating_point(
-            user_id, int(player.rating or 0), best50.total if best50 else 0,
-            best50.new_pool.total if best50 else 0, best50.old_pool.total if best50 else 0,
-            len(analyzer.songs), int(player.total_play_count or 0),
-        )
+        if not getattr(analyzer, "server", ""):         # the rating history is the official one's
+            record_rating_point(
+                user_id, int(player.rating or 0), best50.total if best50 else 0,
+                best50.new_pool.total if best50 else 0, best50.old_pool.total if best50 else 0,
+                len(analyzer.songs), int(player.total_play_count or 0),
+            )
         profile = {
             "name": player.name, "rating": int(player.rating or 0), "dan": player.dan,
             "title": player.title, "totalPlayCount": int(player.total_play_count or 0),
             # a fresh read brings the avatar with it; an analysis built from the stored copy carries the stored one back
             "avatar_base64": player.avatar_base64 or "", "icon_url": player.icon_url or "",
             "nameplate_url": getattr(player, "nameplate_url", "") or "",
+            "server": getattr(analyzer, "server", ""),
             "updatedAt": datetime.now().isoformat(timespec="seconds"),
         }
         snapshot = compact_snapshot(analyzer)

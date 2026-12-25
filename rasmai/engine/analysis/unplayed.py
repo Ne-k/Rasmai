@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from rasmai.engine.analysis.rating import ACHIEVEMENT_CAP, calculate_rating, challenge_for, odds_of, rank_for
-from rasmai.engine.analysis.charts import ChartIndex, constant_span
+from rasmai.engine.analysis.charts import ChartIndex, constant_span, song_key
 from rasmai.engine.analysis.profile import PlayProfile
 from rasmai.engine.analysis.pools import Best50
 
@@ -113,11 +113,7 @@ def recommend_unplayed(
     # chart is remembered under the database key it matches, not under its scraped name
     played: set = set()
     for song in songs:
-        key = (
-            str(getattr(song, "name", "")).casefold(),
-            str(getattr(song, "chart_type", "")).lower() or "std",
-            str(getattr(song, "difficulty_type", "")).lower(),
-        )
+        key = song_key(song)
         played.add(key)
         ref = chart_index.get(key)
         if ref is not None:

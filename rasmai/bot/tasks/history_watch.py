@@ -10,7 +10,7 @@ from rasmai.bot.tasks.presence import maintenance_at
 from rasmai.bot.state.cache import forget_analysis
 from rasmai.bot.state.forget import swept_if_deleted
 from rasmai.bot.state.prefs import get_prefs
-from rasmai.bot.state.snapshots import collect_judgements, play_rows, store_recent, store_scores
+from rasmai.bot.state.snapshots import collect_judgements, play_rows, split_shared_titles, store_recent, store_scores
 from rasmai.bot.ui.formatting import chart_link, stamp
 from rasmai.bot.ui.login import dm_login_card
 from rasmai.config import MAIMAI_BASE_URLS, PRESENCE_REGION
@@ -53,6 +53,7 @@ class HistoryWatch:
         player, plays = analyzer.fetch_official_check(str(account["token"]), region, with_areas=False)
         mark_session_working(user_id)
         rows = play_rows(analyzer, plays)
+        split_shared_titles(user_id, analyzer)
         known = best_recorded_scores(user_id)
         bests: Dict[str, Dict[str, Any]] = {}
         for row in rows:
@@ -191,8 +192,9 @@ def _title_lookup() -> Dict[str, str]:
     if not _titles:
         try:
             from rasmai.bot.builders.charts.index import shared_index
-            for chart in shared_index().values():
-                _titles.setdefault(str(chart.title).casefold(), str(chart.title))
+            index = shared_index()
+            for chart in index.values():
+                _titles.setdefault(index.own_name(chart) or str(chart.title).casefold(), str(chart.title))
         except Exception:
             logger.exception("title lookup failed")
     return _titles

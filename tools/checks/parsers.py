@@ -147,7 +147,7 @@ EXPECTED = {
     "playlog / player": "59c60faa6c", "playlog / playlog": "4c22db8fe3", "recent / areas": "4d1628e91a", "recent / player": "59c60faa6c",
     "recent / playlog": "ffeaa2cdae", "recent / recent": "08ec6556bc", "scores / areas": "4d1628e91a", "scores / listed 2": "0b23a25a55",
     "scores / listed 3": "2a40799451", "scores / listed 4": "22878015bc", "scores / player": "59c60faa6c", "scores / playlog": "1c3df03cae",
-    "scores / scores 10": "d0b96c5fa3", "scores / scores 2": "601310928e", "scores / scores 3": "7d47956e23", "scores / scores 4": "304b945e0c",
+    "scores / scores 10": "bbed9f0ebf", "scores / scores 2": "eda21eb6fe", "scores / scores 3": "a7d307b1e8", "scores / scores 4": "fc5937da8f",
 }
 
 
@@ -163,8 +163,8 @@ def read_pages():
 
     def plain(value):
         if dataclasses.is_dataclass(value):
-            # a score's artist and cover come from the chart database on this machine and its rating from the formula, none from the page
-            left_out = ("artist", "cover_url", "rating") if hasattr(value, "accuracy") else ()
+            # a score's artist, cover and stored name come from the chart database on this machine and its rating from the formula, none from the page
+            left_out = ("artist", "cover_url", "rating", "stored") if hasattr(value, "accuracy") else ()
             return plain({key: item for key, item in dataclasses.asdict(value).items() if key not in left_out})
         if isinstance(value, dict):
             return {str(key): plain(item) for key, item in value.items()}

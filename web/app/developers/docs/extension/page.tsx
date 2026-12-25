@@ -51,11 +51,13 @@ export default async function Extension() {
       <Code>{`GET  https://your.site/any/path/<code>
      200 { "aimeLink": 1, "ready": true }
      200 { "aimeLink": 1, "ready": false, "wait": "what to do first" }
+     200 { "aimeLink": 1, "want": "mythos" }   asks for the Mythos sign-in instead; verified bots only
      anything else is not a link; { "error": "words for the player" } is shown if present
 
 POST https://your.site/any/path/<code>
      Content-Type: application/x-www-form-urlencoded
-     clal=<64 letters and digits>
+     clal=<64 letters and digits>          when "want" is absent or "sega"
+     session=<name=value; name=value>      when "want" is "mythos"
 
      200 { "ok": true, "player": "NAME" }
      otherwise { "ok": false, "error": "words for the player" }`}</Code>

@@ -3,7 +3,7 @@ import statistics
 from datetime import datetime
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-from rasmai.engine.analysis.charts import ChartIndex
+from rasmai.engine.analysis.charts import ChartIndex, song_key
 from rasmai.engine.analysis.profile.fit import _bias_map, _fit_skill_curve
 from rasmai.engine.analysis.profile.model import PlayProfile
 
@@ -93,7 +93,8 @@ def build_play_profile(
             continue
         chart_type = str(play.get("musicType", "")).lower() or "std"
         difficulty = str(play.get("difficulty", "")).lower()
-        key = (title.casefold(), chart_type, difficulty)
+        chart = chart_index.get((title.casefold(), chart_type, difficulty), str(play.get("level") or ""), max_dx=int(play.get("maxDxScore") or 0))
+        key = chart_index.stored_as((title.casefold(), chart_type, difficulty), chart)
         profile.recent_keys.setdefault(key, index)
         profile.recent_grind[key] = profile.recent_grind.get(key, 0) + 1
         raw_achievement = play.get("achievement")
@@ -104,7 +105,6 @@ def build_play_profile(
         type_counts[chart_type] = type_counts.get(chart_type, 0) + 1
         difficulty_counts[difficulty] = difficulty_counts.get(difficulty, 0) + 1
 
-        chart = chart_index.get(key)
         if chart:
             if chart.genre:
                 genre_counts[chart.genre] = genre_counts.get(chart.genre, 0) + 1
@@ -178,11 +178,7 @@ def detect_current_version(
     """
     counts: Dict[int, int] = {}
     for song in songs:
-        key = (
-            str(getattr(song, "name", "")).casefold(),
-            str(getattr(song, "chart_type", "")).lower() or "std",
-            str(getattr(song, "difficulty_type", "")).lower(),
-        )
+        key = song_key(song)
         chart = chart_index.get(key)
         if chart and chart.version:
             counts[chart.version] = counts.get(chart.version, 0) + 1

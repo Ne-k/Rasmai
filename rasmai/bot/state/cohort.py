@@ -33,13 +33,15 @@ _failed_at: Optional[float] = None
 def _resolver() -> Tuple[Callable[[Dict[str, float]], Dict[Key, float]], Dict[Key, float]]:
     """How an account's stored bests become scores under the chart database's keys, and the listed constant of each chart."""
     from rasmai.bot.builders.charts import shared_index
+    from rasmai.engine.analysis import stored_title
     index = shared_index()
     refs = index.values()
     seen: Dict[Key, int] = {}
+    stored_as = {ref.key: (stored_title(ref.title).casefold(), ref.chart_type, ref.difficulty) for ref in refs}
     for ref in refs:
-        seen[ref.key] = seen.get(ref.key, 0) + 1
-    # two songs can share a title ("Link") and a stored key carries no level to tell them by, so such a title is left out
-    constants = {ref.key: float(ref.constant) for ref in refs if seen[ref.key] == 1 and ref.constant > 0}
+        seen[stored_as[ref.key]] = seen.get(stored_as[ref.key], 0) + 1
+    # two songs can share a title ("Link", or "Heart Beats" and "Heartbeats" once stored) and a stored key carries no level to tell them by, so such a title is left out
+    constants = {ref.key: float(ref.constant) for ref in refs if seen[stored_as[ref.key]] == 1 and ref.constant > 0}
     memo: Dict[str, Optional[Key]] = {}
 
     def best(raw: Dict[str, float]) -> Dict[Key, float]:

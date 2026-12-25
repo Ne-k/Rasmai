@@ -48,12 +48,14 @@ class MaimaiRatingAnalyzer(ScorePages, AreaPages, PlaylogPages, ProfilePages):
         self.plan_stretch: bool = False
         self.region: str = "intl"
         self.user_id: str = ""      # whose account this is, so a per-player beta can be looked up
+        self.server: str = ""       # the third-party server these scores were made on; "" for the official game
         self.challenge: str = "balanced"
 
     @property
     def chart_index(self) -> ChartIndex:
         if self._chart_index is None:
-            self._chart_index = analysis.chart_index_for(self.otoge_db.songs_for(getattr(self, "region", None)), region=getattr(self, "region", None))
+            self._chart_index = analysis.chart_index_for(self.otoge_db.songs_for(getattr(self, "region", None)), region=getattr(self, "region", None),
+                                                         removed=bool(self.server))
         index = self._chart_index
         # a fresh read's whole list, or else what the last one found missing; kept in step however late either is set,
         # and rebuilt only when one of them is replaced, since this is read in every loop over the charts
@@ -172,14 +174,37 @@ class MaimaiRatingAnalyzer(ScorePages, AreaPages, PlaylogPages, ProfilePages):
             logger.exception("the cohort could not be read; first-run guesses go without the community's reading")
             return {}
 
+    def _elsewhere(self) -> Dict[Tuple[str, str, str], float]:
+        """The player's best on each chart on every other server, under the stored spelling of its title and the database's.
+
+        :rtype: Dict[Tuple[str, str, str], float]
+        """
+        if not self.user_id:
+            return {}
+        try:
+            from rasmai.storage.db import scores_elsewhere
+            out: Dict[Tuple[str, str, str], float] = {}
+            for row in scores_elsewhere(self.user_id, self.server):
+                parts = tuple(row["chart_key"].rsplit("|", 2))
+                ref = self.chart_index.get(parts) if len(parts) == 3 else None
+                # a prediction asks by title alone, so a song that shares one with another stays out rather than answer for both
+                for key in () if ref is None or self.chart_index.own_name(ref) else {parts, ref.key}:
+                    out[key] = max(out.get(key, 0.0), row["best"])
+            return out
+        except Exception:
+            logger.exception("the scores from other servers could not be read; first-run guesses go without them")
+            return {}
+
     def build_profile(self) -> PlayProfile:
         """Measure how the player plays from the scores held, without ranking anything: the first half of an analysis.
 
         :rtype: PlayProfile
         """
         chart_index = self.chart_index
-        self.current_version = analysis.detect_current_version(self.songs, chart_index)
+        from rasmai.storage.db import VERSIONS
+        self.current_version = max(analysis.detect_current_version(self.songs, chart_index), VERSIONS.get(self.server, 0))
         chart_index.current_version = self.current_version
+        chart_index.newest = self.current_version if self.server in VERSIONS else 0
         analysis.enrich_songs(self.songs, chart_index, self.current_version)
 
         self.play_profile = analysis.build_play_profile(
@@ -187,6 +212,7 @@ class MaimaiRatingAnalyzer(ScorePages, AreaPages, PlaylogPages, ProfilePages):
             play_counts=self.play_counts, recorded_plays=self.recorded_plays, judgements=self.judgements,
         )
         self.play_profile.community = self._community()
+        self.play_profile.elsewhere = self._elsewhere()
         return self.play_profile
 
     def generate_recommendations(self) -> Tuple[List[Recommendation], Dict]:

@@ -5,7 +5,7 @@ import logging
 import math
 
 from rasmai.engine import analysis
-from rasmai.bot.state.cache import ANALYSIS_TTL, CachedAnalysis, cache_get
+from rasmai.bot.state.cache import ANALYSIS_TTL, VIEWING, CachedAnalysis, cache_get
 from rasmai.bot.core import command_context, interaction_gone, private_only, refresh_wait, relink_notice, relink_told, tell_it_is_ready
 from rasmai.errors import report
 from rasmai.bot.ui import cards
@@ -14,7 +14,7 @@ from rasmai.scraping.scraper import SessionRejected, SignedOutMidRead
 from rasmai.config import support_line
 from rasmai.security import public_reason
 from rasmai.bot.ui.login import send_login_card
-from rasmai.storage.db import get_connected_account
+from rasmai.storage.db import get_connected_account, home_view, third_party_servers
 from rasmai.bot.builders.results.embeds import (
     FOCUS_LABELS, PAGE_TITLES, SESSION_DEFAULT, build_analyze, build_new, build_plan, build_profile, build_session,
 )
@@ -105,13 +105,32 @@ async def deliver(interaction: discord.Interaction, ephemeral: bool, *, files: S
 
 
 async def ensure_linked(interaction: discord.Interaction) -> bool:
-    """Whether the person has a linked account; when not, answer with the login card (ephemeral) and say so.
+    """Whether there is an account for the command to show; when not, answer with the login card (ephemeral) and say so.
+
+    This settles which scores the reply is about too: the server the command named, or else the player's own, which for
+    somebody without one official score are those of their largest server.
 
     :param interaction: The Discord interaction the command arrived on.
     :type interaction: discord.Interaction
     :rtype: bool
     """
-    if await asyncio.to_thread(get_connected_account, str(interaction.user.id)):
+    user_id = str(interaction.user.id)
+    asked = VIEWING.get()
+    if asked:
+        servers = await asyncio.to_thread(third_party_servers, user_id)
+        found = next((name for name in servers if name.casefold() == asked.casefold()), "")
+        VIEWING.set(found)
+        if found:
+            return True
+        yours = ", ".join(f"**{discord.utils.escape_markdown(name)}**" for name in servers)
+        await cards.edit(interaction, [], cards.notice(
+            f"No scores from {discord.utils.escape_markdown(asked)}",
+            f"You have scores from {yours}." if yours else "You have no scores from third-party servers. `/accounts` shows what you have linked.",
+            hint="leave `server` out for your official scores"))
+        return False
+    home = await asyncio.to_thread(home_view, user_id)
+    if home is not None:
+        VIEWING.set(home)
         return True
     await send_login_card(interaction, "intl", intro=NOT_LINKED_INTRO)
     return False

@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Aime sign-in helper",
-  "version": "1.1.2",
-  "description": "Link your maimai account to bots like Rasmai. Sends your sign-in to the bot page or link you choose, or copies it for you.",
+  "version": "1.2.0",
+  "description": "Link your maimai or Mythos account to bots like Rasmai. Sends your sign-in to the bot page or link you choose, or copies it for you.",
   "minimum_chrome_version": "137",
   "permissions": [
     "clipboardWrite",
@@ -12,6 +12,9 @@
   ],
   "host_permissions": [
     "https://lng-tgk-aime-gw.am-all.net/*"
+  ],
+  "optional_host_permissions": [
+    "https://solips.app/*"
   ],
   "background": {
     "service_worker": "background.js",

@@ -77,20 +77,22 @@ async def build_recent(cached: CachedAnalysis, owner_id: Optional[int] = None, p
         for at in range(0, len(lines), 6):
             rows.append(f"**{name if not at else f'{_short_day(label)} · continued'}**\n" + "\n".join(lines[at:at + 6]))
             held.append(len(lines[at:at + 6]))
-    stored = count_play_history(cached.user_id)
-    kept = f" · {stored} plays kept in your history" if stored else ""
-    legend = "" if drawn else "PB = matches your current best · B50 = counts toward your rating · "
+    server = getattr(a, "server", "")
+    stored = count_play_history(cached.user_id, server)
+    notes = " · ".join(filter(None, ("" if drawn else "PB = matches your current best · B50 = counts toward your rating", "" if server else "days are JST",
+                                     f"{stored} plays kept in your history" if stored else "")))
     draw = from_cache(owner_id, lambda c, p: build_recent(c, owner_id, p)) if owner_id is not None else None
     view = RecentView(owner_id, shown, page, pages, draw) if owner_id is not None else cards.wrap()
     missed = sum(held[cards.listing(box, rows, after=1 + 2 + (4 if pages > 1 else 0) + 2):])
     cards.image(box, *files)
-    cards.footer(box, (f"page {page + 1}/{pages} · " if pages > 1 else "") + f"{legend}days are JST{kept}",
+    cards.footer(box, (f"page {page + 1}/{pages} · " if pages > 1 else "") + notes,
                  f"{missed} more play{'s' if missed != 1 else ''} not shown" if missed else "")
     if owner_id is None:
         view.add_item(box)
         return None, files, view
     cards.controls(box, *view.pager)
-    cards.controls(box, view.menu)
+    if not server:      # a judgement page is maimai DX NET's; no other server hands one over
+        cards.controls(box, view.menu)
     view.add_item(box)
     return None, files, view
 

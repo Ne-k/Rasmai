@@ -6,7 +6,7 @@ import time
 
 from rasmai.bot.state.prefs import get_prefs
 from rasmai.engine.insights import rating_forecast
-from rasmai.storage.db import count_play_history, load_rating_history, session_deletes_at, sign_in_providers, since_last_look
+from rasmai.storage.db import count_play_history, load_rating_history, score_servers, session_deletes_at, sign_in_providers, since_last_look
 from rasmai.util import _json_safe
 from rasmai.web.dashboard.analysis import analysis_for_user
 from rasmai.web.dashboard.picks import _englished, trait_practice
@@ -212,6 +212,7 @@ def overview_payload(user: Dict[str, Any], account: Optional[Dict[str, Any]]) ->
         # the two links an account can have at once: a maimai DX NET sign-in, and a Kamaitachi profile it follows
         "maimai": bool(account.get("token")), "kamaitachi": account.get("kamaitachi") or "",
         "kamaitachiKeyed": bool(account.get("kamaitachiKeyed")),
+        "sources": score_servers(user["id"]),
         "hasAreas": any((snapshot.get("areas") or {}).get(kind) for kind in ("areaEvents", "eventAreaEvents")),
         "profile": {
             "name": profile.get("name", ""), "rating": int(profile.get("rating") or 0), "dan": profile.get("dan", ""),

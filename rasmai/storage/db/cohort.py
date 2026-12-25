@@ -33,7 +33,7 @@ def cohort_accounts() -> Iterator[Tuple[str, int, Dict[str, float]]]:
                 ratings[str(row["user_id"])] = rating
         # ordered by account, so one pass is enough and only one account's scores are held at a time
         cursor = connection.execute(
-            "SELECT user_id, chart_key, MAX(achievement) AS best FROM chart_scores WHERE imported = 0 GROUP BY user_id, chart_key ORDER BY user_id")
+            "SELECT user_id, chart_key, MAX(achievement) AS best FROM chart_scores WHERE imported = 0 AND third_party = 0 GROUP BY user_id, chart_key ORDER BY user_id")
         current, bests = "", {}
         for user_id, chart_key, best in cursor:
             if user_id != current:

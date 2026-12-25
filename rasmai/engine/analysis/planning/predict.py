@@ -1,7 +1,7 @@
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from rasmai.engine.analysis.rating import ACHIEVEMENT_CAP, RANK_TARGETS, calculate_rating, odds_of, rank_for
-from rasmai.engine.analysis.charts import ChartIndex
+from rasmai.engine.analysis.charts import ChartIndex, song_key
 from rasmai.engine.analysis.profile import PlayProfile
 from rasmai.engine.analysis.pools import Best50
 from rasmai.engine.analysis.planning.model import LADDER_ROWS
@@ -104,11 +104,7 @@ def played_keys(songs: Sequence[Any], chart_index: ChartIndex) -> set:
     """
     played: set = set()
     for song in songs:
-        key = (
-            str(getattr(song, "name", "")).casefold(),
-            str(getattr(song, "chart_type", "")).lower() or "std",
-            str(getattr(song, "difficulty_type", "")).lower(),
-        )
+        key = song_key(song)
         played.add(key)
         chart = chart_index.get(key)
         if chart is not None:

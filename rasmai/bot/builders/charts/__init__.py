@@ -1,5 +1,5 @@
 from rasmai.bot.builders.charts.index import (
-    LEVEL_PATTERN, VERSION_NAMES, shared_index, song_record, version_name, chart_designer, song_alias, search_titles,
+    LEVEL_PATTERN, VERSION_NAMES, shared_index, third_party_index, song_record, version_name, chart_designer, song_alias, search_titles,
     song_autocomplete, resolve_title, charts_for, songs_by_key, songs_by_loose_key, song_for_chart, jacket_file,
 )
 from rasmai.bot.builders.charts.ladder import chart_ladder, prediction_for

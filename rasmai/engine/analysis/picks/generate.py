@@ -1,7 +1,7 @@
 from typing import Any, Dict, List, Optional, Sequence
 
 from rasmai.engine.analysis.rating import ACHIEVEMENT_CAP, accuracy_for_rating, calculate_rating, challenge_for, has_ap_bonus, rank_for
-from rasmai.engine.analysis.charts import ChartIndex, constant_span
+from rasmai.engine.analysis.charts import ChartIndex, constant_span, song_key
 from rasmai.engine.analysis.profile import PlayProfile
 from rasmai.engine.analysis.pools import Best50
 from rasmai.engine.analysis.picks.candidates import _unplayed_candidates
@@ -41,7 +41,7 @@ def generate_recommendations(
             continue
 
         chart_type = str(getattr(song, "chart_type", "")).lower() or "std"
-        key = (str(song.name).casefold(), chart_type, difficulty_type)
+        key = song_key(song)
         played_keys.add(key)
         matched = chart_index.get(key)
         if matched is not None:

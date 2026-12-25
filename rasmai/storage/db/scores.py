@@ -1,10 +1,16 @@
 from datetime import datetime, timedelta
-from typing import List, Dict, Optional, Tuple, Any
+from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 import json
 
 from rasmai.config import PLAY_COUNT_TTL
 from rasmai.storage.db.connection import get_database_connection
+from rasmai.storage.db.servers import view
 from rasmai.util import _json_safe, instant
+
+
+# worst to best, as maimai DX NET and Rasmai write them; a mark that is on neither ladder ranks under both
+COMBO_MARKS = ("", "FC", "FC+", "AP", "AP+")
+SYNC_MARKS = ("", "SYNC", "FS", "FS+", "FDX", "FDX+")
 
 
 def load_play_counts(
@@ -72,7 +78,8 @@ def save_play_counts(user_id: str, counts: Dict[Tuple[str, str, str], int]) -> N
         connection.close()
 
 
-def record_chart_scores(user_id: str, rows: List[Tuple[Any, ...]], imported: bool = False) -> int:
+def record_chart_scores(user_id: str, rows: List[Tuple[Any, ...]], imported: bool = False, server: str = "", third_party: bool = False,
+                        only_if: Optional[Callable[[Any], bool]] = None) -> int:
     """Append score rows, retaining imported judgement data when available.
 
     Rows are kept for as long as the account is linked: they are the player's own score
@@ -85,6 +92,12 @@ def record_chart_scores(user_id: str, rows: List[Tuple[Any, ...]], imported: boo
     :param imported: Whether the rows come from a file the player sent, which says whatever its owner wrote: they
         are the player's own history all the same, but are never counted among other players' (see ``cohort_accounts``).
     :type imported: bool
+    :param server: Where the scores were made, for rows Kamaitachi or Mythos gave; "" for maimai DX NET and a file.
+    :type server: str
+    :param third_party: Whether that server is not an official one, which keeps its rows out of the player's bests.
+    :type third_party: bool
+    :param only_if: Asked inside the transaction with its connection; nothing is stored when it says no.
+    :type only_if: Optional[Callable[[Any], bool]]
     :returns: How many rows were new; a row already held only gets its judgement filled in.
     :rtype: int
     """
@@ -95,17 +108,25 @@ def record_chart_scores(user_id: str, rows: List[Tuple[Any, ...]], imported: boo
         with connection:
             # rowcount counts the upsert of a play already held as a change, which made every check see new plays
             connection.execute("BEGIN IMMEDIATE")
+            if only_if is not None and not only_if(connection):
+                return 0
             held = connection.execute("SELECT COUNT(*) FROM chart_scores WHERE user_id = ?", (user_id,)).fetchone()[0]
+            better = ("ABS(excluded.achievement - chart_scores.achievement) < 0.00005 AND (excluded.imported < chart_scores.imported "
+                      "OR (excluded.imported = chart_scores.imported AND excluded.server NOT IN ('', 'Unknown', 'Unnamed server')))")
             connection.executemany(
-                                "INSERT INTO chart_scores (user_id, chart_key, played_at, achievement, dx_score, fc, fs, source, max_dx, track, judgement, imported) "
-                                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                                "INSERT INTO chart_scores (user_id, chart_key, played_at, achievement, dx_score, fc, fs, source, max_dx, track, judgement, imported, server, third_party) "
+                                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
                                 "ON CONFLICT(user_id, chart_key, played_at) DO UPDATE SET judgement = "
                                 "CASE WHEN excluded.judgement <> '' THEN excluded.judgement ELSE chart_scores.judgement END, "
                                 # a row a file brought in and maimai DX NET then showed as well is no longer only the file's word
+                                # and the better word on where it was made is the same one's: maimai DX NET's, then whoever names a server;
+                                # another score that only shares the moment says nothing about where this one was made
+                                f"server = CASE WHEN {better} THEN excluded.server ELSE chart_scores.server END, "
+                                f"third_party = CASE WHEN {better} THEN excluded.third_party ELSE chart_scores.third_party END, "
                                 "imported = MIN(chart_scores.imported, excluded.imported)",
                 [(user_id, row[0], row[1], float(row[2]), int(row[3]), row[4] or "", row[5] or "", row[6],
                                     int(row[7]) if len(row) > 7 else 0, int(row[8]) if len(row) > 8 else 0,
-                                    json.dumps(_json_safe(row[9]), ensure_ascii=False) if len(row) > 9 and row[9] else "", int(imported))
+                                    json.dumps(_json_safe(row[9]), ensure_ascii=False) if len(row) > 9 and row[9] else "", int(imported), server, int(third_party))
                  for row in rows],
             )
             return connection.execute("SELECT COUNT(*) FROM chart_scores WHERE user_id = ?", (user_id,)).fetchone()[0] - held
@@ -160,7 +181,7 @@ def load_first_play_guesses(user_id: str) -> List[Dict[str, Any]]:
 
 
 def best_recorded_scores(user_id: str) -> Dict[str, float]:
-    """The highest achievement stored for each of this user's charts.
+    """The highest official achievement stored for each of this user's charts.
 
     :param user_id: The Discord user id.
     :type user_id: str
@@ -169,15 +190,80 @@ def best_recorded_scores(user_id: str) -> Dict[str, float]:
     connection = get_database_connection()
     try:
         rows = connection.execute(
-            "SELECT chart_key, MAX(achievement) AS best FROM chart_scores WHERE user_id = ? GROUP BY chart_key", (user_id,)
+            "SELECT chart_key, MAX(achievement) AS best FROM chart_scores WHERE user_id = ? AND third_party = 0 GROUP BY chart_key", (user_id,)
         ).fetchall()
     finally:
         connection.close()
     return {str(row["chart_key"]): float(row["best"]) for row in rows}
 
 
+def server_bests(user_id: str, server: str = "") -> Dict[str, Dict[str, Any]]:
+    """What the game would show for each chart on one side: the best score, and the best lamps and DX score of any run.
+
+    For official this leaves out scores known only from a file the player sent, which says whatever its owner wrote and
+    so never makes a best 50.
+
+    :param user_id: The Discord or site user id.
+    :type user_id: str
+    :param server: A third-party server, or "" for official.
+    :type server: str
+    :returns: Per chart key: ``achievement``, ``dx_score``, ``fc`` and ``fs``.
+    :rtype: Dict[str, Dict[str, Any]]
+    """
+    connection = get_database_connection()
+    try:
+        side, values = view(connection, user_id, server)
+        rows = connection.execute(f"SELECT chart_key, achievement, dx_score, fc, fs FROM chart_scores WHERE user_id = ? AND {side} "
+                                  "AND (imported = 0 OR server != '')", (user_id, *values)).fetchall()
+    finally:
+        connection.close()
+    out: Dict[str, Dict[str, Any]] = {}
+    for row in rows:
+        best = out.setdefault(str(row["chart_key"]), {"achievement": 0.0, "dx_score": 0, "fc": "", "fs": ""})
+        best["achievement"] = max(best["achievement"], float(row["achievement"]))
+        best["dx_score"] = max(best["dx_score"], int(row["dx_score"] or 0))
+        for mark, ladder in (("fc", COMBO_MARKS), ("fs", SYNC_MARKS)):
+            best[mark] = max(best[mark], str(row[mark] or "").upper(), key=lambda held: ladder.index(held) if held in ladder else -1)
+    return out
+
+
+def scores_elsewhere(user_id: str, server: str = "", chart_keys: Optional[List[str]] = None) -> List[Dict[str, Any]]:
+    """The player's best on each chart on every server but the one being looked at.
+
+    :param user_id: The Discord or site user id.
+    :type user_id: str
+    :param server: The side being looked at: a third-party server, or "" for official.
+    :type server: str
+    :param chart_keys: Only these charts; every chart when left out.
+    :type chart_keys: Optional[List[str]]
+    :returns: ``chart_key``, ``server`` ("" for official) and ``best``, best first.
+    :rtype: List[Dict[str, Any]]
+    """
+    connection = get_database_connection()
+    try:
+        side, values = view(connection, user_id, server)
+        marks = f" AND chart_key IN ({','.join('?' for _ in chart_keys)})" if chart_keys is not None else ""
+        rows = connection.execute(
+            "SELECT chart_key, CASE WHEN third_party = 1 THEN server ELSE '' END AS made_on, MAX(achievement) AS best FROM chart_scores "
+            f"WHERE user_id = ? AND NOT ({side}){marks} GROUP BY chart_key, made_on ORDER BY best DESC",
+            (user_id, *values, *(chart_keys or ()))).fetchall()
+    finally:
+        connection.close()
+    return [{"chart_key": str(row["chart_key"]), "server": str(row["made_on"]), "best": float(row["best"])} for row in rows]
+
+
+def third_party_scores(user_id: str) -> Set[Tuple[str, float]]:
+    """Every score held from a third-party server, the ones a better run has since passed too, as (chart key, percent)."""
+    connection = get_database_connection()
+    try:
+        return {(str(row["chart_key"]), round(float(row["achievement"]), 4)) for row in
+                connection.execute("SELECT chart_key, achievement FROM chart_scores WHERE user_id = ? AND third_party = 1", (user_id,))}
+    finally:
+        connection.close()
+
+
 def recorded_play_times(user_id: str) -> List[str]:
-    """When each stored play happened, as stored: the offsets differ, so compare them with ``instant``.
+    """When each stored official play happened, as stored: the offsets differ, so compare them with ``instant``.
 
     :param user_id: The Discord user id.
     :type user_id: str
@@ -185,17 +271,19 @@ def recorded_play_times(user_id: str) -> List[str]:
     """
     connection = get_database_connection()
     try:
-        rows = connection.execute("SELECT played_at FROM chart_scores WHERE user_id = ? AND source = 'play'", (user_id,)).fetchall()
+        rows = connection.execute("SELECT played_at FROM chart_scores WHERE user_id = ? AND source = 'play' AND third_party = 0", (user_id,)).fetchall()
     finally:
         connection.close()
     return [str(row["played_at"]) for row in rows]
 
 
-def load_chart_scores(user_id: str, chart_keys: List[str]) -> List[Dict[str, Any]]:
-    """Every stored score for these chart keys, oldest first.
+def load_chart_scores(user_id: str, chart_keys: List[str], server: Optional[str] = None) -> List[Dict[str, Any]]:
+    """Every stored score for these chart keys on one side, oldest first.
 
     :param user_id: The Discord user id.
     :type user_id: str
+    :param server: A third-party server, "" for official, or None for the player's home (see ``servers.view``).
+    :type server: Optional[str]
     :rtype: List[Dict[str, Any]]
     """
     if not chart_keys:
@@ -203,10 +291,11 @@ def load_chart_scores(user_id: str, chart_keys: List[str]) -> List[Dict[str, Any
     connection = get_database_connection()
     try:
         marks = ",".join("?" for _ in chart_keys)
+        side, values = view(connection, user_id, server)
         rows = connection.execute(
             f"SELECT played_at, achievement, dx_score, fc, fs, source, judgement FROM chart_scores "
-            f"WHERE user_id = ? AND chart_key IN ({marks}) ORDER BY played_at",
-            (user_id, *chart_keys),
+            f"WHERE user_id = ? AND {side} AND chart_key IN ({marks}) ORDER BY played_at",
+            (user_id, *values, *chart_keys),
         ).fetchall()
     finally:
         connection.close()
@@ -226,6 +315,8 @@ def load_chart_scores(user_id: str, chart_keys: List[str]) -> List[Dict[str, Any
 
 def load_recorded_plays(user_id: str) -> List[Dict[str, Any]]:
     """Every stored play with the best the player held on that chart before it, for the model's self-check.
+
+    Third-party scores are in it: how somebody plays a chart is the same wherever the cabinet stands.
 
     :param user_id: The Discord user id.
     :type user_id: str

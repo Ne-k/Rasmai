@@ -179,6 +179,9 @@ def kamaitachi_file(cached: CachedAnalysis) -> Tuple[bytes, str, Dict[str, int]]
     :type cached: CachedAnalysis
     :rtype: Tuple[bytes, str, Dict[str, int]]
     """
-    document, counts = build_document(cached.analyzer, load_play_history(cached.user_id))
+    server = getattr(cached.analyzer, "server", "")
+    document, counts = build_document(cached.analyzer, load_play_history(cached.user_id, server=server))
+    if server:      # or Kamaitachi would hand them back to every reader as Rasmai's official ones
+        document["meta"]["service"] = server[:15]       # as long as Tachi lets one be
     body = json.dumps(document, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     return body, f"rasmai-kamaitachi-{datetime.now().strftime('%Y%m%d-%H%M')}.json", counts

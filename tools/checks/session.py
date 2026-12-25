@@ -365,12 +365,13 @@ def _one_read():
 def _idle_check_changes_nothing():
     import asyncio, pathlib, tempfile, types
     import rasmai.bot.builders.results.stored as stored
+    from rasmai.engine.analysis import ChartIndex
     from rasmai.storage.db import connection as store
 
     asked = []
 
     class Probe:
-        events_read_at = None
+        events_read_at, songs, chart_index = None, [], ChartIndex()
 
         def _normalize_official_song_name(self, name):
             return name
@@ -625,6 +626,7 @@ def _stored_judgements():
 def _judgements_fetched_once():
     import time
     from rasmai.bot.state.snapshots import collect_judgements
+    from rasmai.engine.analysis import ChartIndex
     from rasmai.scraping.scraper.plays import PlaylogPages
     from rasmai.storage.db import judged_ids, judgement_pages, save_judgement
 
@@ -633,6 +635,8 @@ def _judgements_fetched_once():
     save_judgement(user, "old", "song|dx|master", "2026-01-01T00:00:00", page)
 
     class Analyzer(PlaylogPages):
+        chart_index = ChartIndex()
+
         def __init__(self):
             self.stored_details = judgement_pages(user)
             self.fetched = []
@@ -2315,6 +2319,7 @@ class _Pressed:
        "does not sign in to an account deleted after it was listed, and a light check of an account deleted under it stores nothing and says so")
 def _read_after_delete():
     import asyncio, tempfile, pathlib, types
+    from rasmai.engine.analysis import ChartIndex
     from rasmai.bot.state.cache import CachedAnalysis, cache_get, cache_put, forget_analysis
     from rasmai.bot.state.forget import swept_if_deleted
     from rasmai.bot.builders.results import stored
@@ -2329,7 +2334,7 @@ def _read_after_delete():
 
     class Probe:
         """A light check during which the person presses Disconnect."""
-        events_read_at = None
+        events_read_at, songs, chart_index = None, [], ChartIndex()
 
         def _normalize_official_song_name(self, name):
             return name

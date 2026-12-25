@@ -2,7 +2,6 @@ from datetime import datetime
 from typing import List, Dict, Optional, Any, Set, Tuple
 import re
 import requests
-import unicodedata
 import logging
 from urllib.parse import urlparse
 
@@ -10,7 +9,7 @@ from rasmai.config import get_maimai_base_url
 from rasmai.scraping.otoge.search import search_song
 from rasmai.scraping.scraper.markup import attr, parse, select, select_one, text
 from rasmai.scraping.scraper.session import SessionRejected, SignedOutMidRead
-from rasmai.engine.analysis import calculate_rating, loose_title
+from rasmai.engine.analysis import calculate_rating, loose_title, stored_title
 from rasmai.storage.models import SongInfo
 
 logger = logging.getLogger(__name__)
@@ -20,10 +19,7 @@ class ScorePages:
     """Reading the score lists and the song pages of maimai DX NET."""
 
     def _normalize_official_song_name(self, text: str) -> str:
-        normalized = unicodedata.normalize("NFKC", text or "").replace("\u3000", " ")
-        cleaned = re.sub(r"[◆☆★♪♡♢•·−\s]", "", normalized).strip()
-        # the song whose whole title is one ideographic space keeps that as its name, as the database does
-        return cleaned or ("　" if text and not text.strip() else "")
+        return stored_title(text)
 
     def _music_type_from_icon(self, icon_src: Optional[str], difficulty_number: int) -> str:
         if difficulty_number == 10:
@@ -119,7 +115,7 @@ class ScorePages:
                 continue
 
             achievement_match = re.search(r"(\d+\.?\d*)%", text(score_blocks[0], " "))
-            dx_match = re.search(r"([\d,]+)\s*/\s*[\d,]+", text(score_blocks[1], " "))
+            dx_match = re.search(r"([\d,]+)\s*/\s*([\d,]+)", text(score_blocks[1], " "))
             if not achievement_match or not dx_match:
                 continue
 
@@ -181,6 +177,7 @@ class ScorePages:
                 difficulty_type=difficulty_name,
                 chart_type=music_type,
                 dx_score=int(dx_match.group(1).replace(",", "")),
+                max_dx=int(dx_match.group(2).replace(",", "") or 0),
                 fs_status=fs.upper(),
                 official_idx=official_idx,
             )

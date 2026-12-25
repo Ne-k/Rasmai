@@ -184,15 +184,20 @@ def chart_payload(cached: Optional[CachedAnalysis], title: str, chart_type: str 
     :rtype: Optional[Dict[str, Any]]
     """
     from rasmai.bot.builders.charts import (
-        _chart_rows, _default_page, _history_points, chart_designer, chart_ladder, difficulty_page, page_index,
-        prediction_for, song_alias, song_record, version_name, youtube_search_url,
+        _chart_rows, _default_page, _history_points, chart_designer, chart_ladder, charts_for, difficulty_page, page_index,
+        prediction_for, song_alias, song_record, third_party_index, version_name, youtube_search_url,
     )
     from rasmai.scraping.astrodx import held
-    index = _lookup_index(cached)
-    title, refs = _song_refs(index, title, cover)
+    asked = title
+    title, refs = _song_refs(_lookup_index(cached), asked, cover)
+    if not refs or (asked and title != asked):          # the bot links third-party scores too, and the song may be one the official game dropped
+        dropped = third_party_index()
+        name = asked or title_for_cover(dropped, cover)
+        found = charts_for(name, dropped)
+        title, refs = (name, found) if found else (title, refs)
     if not refs:
         return None
-    record = song_record(title)
+    record = song_record(title, refs[0])
     rows = _chart_rows(cached, refs)
     selected: Optional[int] = None
     if chart_type and difficulty:

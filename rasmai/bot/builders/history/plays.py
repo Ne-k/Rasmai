@@ -1,21 +1,14 @@
 from datetime import datetime
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List
 import logging
 
 
 from rasmai.engine.analysis import calculate_rating, has_ap_bonus, rank_for
 from rasmai.bot.state.cache import CachedAnalysis
+from rasmai.bot.state.snapshots import recent_key
 from rasmai.bot.builders.charts import songs_by_key
 
 logger = logging.getLogger(__name__)
-
-
-def recent_key(analyzer: Any, record: Dict[str, Any]) -> Tuple[str, str, str]:
-    return (
-        analyzer._normalize_official_song_name(str(record.get("songName", ""))).casefold(),
-        str(record.get("musicType") or "std").lower(),
-        str(record.get("difficulty") or "").lower(),
-    )
 
 
 def recent_plays(cached: CachedAnalysis) -> List[Dict[str, Any]]:

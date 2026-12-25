@@ -15,6 +15,7 @@ from rasmai.config import (
     DEBUG_EXPORT_JSON,
     INTERNAL_API_SECRET,
     MAIMAI_BASE_URLS,
+    MYTHOS_REGION,
     WEBSERVER_HOST,
     WEBSERVER_PORT,
     get_public_base_url,
@@ -28,6 +29,7 @@ from rasmai.storage.db import (
     get_connected_account,
     is_discord_id,
     is_web_id,
+    link_mythos,
     login_code_expiry,
     login_code_name,
     login_code_used,
@@ -41,6 +43,7 @@ from rasmai.web import dashboard, oauth
 from rasmai.errors import report
 from rasmai.web.grants import issue_grant
 from rasmai.web.links import build_login_link_payload
+from rasmai.scraping import mythos
 from rasmai.scraping.scraper import MaimaiRatingAnalyzer
 from rasmai.scraping.scraper.session import SessionRejected
 from rasmai.security import (decode_opaque_user_id, login_attempt_allowed, normalize_login_token,
@@ -355,8 +358,8 @@ class InternalApiServer:
                 if not record or record[0] != user_id:
                     self._send_json(400, {"ok": False, "kind": "expired"})
                     return
-                region = record[1] if record[1] in MAIMAI_BASE_URLS else "intl"
-                if not region_supported(region):
+                region = record[1] if record[1] in MAIMAI_BASE_URLS or record[1] == MYTHOS_REGION else "intl"
+                if region != MYTHOS_REGION and not region_supported(region):
                     # a code issued for a region nobody can sign in from yet: no gateway link to follow
                     self._send_json(400, {"ok": False, "kind": "region", "region": region,
                                           "error": unsupported_region_text(region)})
@@ -368,7 +371,7 @@ class InternalApiServer:
                     expires_at = login_code_expiry()
                 self._send_json(200, {
                     "ok": True,
-                    "method": login_info["method"],        # "cookie" (International) or "segaid" (Japan)
+                    "method": login_info["method"],        # "cookie" (International), "segaid" (Japan) or "mythos"
                     "loginLink": login_info["loginLink"],
                     "expiresAt": expires_at.isoformat(),
                     "expiresDisplay": expires_at.strftime("%H:%M"),
@@ -488,6 +491,49 @@ class InternalApiServer:
                 landed = urlencode({"player": player.get("name", ""), "region": linked.get("region", "intl"), "rating": player.get("rating", "")})
                 return 200, {"ok": True, "redirect": f"{get_public_base_url()}/connected/?{landed}"}
 
+            def _login_mythos(self, user_id: str, code: str, session: str) -> Tuple[int, Dict[str, Any]]:
+                """A Mythos sign-in: the session the helper read from the player's own browser on solips.app.
+
+                The access code behind it never reaches Rasmai, and this session is the whole of what is kept, sealed
+                against the account id: signing out on solips.app ends Rasmai's reads with it.
+
+                :param user_id: The Discord user the login code belongs to.
+                :type user_id: str
+                :param code: The login code, spent once the session is proved.
+                :type code: str
+                :param session: The Cookie header the helper handed over.
+                :type session: str
+                :returns: The HTTP status and the answer.
+                :rtype: Tuple[int, Dict[str, Any]]
+                """
+                if not session:
+                    # a helper from before Mythos sends the maimai sign-in to any link
+                    return 400, {"ok": False, "kind": "no_login", "error": "Update the Aime sign-in helper extension, then try again."}
+                if not mythos.valid_session(session):
+                    return 400, {"ok": False, "kind": "no_login", "error": "That's not a valid Mythos sign-in."}
+                try:
+                    player = mythos.verify(session)
+                except mythos.MythosError as error:
+                    # the code is still unspent here, so the same link works once they have signed in on solips.app again
+                    logger.info("A Mythos sign-in was refused while linking (%s)", error.kind)
+                    return (401 if error.kind == "relink" else 502), {
+                        "ok": False, "kind": "upstream" if error.kind == "relink" else "mythos", "error": str(error)}
+                if not consume_login_code(code):
+                    return 401, {"ok": False, "kind": "expired", "error": "invalid or expired login code"}
+                link_mythos(user_id, player, session)
+
+                def first_read() -> None:
+                    # linking only proves the session; the playlog is the one place Mythos gives a score, so read it now
+                    from rasmai.web.dashboard.imports import mythos_linked
+                    try:
+                        mythos_linked(user_id)
+                        mythos.refresh(user_id)
+                    except Exception:
+                        logger.exception("Could not read Mythos scores after linking")
+
+                threading.Thread(target=first_read, name="mythos-first-read", daemon=True).start()
+                return 200, {"ok": True, "connected": True, "region": MYTHOS_REGION, "player": {"name": player, "rating": ""}}
+
             def _login(self, payload: Dict[str, Any]) -> Tuple[int, Dict[str, Any]]:
                 """A login code plus what proves the account: for International, the gateway's sign-in cookie the
                 person copied from their browser; for Japan, the SEGA ID, password and Aime card typed on the
@@ -501,6 +547,7 @@ class InternalApiServer:
                 opaque_user = str(payload.get("user", "")).strip()
                 code = str(payload.get("code", "")).strip()
                 token = str(payload.get("token", "")).strip().removeprefix("clal=").strip()
+                session = str(payload.get("session", "")).strip()
                 sega_id = str(payload.get("segaId", "")).strip()
                 password = str(payload.get("password", ""))
                 require_verified = bool(payload.get("requireVerified"))
@@ -510,7 +557,7 @@ class InternalApiServer:
 
                 if not login_attempt_allowed(self._client_key()):
                     return fail(429, "rate_limited", "too many sign-in attempts")
-                if not opaque_user or not code or not (token or (sega_id and password)):
+                if not opaque_user or not code or not (token or session or (sega_id and password)):
                     return fail(400, "no_login", "missing required form fields")
                 user_id = decode_opaque_user_id(opaque_user)
                 if not user_id:
@@ -520,10 +567,12 @@ class InternalApiServer:
                     return fail(401, "expired", "invalid or expired login code")
                 if require_verified and not login_code_verified(code):
                     return fail(403, "verify", "complete the check on the connect page first")
-                region = record[1] if record[1] in MAIMAI_BASE_URLS else "intl"
-                if not region_supported(region):
+                region = record[1] if record[1] in MAIMAI_BASE_URLS or record[1] == MYTHOS_REGION else "intl"
+                if region != MYTHOS_REGION and not region_supported(region):
                     # before the maintenance check: a server coming back would not make this one work
                     return fail(400, "region", unsupported_region_text(region))
+                if region == MYTHOS_REGION:
+                    return self._login_mythos(user_id, code, session)
                 # the session can only be proved against the score site, and the Aime gateway being up says
                 # nothing about that one. Refusing here leaves the login code unspent, so the same link works later.
                 if region == "jp":

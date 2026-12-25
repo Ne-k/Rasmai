@@ -4,6 +4,7 @@ import json
 
 from rasmai.security import decrypt_token
 from rasmai.storage.db.connection import _load_json_column, get_database_connection
+from rasmai.storage.db.servers import view
 from rasmai.util import instant
 
 
@@ -70,8 +71,8 @@ def import_rating_points(user_id: str, points: List[Tuple[Any, ...]]) -> int:
         connection.close()
 
 
-def load_play_history(user_id: str, limit: Optional[int] = None) -> List[Dict[str, Any]]:
-    """Every stored play, newest first, each with the best held on that chart before it.
+def load_play_history(user_id: str, limit: Optional[int] = None, server: Optional[str] = None) -> List[Dict[str, Any]]:
+    """Every stored play on one side, newest first, each with the best held on that chart there before it.
 
     Plays arrive from the recent-plays page on every read (a command, a dashboard refresh
     or the daily quiet read) and stay until the account is unlinked, so this outlives the
@@ -81,14 +82,17 @@ def load_play_history(user_id: str, limit: Optional[int] = None) -> List[Dict[st
     :type user_id: str
     :param limit: Most entries to return.
     :type limit: Optional[int]
+    :param server: A third-party server, "" for official, or None for the player's home (see ``servers.view``).
+    :type server: Optional[str]
     :rtype: List[Dict[str, Any]]
     """
     connection = get_database_connection()
     try:
+        side, values = view(connection, user_id, server)
         rows = connection.execute(
             "SELECT chart_key, played_at, achievement, dx_score, fc, fs, source, max_dx, track, judgement "
-            "FROM chart_scores WHERE user_id = ? ORDER BY played_at",
-            (user_id,),
+            f"FROM chart_scores WHERE user_id = ? AND {side} ORDER BY played_at",
+            (user_id, *values),
         ).fetchall()
     finally:
         connection.close()
@@ -116,11 +120,12 @@ def load_play_history(user_id: str, limit: Optional[int] = None) -> List[Dict[st
     return plays[:limit] if limit else plays
 
 
-def count_play_history(user_id: str) -> int:
+def count_play_history(user_id: str, server: Optional[str] = None) -> int:
     connection = get_database_connection()
     try:
+        side, values = view(connection, user_id, server)
         row = connection.execute(
-            "SELECT COUNT(*) AS n FROM chart_scores WHERE user_id = ? AND source = 'play'", (user_id,)
+            f"SELECT COUNT(*) AS n FROM chart_scores WHERE user_id = ? AND {side} AND source = 'play'", (user_id, *values)
         ).fetchone()
         return int(row["n"]) if row else 0
     finally:

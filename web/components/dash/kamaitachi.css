@@ -5,10 +5,19 @@
 .kamai-sub + .btn-row { margin-top: 0; }
 .kamai-state { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin: 0 0 8px; font-size: 14.5px; }
 .kamai .kamai-old { margin: 0 0 10px; }
+.kamai-sources { border: 0; margin: 0; padding: 0; min-width: 0; }
+.kamai-sources legend { padding: 0; }
+.kamai-sources .share-toggles { margin-top: 0; overflow-wrap: anywhere; }
+.kamai-charts { margin: -8px 0 12px 27px; }
+.kamai-charts summary { width: fit-content; padding: 4px 0; cursor: pointer; font-size: 13.5px; color: var(--muted); }
+.kamai-charts summary:hover, .kamai-charts[open] summary { color: var(--ink); }
+.kamai-scroll { max-height: 420px; overflow-y: auto; }
+.kamai-other, .kamai-when { color: var(--muted); }
 .kamai-result { min-height: 1.4em; margin-top: 10px; }
 .kamai-result .hint { margin: 0 0 6px; }
 .kamai-result .hint.bad { margin-top: 0; }
 @media (max-width: 560px) {
   .kamai .btn-row .button { width: 100%; }
+  .kamai-charts { margin-left: 0; }
 }
 }

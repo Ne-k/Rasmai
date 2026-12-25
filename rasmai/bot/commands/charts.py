@@ -1,9 +1,10 @@
 from typing import Optional
+import asyncio
 
 import discord
 from discord import app_commands
 
-from rasmai.bot.state.cache import cache_get
+from rasmai.bot.state.cache import VIEWING, cache_get
 from rasmai.bot.builders.charts import (
     LEVEL_PATTERN, build_b50, build_dxscore, build_level, build_patterns, build_random, build_song, pattern_autocomplete, song_autocomplete,
 )
@@ -15,8 +16,8 @@ from rasmai.bot.builders.plates import build_plates
 from rasmai.bot.builders.history import build_lastplay, build_progress, build_recent
 from rasmai.bot.builders.results import load_analysis, run_simple_command
 from rasmai.bot.builders.results.view import build_in_time, failure_reply
-from rasmai.storage.db import get_connected_account
-from rasmai.bot.commands.choices import DIFFICULTY_CHOICES, SORT_CHOICES, level_autocomplete
+from rasmai.storage.db import home_view
+from rasmai.bot.commands.choices import DIFFICULTY_CHOICES, SERVER_HELP, SORT_CHOICES, Server, level_autocomplete
 
 
 
@@ -33,8 +34,10 @@ async def _lookup(interaction: discord.Interaction, what: str, build) -> None:
     await interaction.response.defer(ephemeral=private_only(interaction))
     user_id = str(interaction.user.id)
     try:
+        home = await asyncio.to_thread(home_view, user_id)
+        VIEWING.set(home or "")
         cached = cache_get(user_id)
-        if cached is None and get_connected_account(user_id):
+        if cached is None and home is not None:
             cached = await load_analysis(interaction)
         built = await build_in_time(interaction, build, cached)
         if built is None:
@@ -105,20 +108,22 @@ async def dxscore(interaction: discord.Interaction):
 
 @bot.tree.command(name="b50", description="Your best 50: the charts that make up your rating")
 @heavy_cooldown
-async def b50(interaction: discord.Interaction):
+@app_commands.describe(server=SERVER_HELP)
+async def b50(interaction: discord.Interaction, server: Optional[Server] = None):
     await run_simple_command(interaction, "Something went wrong building your best-50.", lambda cached: build_b50(cached, interaction.user.id))
 
 
 @bot.tree.command(name="top", description="Your best 50: the charts that make up your rating (same as /b50)")
 @heavy_cooldown
-async def top(interaction: discord.Interaction):
+@app_commands.describe(server=SERVER_HELP)
+async def top(interaction: discord.Interaction, server: Optional[Server] = None):
     await run_simple_command(interaction, "Something went wrong building your best-50.", lambda cached: build_b50(cached, interaction.user.id))
 
 
 @bot.tree.command(name="recent", description="Your last sessions: every play, new bests and what counted; or one play in full")
 @heavy_cooldown
-@app_commands.describe(play="Show one play in full with its judgements: 1 = newest, 2 = the one before, and so on")
-async def recent(interaction: discord.Interaction, play: Optional[app_commands.Range[int, 1, 50]] = None):
+@app_commands.describe(play="Show one play in full with its judgements: 1 = newest, 2 = the one before, and so on", server=SERVER_HELP)
+async def recent(interaction: discord.Interaction, play: Optional[app_commands.Range[int, 1, 50]] = None, server: Optional[Server] = None):
     owner = interaction.user.id
     if play:
         await run_simple_command(interaction, "Something went wrong reading that play.", lambda cached: build_lastplay(cached, owner, play))

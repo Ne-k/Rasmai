@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from typing import Any, Dict, Sequence
 
 from rasmai.engine.analysis.rating import calculate_rating, has_ap_bonus, rank_for
-from rasmai.engine.analysis.charts import level_range, ChartIndex
+from rasmai.engine.analysis.charts import level_range, ChartIndex, song_key
 
 class RatingPool:
     """One half of the best-50 (top 15 new charts, top 35 old charts)."""
@@ -70,6 +70,9 @@ class Best50:
     def pool_for(self, is_new: bool) -> RatingPool:
         return self.new_pool if is_new else self.old_pool
 
+    def holds(self, song: Any) -> bool:
+        return song_key(song) in self.pool_for(bool(getattr(song, "is_new", False))).in_pool
+
     def gain_if(self, key: Any, is_new: bool, new_rating: int) -> int:
         return self.pool_for(is_new).gain_if(key, new_rating)
 
@@ -82,11 +85,7 @@ def build_best50(songs: Sequence[Any]) -> Best50:
         rating = int(getattr(song, "rating", 0) or 0)
         if rating <= 0:
             continue
-        key = (
-            str(getattr(song, "name", "")).casefold(),
-            str(getattr(song, "chart_type", "")).lower() or "std",
-            str(getattr(song, "difficulty_type", "")).lower(),
-        )
+        key = song_key(song)
         target = new_entries if getattr(song, "is_new", False) else old_entries
         target[key] = max(target.get(key, 0), rating)
     return Best50(RatingPool(15, new_entries), RatingPool(35, old_entries))
@@ -109,12 +108,7 @@ def enrich_songs(
         difficulty_type = str(getattr(song, "difficulty_type", "")).lower()
         if difficulty_type == "utage":
             continue
-        key = (
-            str(getattr(song, "name", "")).casefold(),
-            str(getattr(song, "chart_type", "")).lower() or "std",
-            difficulty_type,
-        )
-        chart = chart_index.get(key, level=str(getattr(song, "level", "") or ""))
+        chart = chart_index.of(song)
         song.constant_estimated = chart is None
         if chart is None:
             # the site prints only the level; a "10+" was read as 10.0, below the band it names. The middle
@@ -127,12 +121,12 @@ def enrich_songs(
                 song.difficulty = chart.constant
             if not getattr(song, "genre", ""):
                 song.genre = chart.genre
-            if not getattr(song, "artist", ""):
-                song.artist = chart.artist
-            if not getattr(song, "cover_url", "") and chart.cover:
+            song.artist = chart.artist or song.artist         # what is there was looked up by title alone, which two songs can share
+            if chart.cover:
                 song.cover_url = chart.cover.split("/")[-1].split("?")[0]
             if not getattr(song, "level", ""):
                 song.level = chart.level
+            song.stored = chart_index.own_name(chart)
             song.is_new = bool(current_version) and chart.version == current_version
         song.rating = calculate_rating(float(song.difficulty or 0), float(song.accuracy or 0),
                                        has_ap_bonus(getattr(song, "fc_status", "")))

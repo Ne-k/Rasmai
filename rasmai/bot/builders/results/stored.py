@@ -283,7 +283,7 @@ def human_age(moment: Optional[datetime]) -> str:
 
 
 def note_read_age(reply: Any, cached: Optional[CachedAnalysis]) -> None:
-    """Say in the footer when the scores behind a reply were read, when they were not read just now.
+    """Say in the footer which third-party server a reply is about, or when its scores were read, when that was not just now.
 
     :param reply: The card or the view holding it.
     :type reply: Any
@@ -291,6 +291,10 @@ def note_read_age(reply: Any, cached: Optional[CachedAnalysis]) -> None:
     :type cached: Optional[CachedAnalysis]
     """
     if reply is None or cached is None:
+        return
+    server = getattr(cached.analyzer, "server", "")
+    if server:
+        cards.footnote(reply, f"scores from {discord.utils.escape_markdown(server)}, a third-party server")
         return
     read_at = cached.extras.get("read_at")
     if not isinstance(read_at, datetime):

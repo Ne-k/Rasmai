@@ -126,7 +126,7 @@ export function Detail({ song, chart, selected, onSelect, onTrait, favorites }: 
         {chart.notes ? t("notes", { n: num(chart.notes) }) : ""}
         {chart.designer ? t("chartedBy", { who: chart.designer }) : ""}
         {chart.released ? t("added", { when: arrived(chart.released) }) : ""}
-        <Where regions={chart.regions} intl={chart.intl} />
+        {!chart.deleted && <Where regions={chart.regions} intl={chart.intl} />}
         {chart.deleted && <span className="chart-flag">{t("removed")}</span>}
       </p>
       {chart.observed && <Observed {...chart.observed} />}

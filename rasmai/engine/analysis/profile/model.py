@@ -118,6 +118,8 @@ class PlayProfile:
     # how the players who have played a chart did on it against charts of its level, as log-odds; empty until
     # the cohort has been read; a chart too few have played is missing from it
     community: Dict[Tuple[str, str, str], float] = field(default_factory=dict)
+    # the player's best on each chart on servers other than the one analysed; it moves a guess and never counts as a score
+    elsewhere: Dict[Tuple[str, str, str], float] = field(default_factory=dict)
     # how far this player's scores on each tier sit from the shared curve at the same
     # constant: a Master 13 and an Expert 13 are not the same chart to the same hands
     difficulty_offset: Dict[str, float] = field(default_factory=dict)
@@ -396,7 +398,8 @@ class PlayProfile:
         """What a first run on a chart at this level lands, and the spread to quote odds on.
 
         The curve less a sight-read's cost, shifted by ``COMMUNITY_POINTS`` per unit of the chart's community offset
-        when the cohort has one. Every guess at an unplayed chart goes through here.
+        when the cohort has one. Every guess at an unplayed chart goes through here. A chart the player has a score on
+        elsewhere is no sight-read, so that score answers instead, unless it is one dropped run.
 
         :param constant: The chart's internal difficulty constant.
         :type constant: float
@@ -407,6 +410,9 @@ class PlayProfile:
         :returns: ``(expected achievement, spread)``, or ``None`` when the model has no finite score to expect.
         :rtype: Optional[Tuple[float, Spread]]
         """
+        elsewhere = self.elsewhere.get(key, 0.0) if key is not None else 0.0
+        if elsewhere and not self.dropped_best(key, constant, elsewhere):
+            return self.chart_expectation(key, constant, elsewhere)
         scatter = max(0.3, self.sigma_at(constant))
         expected = self.expected_for(constant, difficulty) - FIRST_PASS_DROP - FIRST_PASS_SCATTER * scatter
         if key is not None:

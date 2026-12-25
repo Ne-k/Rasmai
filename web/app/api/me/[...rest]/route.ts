@@ -28,7 +28,7 @@ export async function GET(request: Request, { params }: Params) {
   }
 }
 
-/** Refresh (start a score read), unlink, import (a file), stop following Kamaitachi, sharing, the chart speeds, the favorites agreement and a press of a favorites button, beta switches, a developer's apps, and the one account's
+/** Refresh (start a score read), unlink, import (a file), stop following Kamaitachi, sharing, the chart speeds, the favorites agreement and a press of a favorites button, beta switches, which third-party sources count as official, a developer's apps, and the one account's
  *  chart-database updates. The bot refuses that last one to everyone else the same way it refuses
  *  the developer page itself, so nothing here has to know who is allowed. */
 export async function POST(request: Request, { params }: Params) {
@@ -37,12 +37,12 @@ export async function POST(request: Request, { params }: Params) {
   const user = currentUser(request);
   if (!user) return json(401, { ok: false, error: "signed_out" });
   const path = tail((await params).rest);
-  if (!path || !["refresh", "unlink", "import", "sharing", "settings", "favorites", "favorites/change", "beta", "beta/feedback", "admin/update", "admin/delete-feedback", "kamaitachi/unfollow", "apps", "apps/update", "apps/secret", "apps/review", "apps/delete", "apps/icon", "admin/control"].includes(path))
+  if (!path || !["refresh", "unlink", "import", "sharing", "settings", "favorites", "favorites/change", "beta", "beta/feedback", "admin/update", "admin/delete-feedback", "kamaitachi/unfollow", "kamaitachi/sources", "apps", "apps/update", "apps/secret", "apps/review", "apps/delete", "apps/icon", "admin/control"].includes(path))
     return json(404, { ok: false, error: "not_found" });
   let body: unknown = {};
-  if (path === "unlink" || path === "sharing" || path === "settings" || path === "favorites" || path === "favorites/change" || path === "beta" || path === "beta/feedback" || path === "admin/update" || path === "admin/delete-feedback" || path === "admin/control" || path.startsWith("apps")) {
+  if (path === "unlink" || path === "sharing" || path === "settings" || path === "favorites" || path === "favorites/change" || path === "beta" || path === "beta/feedback" || path === "admin/update" || path === "admin/delete-feedback" || path === "admin/control" || path === "kamaitachi/sources" || path.startsWith("apps")) {
     // an app is a few short fields and its picture is up to 256 KB as base64, so anything bigger is not from the page
-    const text = await readText(request, path === "apps/icon" ? 400_000 : (path.startsWith("apps") || path === "admin/control" || path === "unlink" || path === "favorites/change") ? 8192 : 65536);
+    const text = await readText(request, path === "apps/icon" ? 400_000 : (path.startsWith("apps") || path === "admin/control" || path === "unlink" || path === "favorites/change" || path === "kamaitachi/sources") ? 8192 : 65536);
     if (text === null) return json(413, { ok: false, error: "too_large" });
     try {
       body = JSON.parse(text);

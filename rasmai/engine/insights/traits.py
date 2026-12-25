@@ -1,6 +1,6 @@
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-from rasmai.engine.analysis import ChartIndex, ChartRef, PlayProfile
+from rasmai.engine.analysis import ChartIndex, ChartRef, PlayProfile, song_key
 from rasmai.engine.insights.tags import NOT_A_SKILL, _is_technique, _read_traits, chart_traits, trait_share
 
 
@@ -69,8 +69,7 @@ def _trait_observations(scored: Sequence[Any], chart_index: ChartIndex, profile:
     charts: Dict[Tuple[str, str, str], ChartRef] = {}
     out: List[Dict[str, Any]] = []
     for song in scored:
-        key = (str(song.name).casefold(), (str(getattr(song, "chart_type", "")).lower() or "std"),
-               str(getattr(song, "difficulty_type", "")).lower())
+        key = song_key(song)
         chart = chart_index.get(key)
         if chart is None:
             continue
@@ -462,7 +461,7 @@ def practice_for(axis: Dict[str, Any], chart_index: ChartIndex, profile: PlayPro
     high = max(profile.reach_constant, profile.comfort_constant + 0.3) + 0.2
     mine: Dict[Any, Any] = {}
     for song in scored:
-        ref = chart_index.get((song.name, song.chart_type, song.difficulty_type), getattr(song, "level", None))
+        ref = chart_index.of(song)
         if ref is not None:
             mine[ref.key] = song
     rows = []

@@ -73,8 +73,8 @@ HEAVY_COOLDOWN_SECONDS = 45.0
 
 def _heavy_bucket(interaction: discord.Interaction) -> Optional[app_commands.Cooldown]:
     """No cooldown while the person's analysis is in memory: a second command then costs nothing to answer."""
-    from rasmai.bot.state.cache import cache_get
-    if cache_get(str(interaction.user.id)) is not None:
+    from rasmai.bot.state.cache import answer_held
+    if answer_held(str(interaction.user.id), str(getattr(interaction.namespace, "server", None) or "").strip()):
         return None
     return app_commands.Cooldown(1, HEAVY_COOLDOWN_SECONDS)
 
@@ -478,6 +478,7 @@ def _chart_db_upkeep() -> None:
             refresh_shared_index()
         else:
             shared_index()
+        dxdata.fetch_jackets()
     except Exception:
         logger.exception("chart database upkeep failed")
 

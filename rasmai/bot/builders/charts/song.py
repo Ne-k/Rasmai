@@ -11,6 +11,7 @@ from rasmai.bot.state.cache import CachedAnalysis
 from rasmai.bot.ui.formatting import TIER_NAMES, chart_link, image_files
 from rasmai.scraping import wiki
 from rasmai.config import WIKI_VIDEOS
+from rasmai.storage.db import scores_elsewhere
 from rasmai.bot.builders.charts.index import (
     chart_designer, charts_for, jacket_file, resolve_title, shared_index, song_record, version_name,
 )
@@ -54,6 +55,28 @@ def _resolve_song(cached: Optional[CachedAnalysis], query: str) -> Tuple[Optiona
     if not refs:
         return title, [], cards.notice(discord.utils.escape_markdown(title), "The database lists this title but no playable charts.")
     return title, refs, None
+
+
+def _elsewhere_text(cached: Optional[CachedAnalysis], ref: ChartRef) -> str:
+    """The player's best on this chart on every other server, or "" with none.
+
+    :param cached: The player's analysis, held in memory.
+    :type cached: Optional[CachedAnalysis]
+    :param ref: The chart being shown.
+    :type ref: ChartRef
+    :rtype: str
+    """
+    if cached is None:
+        return ""
+    a = cached.analyzer
+    own = a.chart_index.own_name(ref)
+    names = {own} if own else {ref.key[0], a._normalize_official_song_name(ref.title).casefold()}
+    keys = {"|".join((name, *ref.key[1:])) for name in names}
+    best = {}
+    for row in scores_elsewhere(cached.user_id, getattr(a, "server", ""), sorted(keys)):       # best first
+        best.setdefault(row["server"], row["best"])
+    return "**On other servers**\n" + " · ".join(f"{discord.utils.escape_markdown(name) if name else 'Official'} **{score:.4f}%**"
+                                                 for name, score in best.items()) if best else ""
 
 
 async def build_song(cached: Optional[CachedAnalysis], query: str, page: Optional[int] = None,
@@ -100,10 +123,10 @@ async def build_song(cached: Optional[CachedAnalysis], query: str, page: Optiona
     observed = await asyncio.to_thread(cohort_state.observed_line, ref.key)
     tier = TIER_NAMES.get(ref.difficulty, ref.difficulty.upper())
     name = f"{tier} {ref.level} · {ref.chart_type.upper()}"
-    flags = ("" if ref.intl else " · **Japan only**") + (" · **removed from the game**" if ref.deleted else "")
+    flags = ("" if ref.intl or ref.deleted else " · **Japan only**") + (" · **removed from the game**" if ref.deleted else "")
     extra = _note_split(ref) + _chart_credit(ref) + (f"\n-# {observed}" if observed else "")
     # the card's own lines about the chart it opens on, and a note count on every row
-    row["about"] = [f"{tier} {ref.level} {ref.chart_type.upper()}", *(() if ref.intl else ("Japan only",)),
+    row["about"] = [f"{tier} {ref.level} {ref.chart_type.upper()}", *(() if ref.intl or ref.deleted else ("Japan only",)),
                     *(("removed from the game",) if ref.deleted else ()), *filter(None, extra.replace("**", "").split("\n-# "))]
     if cached and not row["played"] and cached.analyzer.play_profile:
         usual = cached.analyzer.play_profile.expected_for(ref.constant, ref.difficulty)
@@ -129,6 +152,7 @@ async def build_song(cached: Optional[CachedAnalysis], query: str, page: Optiona
     drawn = shot is not None
     said = [] if drawn else [f"**{name}**\nconst **{ref.constant:.1f}**" + (f" · {ref.notes:,} notes" if ref.notes else "") + flags + extra]
     said += _page_texts(cached, ref, row, play, detail, drawn)
+    said.append(await asyncio.to_thread(_elsewhere_text, cached, ref))
     said.append(_pattern_text(cached, ref))
     page_info = await song_page(title, refs)
     videos = page_info["videos"]
@@ -207,8 +231,8 @@ async def build_song_details(cached: Optional[CachedAnalysis], query: str, owner
     title, refs, problem = _resolve_song(cached, query)
     if problem is not None:
         return None, [], problem
-    record = song_record(title)
     first = refs[0]
+    record = song_record(title, first)
     await ensure_play_counts(cached, refs)
     rows = _chart_rows(cached, refs)
 
@@ -225,7 +249,7 @@ async def build_song_details(cached: Optional[CachedAnalysis], query: str, owner
         facts.append(version)
     if cached and cached.analyzer.current_version and first.version == cached.analyzer.current_version:
         facts.append("current version")
-    if not first.intl:
+    if not first.intl and not first.deleted:
         facts.append("not on the international version")
     if first.deleted:
         facts.append("removed from the game")

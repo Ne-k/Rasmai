@@ -11,7 +11,7 @@ from rasmai.bot.tasks.chart_db import resolve_unknown
 from rasmai.bot.ui import cards
 from rasmai.bot.ui.formatting import stamp, NOT_CONNECTED_MESSAGE
 from rasmai.bot.ui.progress import Progress
-from rasmai.bot.state.snapshots import collect_judgements, persist_progress
+from rasmai.bot.state.snapshots import collect_judgements, persist_progress, recent_key
 from rasmai.scraping.kamaitachi import KamaitachiError
 from rasmai.scraping.scraper import SessionRejected, MaimaiRatingAnalyzer
 from rasmai.config import DEBUG_EXPORT_JSON, MAIMAI_BASE_URLS
@@ -40,11 +40,7 @@ def latest_play_times(analyzer: "MaimaiRatingAnalyzer") -> Dict[Tuple[str, str, 
             continue
         if played.tzinfo is None:
             played = played.astimezone()
-        key = (
-            analyzer._normalize_official_song_name(str(record.get("songName", ""))).casefold(),
-            str(record.get("musicType") or "std").lower(),
-            str(record.get("difficulty") or "").lower(),
-        )
+        key = recent_key(analyzer, record)
         if key not in latest or played > latest[key]:
             latest[key] = played
     return latest

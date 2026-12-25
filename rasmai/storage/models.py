@@ -33,6 +33,8 @@ class SongInfo:
     difficulty_type: str = ""
     chart_type: str = ""
     dx_score: int = 0
+    max_dx: int = 0        # the most the chart can give, three for every note, where the source said: it tells two songs of one title apart
+    stored: str = ""       # the name its scores are stored under, where another song took its title first
     fs_status: str = ""
     constant_estimated: bool = False   # the chart database did not know this chart, so the constant is guessed from its level
     official_idx: str = ""

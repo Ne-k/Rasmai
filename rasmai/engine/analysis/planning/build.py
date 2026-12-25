@@ -1,7 +1,7 @@
 from typing import Any, List, Optional, Sequence
 
 from rasmai.engine.analysis.rating import calculate_rating, challenge_for, has_ap_bonus, odds_of, rank_for
-from rasmai.engine.analysis.charts import ChartIndex, level_floor
+from rasmai.engine.analysis.charts import ChartIndex, level_floor, song_key
 from rasmai.engine.analysis.profile import PlayProfile
 from rasmai.engine.analysis.pools import Best50
 from rasmai.engine.analysis.unplayed import unplayed_window
@@ -55,7 +55,7 @@ def _plan_options(
         if constant <= 0 or accuracy <= 0:
             continue
         chart_type = str(getattr(song, "chart_type", "")).lower() or "std"
-        key = (str(song.name).casefold(), chart_type, difficulty_type)
+        key = song_key(song)
         chart = chart_index.get(key)
         genre = chart.genre if chart else str(getattr(song, "genre", ""))
         guess = profile.chart_expectation(key, constant, accuracy)

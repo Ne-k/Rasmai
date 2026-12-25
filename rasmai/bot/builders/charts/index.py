@@ -13,6 +13,7 @@ from rasmai.bot.state.snapshots import chart_key
 from rasmai.scraping.otoge import CachedOtogeDB
 from rasmai.scraping import aliases as party_aliases
 from rasmai.scraping import dxdata, wiki
+from rasmai.storage.db import MYTHOS
 from rasmai.config import WIKI_VIDEOS
 
 
@@ -81,15 +82,25 @@ def shared_index() -> ChartIndex:
     return _shared_index      # type: ignore[return-value]
 
 
-def song_record(title: str) -> Dict[str, Any]:
+def third_party_index() -> ChartIndex:
+    """The chart database with the songs the official game dropped, for scores made on a third-party server."""
+    from rasmai.scraping.scraper import MaimaiRatingAnalyzer
+    analyzer = MaimaiRatingAnalyzer()
+    analyzer.server = MYTHOS            # any of them: every third-party server's chart list is this one
+    return analyzer.chart_index
+
+
+def song_record(title: str, ref: Optional[ChartRef] = None) -> Dict[str, Any]:
     """The raw database record for a title: reading, BPM, version code, designers, wiki link.
 
     :param title: The song title.
     :type title: str
+    :param ref: One of its charts, to answer from for a song the database has dropped.
+    :type ref: Optional[ChartRef]
     :rtype: Dict[str, Any]
     """
     shared_index()
-    return _records.get(title, {})
+    return _records.get(title) or ({"bpm": f"{ref.bpm:g}" if ref.bpm else "", "version": ref.edition} if ref else {})
 
 
 def version_name(record: Dict[str, Any]) -> str:
@@ -287,6 +298,13 @@ def resolve_title(query: str, index: ChartIndex) -> Optional[str]:
     if not wanted:
         return None
     available = {c.title for c in index.values()}
+    if wanted in available:
+        return wanted
+    # the search only knows the official game's titles, and would answer with some other song
+    folded = loose_title(wanted)
+    dropped = next((c.title for c in index.values() if c.deleted and folded and loose_title(c.title) == folded), None)
+    if dropped:
+        return dropped
     for title in search_titles(wanted, limit=10):
         if title in available:
             return title
@@ -317,12 +335,14 @@ def loose_key(title: str, chart_type: str, difficulty: str) -> Tuple[str, str, s
     return (loose_title(title), (chart_type or "std").lower(), (difficulty or "").lower())
 
 
-def songs_by_loose_key(cached: CachedAnalysis) -> Dict[Tuple[str, str, str], Any]:
-    return {loose_key(s.name, s.chart_type, s.difficulty_type): s for s in cached.analyzer.songs}
+def songs_by_loose_key(cached: CachedAnalysis) -> Dict[Tuple[str, str, str, str], Any]:
+    """The player's scores for :func:`song_for_chart`, by title and artist: "Link" is two songs, and "Heart Beats" is not "Heartbeats"."""
+    index = cached.analyzer.chart_index
+    return {(*loose_key(s.name, s.chart_type, s.difficulty_type), getattr(index.of(s), "artist", "")): s for s in cached.analyzer.songs}
 
 
-def song_for_chart(loose_map: Dict[Tuple[str, str, str], Any], ref: ChartRef) -> Any:
-    return loose_map.get(loose_key(ref.title, ref.chart_type, ref.difficulty))
+def song_for_chart(loose_map: Dict[Tuple[str, str, str, str], Any], ref: ChartRef) -> Any:
+    return loose_map.get((*loose_key(ref.title, ref.chart_type, ref.difficulty), ref.artist))
 
 
 def jacket_file(cached: Optional[CachedAnalysis], cover: str, filename: str = "jacket.webp") -> Optional[discord.File]:

@@ -6,6 +6,7 @@ from rasmai.config import region_supported, unsupported_region_text
 from rasmai.security import RateLimiter, login_attempt_allowed
 from rasmai.storage.db import (account_exists, clean_identity, create_person, is_discord_id, is_web_id,
                                merge_accounts, resolve_identity)
+from rasmai.web.dashboard.imports import accounts_joined
 from rasmai.web.links import build_login_session_payload
 
 logger = logging.getLogger(__name__)
@@ -33,6 +34,10 @@ def _answer(handler: Any, outcome: Dict[str, Any], with_status: bool = False) ->
         if merged:
             # what the process holds for either side predates the data that just joined them
             _forget(merged, outcome["userId"])
+            try:
+                accounts_joined(outcome["userId"])
+            except Exception:
+                logger.exception("Could not sort the scores of two joined accounts")        # they are joined all the same
         handler._send_json(200, {"ok": True, **({"status": "signed_in"} if with_status else {}), "userId": outcome["userId"]})
 
 

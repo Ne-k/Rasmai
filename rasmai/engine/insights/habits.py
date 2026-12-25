@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 import statistics
 
-from rasmai.engine.analysis import ChartIndex, calculate_rating, loose_title
+from rasmai.engine.analysis import ChartIndex, calculate_rating, loose_title, song_key
 
 YEAR = 365.25
 
@@ -87,8 +87,7 @@ def rerate_effect(songs: Sequence[Any], chart_index: ChartIndex, best50: Any) ->
         accuracy = float(getattr(song, "accuracy", 0) or 0)
         if accuracy <= 0:
             continue
-        key = (str(getattr(song, "name", "")).casefold(), str(getattr(song, "chart_type", "")).lower() or "std",
-               str(getattr(song, "difficulty_type", "")).lower())
+        key = song_key(song)
         if key not in in_pool:
             continue
         chart = chart_index.get(key)
@@ -219,8 +218,7 @@ def play_habits(songs: Sequence[Any], recent_plays: Sequence[Dict[str, Any]], ch
     """
     bests: Dict[Tuple[str, str, str], float] = {}
     for song in songs:
-        key = (str(getattr(song, "name", "")).casefold(), str(getattr(song, "chart_type", "")).lower() or "std",
-               str(getattr(song, "difficulty_type", "")).lower())
+        key = song_key(song)
         bests[key] = max(bests.get(key, 0.0), float(getattr(song, "accuracy", 0) or 0))
     warm = warm_up(recorded_plays or [], chart_index, profile, bests) if profile is not None else {}
     out: Dict[str, Any] = {}

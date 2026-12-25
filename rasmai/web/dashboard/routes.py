@@ -11,7 +11,7 @@ from rasmai.bot.builders.kamaitachi import kamaitachi_file
 from rasmai.security import import_limiter, kamaitachi_limiter, public_reason, refresh_limiter
 from rasmai.storage.db import (
     account_exists, consume_kamaitachi_state, delete_connected_account, delete_form_feedback, get_connected_account, is_discord_id, is_web_id,
-    issue_kamaitachi_state, unfollow_kamaitachi,
+    issue_kamaitachi_state, score_servers, unfollow_kamaitachi,
 )
 from rasmai.bot.state import cohort
 from rasmai.bot.state.prefs import set_speeds
@@ -26,8 +26,8 @@ from rasmai.web.dashboard.lookup import chart_payload, patterns_payload, search_
 from rasmai.web.dashboard.overview import favorites_payload, overview_payload
 from rasmai.web.dashboard.picks import new_charts_payload, picks_payload, practice_payload
 from rasmai.web.dashboard.refresh import refresh_jobs
-from rasmai.web.dashboard.scores import charts_payload, export_payload, play_payload, recent_payload
-from rasmai.web.dashboard.imports import import_payload, kamaitachi_account
+from rasmai.web.dashboard.scores import charts_payload, export_payload, play_payload, recent_payload, source_payload
+from rasmai.web.dashboard.imports import choose_sources, import_payload, kamaitachi_account
 from rasmai.storage.db import FAVORITES_TERMS, VERDICTS, favorites_agree, set_beta_feedback
 from rasmai.web.dashboard.beta import FEATURES, beta_state, set_beta
 from rasmai.web.dashboard.public_profile import set_sharing
@@ -39,7 +39,7 @@ logger = logging.getLogger(__name__)
 
 # reads that never look at the analysis, so never wait on one
 ANSWERED_WITHOUT_ANALYSIS = ("/internal/me/refresh", "/internal/me/beta", "/internal/me/admin", "/internal/me/titles", "/internal/me/session",
-                             "/internal/me/viewer", "/internal/me/track", "/internal/me/apps", "/internal/me/admin/control")
+                             "/internal/me/viewer", "/internal/me/track", "/internal/me/apps", "/internal/me/admin/control", "/internal/me/source")
 # opened as a plain link: the browser cannot be told to come back, so these wait out the queue
 DOWNLOADS = ("/internal/me/export", "/internal/me/kamaitachi", "/internal/me/image")
 READS_SNAPSHOT = ("/internal/me", "/internal/me/", "/internal/me/areas")
@@ -47,7 +47,7 @@ READS_SNAPSHOT = ("/internal/me", "/internal/me/", "/internal/me/areas")
 # which is how beta feedback went unanswered while the site forwarded it
 WRITES = ("/internal/me/refresh", "/internal/me/unlink", "/internal/me/import", "/internal/me/sharing",
           "/internal/me/beta", "/internal/me/beta/feedback", "/internal/me/admin/update", "/internal/me/admin/delete-feedback",
-          "/internal/me/kamaitachi/connect", "/internal/me/kamaitachi/unfollow", "/internal/me/settings",
+          "/internal/me/kamaitachi/connect", "/internal/me/kamaitachi/unfollow", "/internal/me/kamaitachi/sources", "/internal/me/settings",
           "/internal/me/apps", "/internal/me/apps/update", "/internal/me/apps/secret", "/internal/me/apps/review", "/internal/me/apps/delete", "/internal/me/apps/icon",
           "/internal/me/admin/control", "/internal/me/favorites", "/internal/me/favorites/change")
 
@@ -121,6 +121,9 @@ def handle_get(handler: Any, path: str, query: Dict[str, List[str]], user: Dict[
         handler._send_json(404, {"ok": False, "error": "not_linked"})
         return True
 
+    if path == "/internal/me/source":
+        handler._send_json(200, source_payload(user["id"], (query.get("server") or [""])[0]))
+        return True
     if path == "/internal/me/charts":
         handler._send_json(200, {"charts": charts_payload(cached) if cached else []})
         return True
@@ -421,6 +424,14 @@ def handle_post(handler: Any, path: str, user: Dict[str, Any], payload: Optional
             return True
         forget_analysis(user["id"])       # the recorded plays feed the model; the next look rebuilds with them
         handler._send_json(200, {"ok": True, **result})
+        return True
+    if path == "/internal/me/kamaitachi/sources":
+        official = payload.get("official") if isinstance(payload, dict) else None
+        if not isinstance(official, list) or not all(isinstance(name, str) for name in official):
+            handler._send_json(400, {"ok": False, "error": "bad_request"})
+            return True
+        choose_sources(user["id"], official)
+        handler._send_json(200, {"ok": True, "sources": score_servers(user["id"])})
         return True
     if path == "/internal/me/kamaitachi/unfollow":
         # only beside a maimai sign-in: with none, the profile is all the account has to read

@@ -44,6 +44,8 @@ async def build_compare(cached: CachedAnalysis, other: discord.abc.User) -> Tupl
     def said(text: str) -> Tuple[None, List[discord.File], discord.ui.LayoutView]:
         return None, [], cards.notice("Compare", text, colour=palette.PLAYER)
 
+    if getattr(a, "server", ""):
+        return said("Only official scores are compared, and yours are all from a third-party server.")
     if other_id == cached.user_id:
         return said("Pick someone else - comparing you with yourself is a draw.")
     if not get_prefs(other_id).get("compare"):
@@ -51,6 +53,8 @@ async def build_compare(cached: CachedAnalysis, other: discord.abc.User) -> Tupl
     account = get_connected_account(other_id)
     theirs = snapshot_charts((account or {}).get("latestSnapshot"))
     snapshot = (account or {}).get("latestSnapshot") or {}
+    if snapshot.get("server"):
+        return said(f"Only official scores are compared, and {who} has none yet.")
     if not theirs:
         return said(f"{who} hasn't run `/analyze` since linking, so there's nothing to compare yet.")
 
@@ -190,7 +194,7 @@ async def build_leaderboard(guild: discord.Guild, owner_id: Optional[int] = None
         acc = by_id.get(str(member_id))
         profile = (acc or {}).get("officialProfile") or {}
         rating = int(profile.get("rating") or 0)
-        if rating <= 0:
+        if rating <= 0 or profile.get("server"):        # a best 50 of third-party scores is no rating to rank
             continue
         rows.append((rating, display_name, profile.get("name") or "", acc.get("region", "intl")))
     if not rows:

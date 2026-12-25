@@ -1,5 +1,6 @@
 from contextlib import contextmanager
 from types import SimpleNamespace
+import asyncio
 import glob
 import json
 
@@ -218,18 +219,41 @@ class _Answer:
         self.closed = True
 
 
-def _tachi(pbs):
-    """A pbs/all answer shaped like the live API's (v3: a chart is keyed by chartID and carries its song), from
-    (title, alt titles, difficulty, level, percent, lamp, time) tuples."""
+def _tachi(pbs, service="site-importer (DIRECT-MANUAL)"):
+    """A scores/all answer shaped like the live API's (v3: a chart is keyed by chartID and carries its song), from
+    (title, alt titles, difficulty, level, percent, lamp, time) tuples, with a service of its own as an eighth where one is given."""
     songs, charts, rows = [], [], []
-    for number, (title, alts, difficulty, level, percent, lamp, when) in enumerate(pbs):
+    for number, (title, alts, difficulty, level, percent, lamp, when, *made) in enumerate(pbs):
         song = {"id": f"S{number}", "title": title, "altTitles": alts, "artist": "x"}
         songs.append(song)
         charts.append({"game": "maimaidx", "chartID": f"C{number}", "song": song, "difficulty": difficulty, "level": level, "levelNum": 12.0})
         rows.append({"chartID": f"C{number}", "songID": f"S{number}", "userID": 1, "timeAchieved": when, "isPrimary": True,
+                     "timeAdded": 1790500000000, "service": made[0] if made else service, "importType": "ir/direct-manual",
                      "scoreData": {"percent": percent, "lamp": lamp, "grade": "SSS", "judgements": {"pcrit": 90, "perfect": 8, "great": 2, "good": 0, "miss": 0},
                                    "optional": {"fast": 1, "slow": 1}}})
-    return {"success": True, "description": "Returned PBs.", "body": {"pbs": rows, "songs": songs, "charts": charts}}
+    return {"success": True, "description": "Returned scores.", "body": {"scores": rows, "songs": songs, "charts": charts}}
+
+
+@contextmanager
+def _sample():
+    """The sample chart database for everything that looks a chart up, and a clean read limiter, for as long as a check runs."""
+    from rasmai.bot.builders import charts as charts_package
+    from rasmai.scraping import scraper
+    from rasmai.security import kamaitachi_limiter
+    index = _index()
+    kept = scraper.MaimaiRatingAnalyzer, charts_package.shared_index
+
+    def sample():
+        made = kept[0]()
+        made._chart_index = index
+        return made
+    scraper.MaimaiRatingAnalyzer, charts_package.shared_index = sample, lambda: index
+    kamaitachi_limiter._events.clear()
+    try:
+        yield index
+    finally:
+        scraper.MaimaiRatingAnalyzer, charts_package.shared_index = kept
+        kamaitachi_limiter._events.clear()
 
 
 @contextmanager
@@ -320,14 +344,14 @@ def _connect(user, username="someone", key="check-key", state=None, signed_in=..
 def _client():
     import requests
     from rasmai.scraping import kamaitachi
-    from rasmai.scraping.kamaitachi import KamaitachiError, fetch_pbs
+    from rasmai.scraping.kamaitachi import KamaitachiError, fetch_scores
 
     problems = []
 
     def kind(*answers, name="someone"):
         with _network(*answers) as asked:
             try:
-                fetch_pbs(name)
+                fetch_scores(name)
             except KamaitachiError as error:
                 return error.kind, str(error), asked
             return "fine", "", asked
@@ -335,7 +359,7 @@ def _client():
     with _network(_Answer(body=_tachi([]))) as asked:
         for bad in ("", "a", "has space", "../x", "x" * 31, "a/b", "a?b", "名前です", None, 5):
             try:
-                fetch_pbs(bad)
+                fetch_scores(bad)
                 problems.append(f"{bad!r} was accepted as a username")
             except KamaitachiError:
                 pass
@@ -344,7 +368,7 @@ def _client():
     result, _, asked = kind(_Answer(body=_tachi([("a", [], "Master", "12", 99.0, "CLEAR", None)])), name="Some_One-9")
     if result != "fine":
         problems.append(f"a good answer was refused: {result}")
-    if not asked or not all(url == "https://kamai.tachi.ac/api/v1/users/Some_One-9/games/maimaidx/pbs/all" for url, _ in asked):
+    if not asked or not all(url == "https://kamai.tachi.ac/api/v1/users/Some_One-9/games/maimaidx/scores/all" for url, _ in asked):
         problems.append(f"the request did not go to the fixed host with the name in place: {asked}")
     for url, kwargs in asked:
         if kwargs.get("allow_redirects") is not False or not kwargs.get("timeout") or "User-Agent" not in kwargs.get("headers", {}):
@@ -379,7 +403,7 @@ def _client():
 
 @check("personal bests from Kamaitachi are matched by title or other name, kept only when they beat what is stored, and counted")
 def _import():
-    from rasmai.scraping.kamaitachi import pb_rows
+    from rasmai.scraping.kamaitachi import score_rows
     from rasmai.storage.db import best_recorded_scores, load_chart_scores, record_chart_scores
     from rasmai.web.dashboard.imports import record_pbs
 
@@ -393,9 +417,9 @@ def _import():
         ("Oshama Scramble!", [], "Master", "12", 79.0, "FAILED", 1790458048000),
         ("Oshama Scramble!", [], "WORLD'S END", "?", 90.0, "CLEAR", None),
     ])["body"]
-    body["pbs"].append({"chartID": "nope", "scoreData": "broken"})
-    body["pbs"].append("not even a dict")
-    rows = pb_rows(body)
+    body["scores"].append({"chartID": "nope", "scoreData": "broken"})
+    body["scores"].append("not even a dict")
+    rows = score_rows(body)
     if len(rows) != 4:
         problems.append(f"{len(rows)} readable bests, expected 4 (a world's end chart and two broken rows are unreadable)")
     first = rows[0] if rows else {}
@@ -403,7 +427,7 @@ def _import():
         problems.append(f"the first best was read wrong: {first}")
     with _scratch():
         record_chart_scores(USER, [("bringiton|dx|expert", "2026-09-01T10:00:00+09:00", 99.9, 2800, "FC", "", "best")])
-        result = record_pbs(USER, rows, len(body["pbs"]), a, index)
+        result = record_pbs(USER, rows, len(body["scores"]), a, index)
         # the Oshama dx play and the std master play are new, the Bring it on best is worse than the stored 99.9, the unknown title found nothing
         want = {"bests": 0, "plays": 2, "unmatched": 4, "seen": 7}
         if result != want:
@@ -413,7 +437,7 @@ def _import():
             problems.append(f"a worse score replaced the stored one: {kept}")
         if kept.get("oshamascramble!|dx|master") != 100.9 or kept.get("oshamascramble!|std|master") != 79.0:
             problems.append(f"the scores were not stored under the names maimai DX NET gives: {sorted(kept)}")
-        again = record_pbs(USER, rows, len(body["pbs"]), a, index)
+        again = record_pbs(USER, rows, len(body["scores"]), a, index)
         if again["bests"] or again["plays"]:
             problems.append(f"importing the same profile twice added something: {again}")
         stored = load_chart_scores(USER, ["oshamascramble!|dx|master"])
@@ -427,7 +451,7 @@ def _import():
 
 @check("exporting for Kamaitachi and importing the file back gives the same bests")
 def _round_trip():
-    from rasmai.scraping.kamaitachi import pb_rows
+    from rasmai.scraping.kamaitachi import score_rows
     from rasmai.storage.db import best_recorded_scores
     from rasmai.web.dashboard.imports import record_pbs
 
@@ -443,7 +467,7 @@ def _round_trip():
     pbs = [(title, [], difficulty, "13", s["percent"], s["lamp"], s.get("timeAchieved")) for (title, difficulty), s in best.items()]
     body = _tachi(pbs)["body"]
     with _scratch():
-        result = record_pbs(USER, pb_rows(body), len(body["pbs"]), a, a.chart_index)
+        result = record_pbs(USER, score_rows(body), len(body["scores"]), a, a.chart_index)
         kept = best_recorded_scores(USER)
     want = {"oshamascramble!|dx|master": 100.9, "oshamascramble!|std|master": 79.0, "bringiton|dx|expert": 98.5, "bringiton|dx|master": 101.0}
     if kept != want:
@@ -458,22 +482,22 @@ def _round_trip():
 def _keyed_client():
     import requests
     from rasmai.scraping import kamaitachi
-    from rasmai.scraping.kamaitachi import KamaitachiError, exchange_code, fetch_pbs
+    from rasmai.scraping.kamaitachi import KamaitachiError, exchange_code, fetch_scores
 
     problems = []
     with _network(_Answer(body=_tachi([]))) as asked:
-        fetch_pbs("ignored", "the-key")
+        fetch_scores("ignored", "the-key")
     url, kwargs = asked[0]
-    if url != "https://kamai.tachi.ac/api/v1/users/me/games/maimaidx/pbs/all" or kwargs["headers"].get("Authorization") != "Bearer the-key":
+    if url != "https://kamai.tachi.ac/api/v1/users/me/games/maimaidx/scores/all" or kwargs["headers"].get("Authorization") != "Bearer the-key":
         problems.append(f"a keyed read did not go to users/me with the key: {url} {kwargs['headers'].get('Authorization')}")
     with _network(_Answer(body=_tachi([]))) as asked:
-        fetch_pbs("someone")
+        fetch_scores("someone")
     if "Authorization" in asked[0][1]["headers"]:
         problems.append("a read by name sent a key")
     for status in (401, 403):
         with _network(_Answer(status, {"success": False, "description": "Invalid token."})):
             try:
-                fetch_pbs("", "revoked")
+                fetch_scores("", "revoked")
                 problems.append(f"a {status} was taken as a read")
             except KamaitachiError as error:
                 if error.kind != "relink" or "/login region:Kamaitachi" not in str(error):
@@ -819,4 +843,830 @@ def _card():
             problems.append("an account does not say whether its profile has a key, or says the key")
     finally:
         login._kamaitachi_cards.clear()
+    return problems
+
+
+MIXED = [("Oshama Scramble!", [], "DX Master", "13", 99.0, "CLEAR", 1790458048000),                       # from maimai DX NET
+         ("Oshama Scramble!", [], "DX Master", "13", 100.5, "FULL COMBO", 1790458148000, "MYT"),
+         ("Bring it on!!", ["bring it on"], "DX Expert", "10", 98.0, "FULL COMBO", None, "MYT"),
+         ("Bring it on!!", ["bring it on"], "DX Master", "12+", 97.0, "CLEAR", None, "Homebrew (BATCH-MANUAL)")]     # a tool nobody knows
+
+
+def _stored(user):
+    """Every score row the account holds, as it stands."""
+    from rasmai.storage.db import get_database_connection
+    connection = get_database_connection()
+    try:
+        return {tuple(row) for row in connection.execute("SELECT chart_key, played_at, achievement, source, imported, server, third_party "
+                                                         "FROM chart_scores WHERE user_id = ?", (user,))}
+    finally:
+        connection.close()
+
+
+@check("a third-party score stays out of the bests, the history, the count and the cohort of a player signed in to maimai, moves only what an "
+       "unplayed chart is predicted at, and never stops a later official best from being recorded")
+def _kept_apart():
+    from rasmai.bot.state.snapshots import record_scores
+    from rasmai.storage.db import (best_recorded_scores, count_play_history, home_server, load_chart_scores, load_play_history, record_chart_scores,
+                                   score_servers, scores_elsewhere, server_bests, upsert_connected_account)
+    from rasmai.storage.db.cohort import cohort_accounts
+
+    problems = []
+    dx, expert = "oshamascramble!|dx|master", "bringiton|dx|expert"
+    with _scratch(), _sample() as index:
+        upsert_connected_account(USER, "intl", "cookie://" + "a" * 64, {"name": "Real", "rating": 12000})
+        record_chart_scores(USER, [(dx, "2026-09-01T10:00:00+09:00", 98.5, 1, "", "", "play")])
+        with _network(_Answer(body=_tachi(MIXED))):
+            _connect(USER)
+        if best_recorded_scores(USER) != {dx: 99.0}:
+            problems.append(f"the official bests are {best_recorded_scores(USER)}, not the one maimai DX NET knows")
+        if {row["achievement"] for row in load_play_history(USER)} != {98.5, 99.0} or count_play_history(USER) != 2 \
+                or {row["achievement"] for row in load_chart_scores(USER, [dx])} != {98.5, 99.0}:
+            problems.append("a third-party play is in the official history")
+        if {chart: best["achievement"] for chart, best in server_bests(USER, "Mythos").items()} != {dx: 100.5, expert: 98.0}:
+            problems.append(f"the Mythos scores were not all kept: {server_bests(USER, 'Mythos')}")
+        if [(row["server"], row["official"]) for row in score_servers(USER)] != [("Mythos", False), ("DX NET importer", True), ("Homebrew", False)]:
+            problems.append(f"the sources were sorted wrong for somebody signed in: {score_servers(USER)}")
+        if home_server(USER) or [(row["server"], row["best"]) for row in scores_elsewhere(USER, "Mythos", [dx])] != [("", 99.0)]:
+            problems.append("official is not the home of a signed-in player, or is missing from what a Mythos view sees elsewhere")
+        if {row[0]: row[2] for row in cohort_accounts()}.get(USER) != {dx: 98.5}:
+            problems.append("the cohort counts a score maimai DX NET never showed")
+
+        a = _analyzer(index, [("OshamaScramble!", "dx", "master", 99.0, "", "13")])
+        key = ("bring it on", "dx", "expert")
+        alone = a.build_profile().first_pass(10.0, "expert", key)
+        a.user_id = USER
+        helped = a.build_profile()
+        if a.play_profile.elsewhere.get(key) != 98.0 or helped.first_pass(10.0, "expert", key) != helped.chart_expectation(key, 10.0, 98.0) \
+                or helped.first_pass(10.0, "expert", key) == alone:
+            problems.append(f"a chart played on Mythos is still predicted as a first run: {alone} {helped.first_pass(10.0, 'expert', key)}")
+        if [song.accuracy for song in a.songs] != [99.0]:
+            problems.append("a third-party score reached the songs the best 50 is made of")
+
+        # better than the official best, worse than Mythos: before servers were told apart this one was dropped
+        a.songs[0].accuracy = 99.7
+        record_scores(USER, a)
+        if best_recorded_scores(USER).get(dx) != 99.7:
+            problems.append("an official best under the Mythos one was not recorded")
+    return problems
+
+
+@check("a player's own word on a source wins and can be taken back, old imports are given their server without touching what maimai DX NET said, "
+       "and an account with only third-party scores keeps a best 50 that never passes for official")
+def _sorting():
+    from rasmai.bot.builders.kamaitachi import kamaitachi_file
+    from rasmai.bot.state.snapshots import analyzer_from_snapshot
+    from rasmai.storage.db import (best_recorded_scores, get_connected_account, home_server, record_chart_scores, score_servers, server_bests, server_flags,
+                                   server_name, upsert_connected_account)
+    from rasmai.storage.db.servers import THIRD_PARTY
+    from rasmai.web.dashboard import imports, routes
+
+    def post(user, payload):
+        handler = _Handler()
+        routes.handle_post(handler, "/internal/me/kamaitachi/sources", {"id": user}, payload)
+        return handler.sent[0]
+
+    problems = []
+    for service, kind, want in (("MYT", "api/myt-maimaidx", "Mythos"), ("missless-mai2-export (BATCH-MANUAL)", "", "Missless"), ("Rizu (DIRECT-MANUAL)", "", "Rizu"),
+                                ("site-importer (DIRECT-MANUAL)", "", "DX NET importer"), ("Rasmai (BATCH-MANUAL)", "", "Rasmai"), (None, "", "Unknown"),
+                                ({"a": 1}, "", "Unknown"), ("a\u202eb\nc" + "x" * 80, "", "abc" + "x" * 37)):
+        if server_name(service, kind) != want:
+            problems.append(f"the service {service!r} was read as {server_name(service, kind)!r}, not {want!r}")
+
+    # an export keeps 15 characters of the name, and has to come back as the same server
+    problems += [f"an export of {name} would come back as {server_name(name[:15])}" for name in THIRD_PARTY if server_name(name[:15]) != name]
+
+    dx, std, master = "oshamascramble!|dx|master", "oshamascramble!|std|master", "bringiton|dx|master"
+    with _scratch(), _sample():
+        upsert_connected_account(USER, "intl", "cookie://" + "a" * 64, {"name": "Real", "rating": 12000})
+        # as they were stored before a row had a server: the Mythos score as if it were official, beside a maimai DX NET one that happens to match another
+        record_chart_scores(USER, [(dx, "2026-09-27T06:29:08+09:00", 100.5, 1, "FC", "", "play")], imported=True)
+        record_chart_scores(USER, [(master, "2026-09-02T10:00:00+09:00", 97.0, 1, "", "", "best"), (std, "2026-09-02T10:00:00+09:00", 95.0, 1, "", "", "best")])
+        with _network(_Answer(body=_tachi(MIXED))):
+            _connect(USER)
+            before = _stored(USER)
+            if best_recorded_scores(USER) != {dx: 99.0, master: 97.0, std: 95.0}:
+                problems.append(f"an old merged score was not moved to its server: {best_recorded_scores(USER)}")
+            if any(row[5] or row[6] for row in before if not row[4]):
+                problems.append("a score maimai DX NET showed was given a server")
+            imports.choose_sources(USER, ["Mythos", "DX NET importer"])
+            if best_recorded_scores(USER).get(dx) != 100.5 or server_bests(USER, "Mythos"):
+                problems.append("a source picked as official is still kept apart")
+            if post(USER, {"official": "Mythos"}) != (400, {"ok": False, "error": "bad_request"}):
+                problems.append("the site's route took something that is not a list of sources")
+            status, body = post(USER, {"official": ["DX NET importer", "never heard of it"]})
+            if status != 200 or {row["server"]: row["official"] for row in body["sources"]} != {"Mythos": False, "DX NET importer": True, "Homebrew": False}:
+                problems.append(f"sorting the sources from the site answered {status} {body}")
+            if _stored(USER) != before:
+                problems.append(f"picking a source and taking it back left something changed: {_stored(USER) ^ before}")
+            imports.choose_sources(USER, [])
+            if _stored(USER) != before or {row["server"]: (row["official"], row["fixed"]) for row in score_servers(USER)}["DX NET importer"] != (True, True):
+                problems.append("scores read from maimai DX NET could be marked third party")
+            imports.kamaitachi_account(USER)
+            if _stored(USER) != before:
+                problems.append("reading the profile again changed what is stored")
+
+        # nothing but Kamaitachi: a source that says nothing of itself is taken as official, or their scores would vanish
+        plain, only = "100000000000000002", "100000000000000003"
+        with _network(_Answer(body=_tachi(MIXED))):
+            _connect(plain)
+        account = get_connected_account(plain) or {}
+        got = {(song.name, song.difficulty_type): song.accuracy for song in analyzer_from_snapshot(plain, account).songs}
+        if got != {("OshamaScramble!", "master"): 99.0, ("Bringiton", "master"): 97.0} \
+                or server_flags(plain, ["Homebrew", "Unknown", "Unnamed server"]) != {"Homebrew": False, "Unknown": False, "Unnamed server": True}:
+            problems.append(f"the best 50 of a Kamaitachi-only account is made of {got}")
+        with _network(_Answer(body=_tachi(MIXED))):
+            imports.choose_sources(plain, ["Mythos"])       # their call, and the snapshot follows it both ways
+            mythos = {song.accuracy for song in analyzer_from_snapshot(plain, get_connected_account(plain)).songs}
+            imports.choose_sources(plain, ["DX NET importer", "Homebrew"])
+            back = {(song.name, song.difficulty_type): song.accuracy for song in analyzer_from_snapshot(plain, get_connected_account(plain)).songs}
+        if mythos != {100.5, 98.0} or back != got:
+            problems.append(f"the stored best 50 did not follow the player's choice there and back: {mythos} {back}")
+
+        with _network(_Answer(body=_tachi(MIXED[1:3]))):
+            _connect(only)
+        account = get_connected_account(only) or {}
+        rebuilt = analyzer_from_snapshot(only, account)
+        if home_server(only) != "Mythos" or rebuilt is None or rebuilt.server != "Mythos" or len(rebuilt.songs) != 2 or best_recorded_scores(only):
+            problems.append("an account with only Mythos scores lost its best 50, or had it taken for official")
+        profile = account.get("officialProfile") or {}
+        if profile.get("server") != "Mythos" or "Mythos" not in str(profile.get("name")) or not profile.get("rating"):
+            problems.append(f"nothing says whose scores that best 50 is made of: {profile}")
+        cached = imports.settle(only)
+        if b'"service":"Mythos"' not in kamaitachi_file(cached)[0]:
+            problems.append("exporting Mythos scores would hand them to Kamaitachi as Rasmai's official ones")
+    return problems
+
+
+async def _linked_from_the_card(user_id):
+    from rasmai.bot.ui import mythos as card
+
+    async def nothing(*_args, **_kwargs):
+        return None
+    press = SimpleNamespace(user=SimpleNamespace(id=int(user_id), name="someone"), edit_original_response=nothing,
+                            response=SimpleNamespace(defer=nothing, is_done=lambda: True))
+    kept = card.mythos.link, card.mythos.verify, card.mythos.refresh
+    card.mythos.link, card.mythos.verify, card.mythos.refresh = lambda code: "sid=opaque", lambda session: "NEK", lambda user: {"seen": 0}
+    try:
+        await card.MythosCard(int(user_id)).link(press, "0" * 20)
+    finally:
+        card.mythos.link, card.mythos.verify, card.mythos.refresh = kept
+
+
+@check("a third-party score never turns into an official one: not an old one left in the stored copy, not through a removed Mythos, a first sign-in, "
+       "an import of an export or a rating point, and a lapsed maimai sign-in stays lapsed")
+def _never_official():
+    from datetime import datetime, timedelta
+
+    from rasmai.bot.state.snapshots import analyzer_from_snapshot, record_scores
+    from rasmai.storage.db import (best_recorded_scores, get_connected_account, get_database_connection, get_mythos_account, home_server, home_view, link_mythos,
+                                   load_play_history,                                   load_rating_history, mark_session_expired, purge_expired_accounts, record_chart_scores, score_servers,
+                                   server_bests, set_user_settings, update_account_snapshot, upsert_connected_account)
+    from rasmai.bot.builders.results import servers
+    from rasmai.web.dashboard import imports
+    from rasmai.web.dashboard.public_profile import public_payload, set_sharing
+
+    problems = []
+    dx, expert = "oshamascramble!|dx|master", "bringiton|dx|expert"
+    token = "cookie://" + "a" * 64
+    rebuilt = lambda user: analyzer_from_snapshot(user, get_connected_account(user) or {})
+    mythos = lambda percent, millis: ("Oshama Scramble!", [], "DX Master", "13", percent, "CLEAR", millis, "MYT")
+    official = ("Bring it on!!", ["bring it on"], "DX Expert", "10", 98.0, "CLEAR", None)
+
+    def read(user, pbs):
+        with _network(_Answer(body=_tachi(pbs))):
+            _connect(user)
+
+    with _scratch(), _sample():
+        # stored before servers were told apart: Mythos 100.1234 sits in the copy as if official, and Mythos has improved since
+        read(USER, [official, mythos(100.1234, 1790458048000)])
+        connection = get_database_connection()
+        with connection:
+            connection.execute("UPDATE chart_scores SET server = '', third_party = 0 WHERE user_id = ?", (USER,))
+        connection.close()
+        account = get_connected_account(USER)
+        old = analyzer_from_snapshot(USER, account)
+        old.songs = list(old.songs) + _analyzer(None, [("OshamaScramble!", "dx", "master", 100.1234, "", "13")]).songs
+        from rasmai.bot.state.snapshots import compact_snapshot
+        update_account_snapshot(USER, None, compact_snapshot(old))
+        read(USER, [official, mythos(100.1234, 1790458048000), mythos(100.5, 1790458148000)])
+        if best_recorded_scores(USER) != {expert: 98.0} or [song.accuracy for song in rebuilt(USER).songs] != [98.0]:
+            problems.append(f"an older Mythos score in the stored copy became an official one: {best_recorded_scores(USER)}")
+        if any(not row[4] for row in _stored(USER)):
+            problems.append("a score from Kamaitachi was stored as if maimai DX NET had shown it")
+
+        # the same by hand: counted official, bettered, and taken back
+        with _network(_Answer(body=_tachi([official, mythos(100.1234, 1790458048000)]))):
+            imports.choose_sources(USER, ["Mythos", "DX NET importer"])
+        read(USER, [official, mythos(100.1234, 1790458048000), mythos(100.7, 1790459148000)])
+        with _network(_Answer(body=_tachi([official, mythos(100.7, 1790459148000)]))):
+            imports.choose_sources(USER, ["DX NET importer"])
+        if best_recorded_scores(USER) != {expert: 98.0} or [song.accuracy for song in rebuilt(USER).songs] != [98.0]:
+            problems.append("a score passed while Mythos counted as official stayed official after it no longer did")
+
+        # two scores of one chart that Kamaitachi was given in the same second
+        record_chart_scores(USER, [(expert, TIME, 100.8, 1, "", "", "best")], imported=True, server="Mythos", third_party=True)
+        record_chart_scores(USER, [(expert, TIME, 97.0, 1, "", "", "best")], imported=True, server="DX NET importer")
+        if best_recorded_scores(USER) != {expert: 98.0}:
+            problems.append("a Mythos score took the server of another score from the same second")
+
+        # nothing but Mythos: no rating history, no public page, and none of it carried under a first maimai sign-in
+        only = "100000000000000004"
+        read(only, [mythos(100.5, 1790458148000)])
+        shared = set_sharing(only, True, account=get_connected_account(only))
+        slug = str(shared.get("url") or "").rsplit("/", 1)[-1]
+        if load_rating_history(only) or not slug or public_payload(slug) is not None:
+            problems.append("a Mythos rating reached the rating history or a public profile")
+        record_chart_scores(only, [(expert, TIME, 90.0, 1, "", "", "play")], imported=True)
+        if home_server(only) != "Mythos":
+            problems.append("one score from a file left a Mythos-only account with nothing to show")
+        upsert_connected_account(only, "intl", token, {"name": "Real", "rating": 12000})
+        if (get_connected_account(only) or {}).get("latestSnapshot"):
+            problems.append("a first maimai sign-in kept the Mythos scores under the official name")
+        if load_play_history(only) != load_play_history(only, server="") or home_view(only):
+            problems.append("Mythos plays stood in for official ones until the first maimai read")
+        try:
+            imports.import_payload(only, {"server": "Mythos", "charts": [], "fields": [], "recordedAt": TIME}, _analyzer(None, []), _index())
+            problems.append("an export of Mythos scores was merged into the official ones")
+        except ValueError:
+            pass
+
+        # an unknown source, official until the first maimai sign-in: sorted before that read, whose lower score is then kept
+        plain = "100000000000000005"
+        read(plain, [("Oshama Scramble!", [], "DX Master", "13", 100.5, "CLEAR", 1790458148000, None)])
+        upsert_connected_account(plain, "intl", token, {"name": "Real", "rating": 12000})
+        if (get_connected_account(plain) or {}).get("latestSnapshot"):
+            problems.append("a first maimai sign-in kept Kamaitachi's scores under the official name")
+        record_scores(plain, _analyzer(None, [("OshamaScramble!", "dx", "master", 99.0, "", "13")]))
+        if best_recorded_scores(plain) != {dx: 99.0}:
+            problems.append(f"the first maimai read after Kamaitachi lost an official best: {best_recorded_scores(plain)}")
+
+        # Mythos beside a maimai sign-in that has lapsed: removing it is no proof that the sign-in works, and lapsing does not take it
+        lapsed = "100000000000000006"
+        upsert_connected_account(lapsed, "intl", token, {"name": "Real", "rating": 12000})
+        record_chart_scores(lapsed, [(expert, TIME, 90.0, 1, "", "", "play")])
+        long_ago = (datetime.now() - timedelta(days=400)).isoformat()
+        for gone in ("removed", "purged"):
+            link_mythos(lapsed, "NEK", "sid=opaque")
+            record_chart_scores(lapsed, [(dx, TIME, 100.5, 1, "", "", "play")], imported=True, server="Mythos", third_party=True)
+            mark_session_expired(lapsed, long_ago)
+            if gone == "removed":
+                imports.remove_mythos(lapsed)
+                account = get_connected_account(lapsed)
+                if not account["sessionExpired"] or account["officialProfile"]["rating"] != 12000 or server_bests(lapsed, "Mythos"):
+                    problems.append("removing Mythos marked a lapsed maimai sign-in as working, or changed its rating")
+            elif purge_expired_accounts() != [lapsed] or get_connected_account(lapsed) or best_recorded_scores(lapsed):
+                problems.append("a lapsed maimai account was not deleted")
+            elif not get_mythos_account(lapsed) or set(server_bests(lapsed, "Mythos")) != {dx} or home_view(lapsed) != "Mythos":
+                problems.append("a lapsed maimai sign-in took a working Mythos link with it")
+
+        # a sign-in is marked lapsed on a passing fault too: sorting sources or reading a followed profile again never gives it up
+        connection = get_database_connection()
+        with connection:
+            connection.execute("UPDATE connected_accounts SET session_expired = ? WHERE user_id = ?", (TIME, plain))
+        connection.close()
+        with _network(_Answer(body=_tachi([official])), _Answer(body=_tachi([official]))):
+            imports.choose_sources(plain, [])
+            imports.kamaitachi_account(plain)
+        account = get_connected_account(plain)
+        if not account["token"] or not account["sessionExpired"]:
+            problems.append("sorting sources threw away a lapsed maimai sign-in")
+
+        # Mythos counted official, then linked: its scores leave the best 50 at once, and with nothing left the plain name is back
+        picked = "100000000000000007"
+        with _network(_Answer(body=_tachi([official, mythos(100.5, 1790458148000)]))):
+            _connect(picked)
+        with _network(_Answer(body=_tachi([official, mythos(100.5, 1790458148000)]))):
+            imports.choose_sources(picked, ["Mythos"])
+        before = sorted(song.accuracy for song in rebuilt(picked).songs)
+        asyncio.run(_linked_from_the_card(picked))
+        if before != [98.0, 100.5] or [song.accuracy for song in rebuilt(picked).songs] != [98.0]:
+            problems.append("Mythos scores stayed in the official best 50 after Mythos was linked")
+        read("100000000000000008", [mythos(100.5, 1790458148000)])
+        imports.remove_mythos("100000000000000008")
+        profile = get_connected_account("100000000000000008")["officialProfile"]
+        if "Mythos" in profile["name"] or not profile["name"]:
+            problems.append(f"an account with no scores left is still called {profile['name']!r}")
+
+        # following Kamaitachi with nothing official left, and Mythos plays arriving after the page was last worked out
+        bare = "100000000000000009"
+        read(bare, [official])
+        slug = str(set_sharing(bare, True, {"recent": True}, account=get_connected_account(bare)).get("url") or "").rsplit("/", 1)[-1]
+        connection = get_database_connection()
+        with connection:
+            connection.execute("DELETE FROM chart_scores WHERE user_id = ?", (bare,))
+        connection.close()
+        record_chart_scores(bare, [(dx, TIME, 100.5, 1, "", "", "play")], imported=True, server="Mythos", third_party=True)
+        if any("shama" in str(play) for play in (public_payload(slug) or {}).get("recent", ["shama"])):
+            problems.append("a public profile listed Mythos plays as recent official ones")
+
+        # Kamaitachi scores from before servers were told apart, then Mythos linked: the official ones still answer for the player,
+        # and Kamaitachi being down at that moment is put right by /refresh
+        for down in (False, True):
+            early = "10000000000000001" + str(int(down))
+            read(early, [official])
+            connection = get_database_connection()
+            with connection:
+                connection.execute("UPDATE chart_scores SET server = '' WHERE user_id = ?", (early,))
+            connection.close()
+            with _network(_Answer(503) if down else _Answer(body=_tachi([official]))):
+                asyncio.run(_linked_from_the_card(early))
+            record_chart_scores(early, [(dx, TIME, 100.5, 1, "", "", "play")], imported=True, server="Mythos", third_party=True)
+            if down:
+                kept = servers.mythos.refresh
+                servers.mythos.refresh = lambda user: {"seen": 0}
+                try:
+                    with _network(_Answer(body=_tachi([official]))):
+                        asyncio.run(servers.server_analysis(None, early, "Mythos", force=True))
+                finally:
+                    servers.mythos.refresh = kept
+            if home_view(early) or [song.accuracy for song in rebuilt(early).songs] != [98.0]:
+                problems.append(f"linking Mythos hid an older Kamaitachi player's official scores (Kamaitachi down: {down})")
+
+        # saving the picker keeps only what was changed, so an unknown server is still sorted again by the first maimai sign-in
+        unsure = "100000000000000012"
+        read(unsure, [("Oshama Scramble!", [], "DX Master", "13", 100.5, "CLEAR", 1790458148000, "Homebrew (BATCH-MANUAL)"), official])
+        with _network(_Answer(body=_tachi([official]))):
+            imports.choose_sources(unsure, [row["server"] for row in score_servers(unsure) if row["official"]])
+        upsert_connected_account(unsure, "intl", token, {"name": "Real", "rating": 12000})
+        if {row["server"]: row["official"] for row in score_servers(unsure)}.get("Homebrew") is not False:
+            problems.append("saving the source picker unchanged froze Rasmai's own guess")
+
+        # linked here, Mythos is third party even for somebody who had picked it as official, so its scores always have a view
+        set_user_settings(lapsed, {"sources": {"Mythos": True}})
+        imports.choose_sources(lapsed, ["Mythos"])
+        read(lapsed, [mythos(100.9, 1790458348000)])
+        if home_view(lapsed) != "Mythos" or [(row["official"], row["fixed"]) for row in score_servers(lapsed)] != [(False, True)]:
+            problems.append("a linked Mythos profile was taken for official, and nothing shows it")
+    return problems
+
+
+LINK = "Clean Tears feat. Youna", "Circle of friends(un:c)"
+
+
+@contextmanager
+def _two_links():
+    """The sample database with the two songs called "Link", which share a level on Master and not on Expert."""
+    added = {f"Link {n}": {"title": "Link", "artist": artist, "cover": f"{n}.png", "lev_exp_i": expert, "lev_exp": level, "lev_exp_notes": str(100 + 50 * n),
+                           "lev_mas_i": "12.5", "lev_mas": "12", "lev_mas_notes": str(200 + 50 * n)}
+             for n, (artist, expert, level) in enumerate(zip(LINK, ("12.6", "10.7"), ("12+", "10+")))}
+    added.update({title: {"title": title, "artist": artist, "cover": f"{artist}.png", "lev_exp_i": expert, "lev_exp": "13", "lev_exp_notes": "100"}
+                  for title, artist, expert in (("Heartbeats", "RAMM", "13.2"), ("Heart Beats", "emon", "13.4"))})
+    SONGS.update(added)
+    try:
+        with _scratch(), _sample() as index:
+            yield index
+    finally:
+        for name in added:
+            del SONGS[name]
+
+
+@check("the owner of a source nobody can place is shown its charts, latest first, with when each was played and their official best beside it, and nobody else's")
+def _source_charts():
+    from rasmai.storage.db import record_chart_scores, upsert_connected_account
+    from rasmai.web.dashboard import routes
+
+    def asked(user, server):
+        handler = _Handler()
+        routes.handle_get(handler, "/internal/me/source", {"server": [server]}, {"id": user})
+        return handler.sent[0]
+
+    problems = []
+    other = "100000000000000002"
+    with _scratch(), _sample():
+        for user in (USER, other):
+            upsert_connected_account(user, "intl", "cookie://" + "a" * 64, {"name": "Real", "rating": 12000})
+        dx, std, expert = "oshamascramble!|dx|master", "oshamascramble!|std|master", "bringiton|dx|expert"
+        # the same evening, one written with the arcade's offset and one with another
+        record_chart_scores(USER, [(dx, "2026-09-27T20:00:12+09:00", 98.0, 1, "", "", "play"), (dx, "2026-09-28T20:00:00+09:00", 97.0, 1, "", "", "play"),
+                                   (expert, "2026-09-27T12:00:00+00:00", 96.0, 1, "FC", "", "play"), (std, TIME, 95.0, 1, "", "", "best")],
+                            imported=True, server="Unknown", third_party=True)
+        record_chart_scores(USER, [(dx, TIME, 99.0, 1, "", "", "play")])
+        record_chart_scores(USER, [(expert, TIME, 100.0, 1, "", "", "best")], imported=True)          # a file's word is not an official score
+        record_chart_scores(other, [(dx, TIME, 90.0, 1, "", "", "play")], imported=True, server="Unknown", third_party=True)
+        status, body = asked(USER, "Unknown")[:2]
+        got = [(row["title"], row["type"], row["achievement"], row["playedAt"], row["official"]) for row in body["charts"]]
+        want = [("Bring it on", "dx", 96.0, "2026-09-27T12:00:00+00:00", None), ("Oshama Scramble!", "dx", 98.0, "2026-09-27T20:00:12+09:00", 99.0),
+                ("Oshama Scramble!", "std", 95.0, "", None)]
+        if status != 200 or got != want or body["total"] != 3:
+            problems.append(f"the charts of an unknown source are {status} {got}")
+        for name in ("", "Nowhere", "' OR 1=1 --"):
+            if asked(USER, name)[1] != {"charts": [], "total": 0}:
+                problems.append(f"a source called {name!r} has charts")
+    return problems
+
+
+@check("two songs that share a title keep a score each, rated at their own level, whether Kamaitachi or Mythos sent them, and scores merged "
+       "before they were told apart are moved to the right one")
+def _same_title():
+    from types import SimpleNamespace
+
+    from rasmai.bot.builders.charts.song import _elsewhere_text
+    from rasmai.bot.builders.charts.song_history import _history_points
+    from rasmai.bot.state.snapshots import analyzer_from_server, analyzer_from_snapshot
+    from rasmai.engine.analysis import calculate_rating
+    from rasmai.scraping import dxdata, mythos
+    from rasmai.storage.db import get_connected_account, link_mythos, record_chart_scores, server_bests
+    from rasmai.web.dashboard import imports
+
+    problems = []
+    rows = [("Link", [], "Expert", "12+", 99.0, "CLEAR", 1790458048000), ("Link", [], "Expert", "10+", 100.5, "CLEAR", 1790458148000),
+            ("Link", [], "Master", "12", 97.0, "CLEAR", 1790458248000), ("Link", [], "Master", "12", 98.0, "CLEAR", 1790458348000)]
+    body = _tachi(rows)
+    for number, chart in enumerate(body["body"]["charts"]):
+        chart["song"]["artist"] = LINK[number % 2]
+    want = {("expert", 99.0, 12.6), ("expert", 100.5, 10.7), ("master", 97.0, 12.5), ("master", 98.0, 12.5)}
+    with _two_links() as index:
+        second = index.get(("link", "std", "expert"), "10+")
+        first = index.get(("link", "std", "expert"))
+        own = index.own_name(second)
+        if index.own_name(first) or not own or index.get((own, "std", "expert")) is not second or index.get(("Link", "std", "master"), "12", LINK[1]).artist != LINK[1]:
+            problems.append("the second Link has no name of its own, or is not found by it or by its artist")
+        # as every version before this stored them: both under one title, the better one of the second song
+        record_chart_scores(USER, [("link|std|expert", "2026-09-27T06:29:08+09:00", 100.5, 1, "", "", "play")], imported=True)
+        with _network(_Answer(body=body)):
+            _connect(USER)
+        for again in (False, True):
+            if again:
+                with _network(_Answer(body=body)):
+                    imports.kamaitachi_account(USER)
+            held = {key: best["achievement"] for key, best in server_bests(USER).items()}
+            if held != {"link|std|expert": 99.0, f"{own}|std|expert": 100.5, "link|std|master": 97.0, f"{own}|std|master": 98.0}:
+                problems.append(f"the Links were stored as {held}")
+        cached = imports.settle(USER)
+        if {(song.difficulty_type, song.accuracy, song.difficulty) for song in cached.analyzer.songs} != want:
+            problems.append(f"the Links were rated as {[(song.difficulty_type, song.accuracy, song.difficulty) for song in cached.analyzer.songs]}")
+        total = calculate_rating(12.6, 99.0) + calculate_rating(10.7, 100.5) + calculate_rating(12.5, 97.0) + calculate_rating(12.5, 98.0)
+        rebuilt = analyzer_from_snapshot(USER, get_connected_account(USER))
+        rebuilt.generate_recommendations()
+        if cached.analyzer.best50.total != total or rebuilt.best50.total != total:
+            problems.append(f"the best 50 with both Links is {cached.analyzer.best50.total}, or {rebuilt.best50.total} after a restart, not {total}")
+        if [point["achievement"] for point in _history_points(cached, first)] != [99.0] or \
+                100.5 not in [point["achievement"] for point in _history_points(cached, second)]:
+            problems.append("a Link's history page does not show its own scores")
+
+        # somebody who only ever played the second one must not be given the first
+        alone = "100000000000000003"
+        for _ in range(2):
+            with _network(_Answer(body={**body, "body": {**body["body"], "scores": body["body"]["scores"][3:]}})):
+                _connect(alone)
+        if [song.accuracy for song in imports.settle(alone).analyzer.songs] != [98.0]:
+            problems.append("a score on the second Link was counted for the first as well")
+
+        # Mythos names a song by its number alone
+        kept = dxdata.cached
+        table = dxdata.distil({"songs": [{"title": "Link", "artist": artist, "sheets": [{"type": "std", "difficulty": "expert", "internalId": number}]}
+                                         for artist, number in zip(LINK, (131, 383))]
+                               + [{"title": "Bring it on", "artist": "Somebody", "sheets": [{"type": "dx", "difficulty": "expert", "internalId": 11000}]}]})
+        if table["artists"] != {"131": LINK[0], "383": LINK[1]}:
+            problems.append(f"the artists kept for songs that share a title are {table['artists']}")
+        dxdata.cached = lambda: table
+        other = "100000000000000002"
+        try:
+            link_mythos(other, "x", "cookie")
+            mythos.store_plays(other, [{"info": {"musicId": number, "difficulty": 3, "score": score, "userPlayDate": f"2026-09-27T0{n}:00:00+00:00"}}
+                                       for n, (number, score) in enumerate(((131, 990000), (383, 1005000)))], "cookie")
+        finally:
+            dxdata.cached = kept
+        view = analyzer_from_server(other, "Mythos")
+        if view is None or {(song.accuracy, song.difficulty) for song in view.songs} != {(99.0, 12.6), (100.5, 10.7)}:
+            problems.append(f"the Links played on Mythos were rated as {view and [(song.accuracy, song.difficulty) for song in view.songs]}")
+        a = _analyzer(index, [])
+        a.user_id = other
+        texts = [_elsewhere_text(SimpleNamespace(user_id=other, analyzer=a), chart) for chart in (first, second)]
+        if "99.0000" not in texts[0] or "100.5" in texts[0] or "100.5000" not in texts[1]:
+            problems.append(f"the chart pages of the Links show each other's Mythos score: {texts}")
+    return problems
+
+
+@check("maimai DX NET's scores and plays on two songs that share a title and a level are told apart by the highest DX score, counted, listed and "
+       "stored each as its own, and those stored under one title before are moved to the song they are on")
+def _same_title_official():
+    from rasmai.bot.builders.charts.page import last_play
+    from rasmai.bot.builders.charts.scores import best50_entries
+    from rasmai.bot.builders.charts.song_history import _history_points
+    from rasmai.bot.builders.history import recent_plays
+    from rasmai.bot.state.cache import CachedAnalysis
+    from rasmai.bot.state.snapshots import analyzer_from_snapshot, compact_snapshot, record_plays, record_scores
+    from rasmai.engine.analysis import calculate_rating
+    from rasmai.storage.db import best_recorded_scores, get_connected_account, get_database_connection, load_judgements, save_judgement, upsert_connected_account
+    from rasmai.web.dashboard.scores import recent_payload
+
+    problems = []
+
+    def block(percent, score, most):
+        return ('<div><img class="music_kind_icon" src="music_standard.png"><div class="music_master_score_back"><div class="music_lv_block">12</div>'
+                f'<div class="music_name_block">Link</div><div class="music_score_block">{percent:.4f}%</div>'
+                f'<div class="music_score_block">{score:,} / {most:,}</div></div></div>')
+
+    def play(percent, most, when):
+        return {**_play(percent, "", (1, 0, 0, 0, 0), when, "Link", "std"), "level": "12", "maxDxScore": most, "idx": when}
+
+    with _two_links() as index:
+        first, second = index.namesakes(("link", "std", "master"), "12")
+        own = f"{index.own_name(second)}|std|master"
+        plays = [play(98.0, 750, "2026-09-27T06:20:00+09:00"), play(97.0, 600, "2026-09-27T06:10:00+09:00")]
+        a = _analyzer(index, [], plays)
+        a.songs = a._parse_official_score_page(block(97.0, 500, 600) + block(98.0, 700, 750), 3)
+        a.generate_recommendations()
+        upsert_connected_account(USER, "intl", "cookie://" + "a" * 64, {"name": "x", "rating": 1}, compact_snapshot(a))
+        # as every version before this stored them: one title for both, the second song's first best, one of its plays and that play's page
+        connection = get_database_connection()
+        with connection:
+            connection.executemany("INSERT INTO chart_scores (user_id, chart_key, played_at, achievement, source, max_dx, server, third_party, imported) VALUES (?, 'link|std|master', ?, ?, ?, ?, ?, ?, ?)",
+                                   [(USER, "2026-09-01T10:00:00+09:00", 98.0, "best", 0, "", 0, 0), (USER, plays[0]["playedAt"], 98.0, "play", 750, "", 0, 0),
+                                    (USER, "2026-08-01T10:00:00+09:00", 95.0, "play", 600, "", 0, 0), (USER, "2026-08-02T10:00:00+09:00", 99.0, "best", 0, "Mythos", 1, 1)])
+        connection.close()
+        save_judgement(USER, "page", "link|std|master", plays[0]["playedAt"], {"achievement": 98.0, "notes": {"tap": {}, "hold": {"miss": 1}}})
+        first.notes, held = second.notes, first.notes
+        if index.with_max(("link", "std", "master"), 3 * second.notes) is not None:
+            problems.append("a highest DX score both Links can have was taken to say which one it is")
+        first.notes = held
+        for new in (1, 0):
+            if record_plays(USER, a, plays) != new:
+                problems.append(f"a play stored before under the shared title was counted as new, or a new one was not: expected {new}")
+            record_scores(USER, a)
+            if best_recorded_scores(USER) != {"link|std|master": 97.0, own: 98.0}:
+                problems.append(f"the Links from maimai DX NET were stored as {best_recorded_scores(USER)}")
+        if [page["chart_key"] for page in load_judgements(USER)] != [own]:
+            problems.append("a play that moved to its own song left its judgement page behind")
+        connection = get_database_connection()
+        if connection.execute("SELECT chart_key FROM chart_scores WHERE server = 'Mythos'").fetchall()[0][0] != "link|std|master":
+            problems.append("a Mythos score was moved by what maimai DX NET shows")
+        connection.close()
+        for number, song in enumerate(a.songs):
+            song.official_idx = str(number)
+        wanted = [[idx for idx, *_ in a.play_count_targets(recommendations=[SimpleNamespace(song="Link", chart_type="std", difficulty_type="master", level="12", artist=artist)])]
+                  for artist in LINK]
+        if wanted != [["0"], ["1"]]:
+            problems.append(f"the play counts of the Links picked would be read from the pages {wanted}")
+        total = calculate_rating(12.5, 97.0) + calculate_rating(12.5, 98.0)
+        again = analyzer_from_snapshot(USER, get_connected_account(USER))
+        again._chart_index = index
+        again.generate_recommendations()
+        for when, one in (("read", a), ("rebuilt", again)):
+            cached = CachedAnalysis(user_id=USER, region="intl", analyzer=one, recommendations=[], value_charts={})
+            drawn = {(row["accuracy"], row["cover"], row["max_dx"]) for pool in best50_entries(cached) for row in pool}
+            if one.best50.total != total or drawn != {(97.0, first.cover, 600), (98.0, second.cover, 750)}:
+                problems.append(f"{when}, the best 50 with both Links is {one.best50.total}, not {total}, and draws {drawn}")
+            lists = [[(row["achievement"], row["cover"], row["in_b50"]) for row in rows[:2]] for rows in (recent_plays(cached), recent_payload(USER, cached))]
+            if lists != [[(98.0, second.cover, True), (97.0, first.cover, True)]] * 2:
+                problems.append(f"{when}, the recent lists mix the Links up: {lists}")
+            newest = [last_play(cached, chart)["achievement"] for chart in (first, second)]
+            if newest != [97.0, 98.0]:
+                problems.append(f"{when}, the pages of the Links say they were last played at {newest}")
+            pages = [sorted({point["achievement"] for point in _history_points(cached, chart)}) for chart in (first, second)]
+            if pages != [[95.0, 97.0], [98.0]]:
+                problems.append(f"{when}, the history pages of the Links show {pages}")
+    return problems
+
+
+@check("Mythos once removed stays removed when Kamaitachi has its scores too, until it is linked again, and nothing else Kamaitachi holds is left out")
+def _mythos_stays_removed():
+    from rasmai.bot.state.snapshots import analyzer_from_snapshot
+    from rasmai.storage.db import (choose_official, get_connected_account, get_database_connection, get_user_settings, link_mythos, score_servers, server_bests,
+                                   set_user_settings, upsert_connected_account)
+    from rasmai.storage.db.identities import _merge
+    from rasmai.web.dashboard import imports
+
+    problems = []
+    at = 1790458020000
+    with _scratch(), _sample() as index:
+        entries = imports.score_rows(_tachi([("Bring it on", [], "DX Expert", "10", 98.0, "CLEAR", at + 1000, "MYT"), ("Bring it on", [], "DX Master", "12+", 97.0, "CLEAR", at + 2000, "Unknown"),
+                                             ("Bring it on", [], "DX Expert", "10", 96.0, "CLEAR", at, "site-importer (DIRECT-MANUAL)"),
+                                             ("Oshama Scramble!", [], "Master", "12", 95.0, "CLEAR", at + 9 * 10 ** 9, "missless")])["body"])
+
+        def held():
+            imports.record_pbs(USER, entries, len(entries), _analyzer(index, []), index)
+            return {row["server"]: row["charts"] for row in score_servers(USER)}
+
+        rest = {"DX NET importer": 1, "Missless": 1}
+        upsert_connected_account(USER, "kamaitachi", "", {"name": "x", "rating": 1})
+        set_user_settings(USER, {"history": False})
+        if held() != {"Mythos": 2, **rest}:
+            problems.append(f"before anything was removed the profile gave {held()}")
+        choose_official(USER, ["Mythos", "DX NET importer"])           # a choice that would put its scores in the best 50 of one side with the others
+        for again in (False, True):
+            imports.remove_mythos(USER)
+            for _ in range(2):
+                if held() != rest or [best["achievement"] for best in server_bests(USER).values()] != [96.0]:
+                    problems.append(f"after Mythos was removed a read of Kamaitachi left {held()} and {server_bests(USER)}")
+            if get_user_settings(USER).get("history") is not False:
+                problems.append("removing Mythos lost the player's other settings")
+            if not again:
+                link_mythos(USER, "NEK", "sid=opaque")
+                if held() != {"Mythos": 2, **rest}:
+                    problems.append(f"with Mythos linked again a read of Kamaitachi left {held()}")
+
+    shown = lambda user: sorted(song.accuracy for song in analyzer_from_snapshot(user, get_connected_account(user) or {}).songs)
+    with _scratch(), _sample():
+        # stored before servers were told apart, Mythos linked while Kamaitachi was down, and removed: only the next read says that score was Mythos's
+        early, site = "100000000000000002", "100000000000000003"
+        for user in (early, site):
+            with _network(_Answer(body=_tachi(MIXED[:2]))):
+                _connect(user)
+                if user == early:
+                    imports.choose_sources(user, ["Mythos"])
+        connection = get_database_connection()
+        with connection:
+            connection.execute("UPDATE chart_scores SET server = '', third_party = 0 WHERE user_id = ?", (early,))
+        connection.close()
+        before = shown(early)
+        with _network(_Answer(503)):
+            asyncio.run(_linked_from_the_card(early))
+            imports.remove_mythos(early)
+        with _network(_Answer(body=_tachi(MIXED[:2]))):
+            imports.kamaitachi_account(early)
+        if before != [100.5] or shown(early) != [99.0] or [row["server"] for row in score_servers(early)] != ["DX NET importer"]:
+            problems.append(f"a removed Mythos score came back once its server was known: {before} {shown(early)} {score_servers(early)}")
+
+        # and an account joined to one that removed Mythos does not bring its own Mythos scores along
+        if [row["server"] for row in score_servers(site)] != ["DX NET importer", "Mythos"]:
+            problems.append(f"the account to join was not set up as meant: {score_servers(site)}")
+        link_mythos(USER, "NEK", "sid=opaque")
+        imports.remove_mythos(USER)
+        connection = get_database_connection()
+        with connection:
+            _merge(connection, site, USER, None)
+        connection.close()
+        imports.accounts_joined(USER)
+        if [row["server"] for row in score_servers(USER)] != ["DX NET importer"] or shown(USER) != [99.0]:
+            problems.append(f"joining an account brought removed Mythos scores back: {score_servers(USER)} {shown(USER)}")
+
+        # an unnamed score taken for official, and then a better one from Mythos seconds later says where both were made
+        unnamed = "100000000000000004"
+        first = ("Oshama Scramble!", [], "DX Master", "13", 96.5, "CLEAR", at, "Unknown")
+        with _network(_Answer(body=_tachi([first]))):
+            _connect(unnamed)
+        before = shown(unnamed)
+        with _network(_Answer(body=_tachi([first, ("Oshama Scramble!", [], "DX Master", "13", 99.0, "CLEAR", at + 5000, "MYT"), MIXED[3]]))):
+            imports.kamaitachi_account(unnamed)
+        if before != [96.5] or shown(unnamed) != [97.0] or "Unknown" in {row["server"] for row in score_servers(unnamed)}:
+            problems.append(f"a score stayed official after it was known to be from Mythos: {before} {shown(unnamed)} {score_servers(unnamed)}")
+    return problems
+
+
+@check("a score Kamaitachi names no source for goes with the scores played around it, or with the only source that could have sent it, and stays "
+       "unknown when there is more than one")
+def _placed():
+    from rasmai.scraping.kamaitachi import score_rows
+
+    problems = []
+    hour, minute, second = 3600 * 1000, 60 * 1000, 1000
+    maimai, myt, aqua, rasmai = "site-importer (DIRECT-MANUAL)", "MYT", "AquaDX-Manual (BATCH-MANUAL)", "Rasmai (BATCH-MANUAL)"
+    at = 1790458020000          # on the minute, as maimai DX NET gives every time
+    for name, others, when, want in (
+            ("played between two official scores", [(at, maimai), (at + hour, maimai), (at + 9 * hour + second, myt)], at + minute, "DX NET importer"),
+            ("played nearer to a Mythos score", [(at, maimai), (at + hour + second, myt)], at + hour - minute, "Mythos"),
+            ("played before every other score", [(at + second, myt), (at + 9 * hour, maimai)], at - hour, "Mythos"),
+            ("played two hours after the last one", [(at, myt), (at - 9 * hour, maimai)], at + 2 * hour, "Mythos"),
+            ("timed to the minute, far from any", [(at + second, myt), (at - 9 * hour, maimai)], at + 3 * hour, "DX NET importer"),
+            ("timed to the minute, far from any, with none timed that way", [(at + second, myt)], at + 3 * hour, "Unknown"),
+            ("timed to the second amid official ones", [(at, maimai), (at + hour, maimai), (at + 99 * hour + second, myt)], at + second, "Mythos"),
+            ("timed to the second, with two servers", [(at + second, myt), (at + 99 * hour + second, aqua)], at + 80 * hour + second, "AquaDX"),
+            ("timed to the second, with nothing else timed so", [(at, maimai), (None, myt)], at + second, "Unnamed server"),
+            ("timed to the second beside an official one that is too", [(at + second, rasmai)], at + 2 * second, "Unnamed server"),
+            ("with no time, where only maimai's have none", [(None, maimai), (at, maimai), (at, myt)], None, "DX NET importer"),
+            ("with no time, where both official tools leave it out", [(None, maimai), (None, rasmai), (at, myt)], None, "DX NET importer"),
+            ("with no time, where two kinds have none", [(None, maimai), (None, aqua)], None, "Unknown"),
+            ("on its own", [], at, "Unknown")):
+        rows = score_rows(_tachi([("Bring it on", [], "DX Expert", "10", 98.0, "CLEAR", moment, service) for moment, service in others]
+                                 + [("Bring it on", [], "DX Master", "12+", 97.0, "CLEAR", when, "Unknown")])["body"])
+        if rows[-1]["server"] != want or [row["server"] for row in rows[:-1]].count("Unknown"):
+            problems.append(f"a score {name} was given to {rows[-1]['server']}, not {want}")
+    rows = score_rows(_tachi([("Bring it on", [], "DX Expert", "10", 98.0, "CLEAR", at + 0.5, maimai), ("Bring it on", [], "DX Master", "12+", 97.0, "CLEAR", 10 ** 400, "Unknown"),
+                              ("Bring it on", [], "DX Master", "12+", 10 ** 400, "CLEAR", at, maimai)])["body"])
+    if [(row["percent"], row["time"]) for row in rows] != [(98.0, at + 0.5), (97.0, None)]:
+        problems.append(f"a time or percent no play can have was kept: {len(rows)} rows")
+    return problems
+
+
+@check("a third-party server's best 50 is split by the version it runs and is offered no newer chart, and a chart the database revises is "
+       "found with its new constant under every spelling")
+def _server_versions():
+    from dataclasses import replace
+
+    from rasmai.bot.state.snapshots import analyzer_from_server
+    from rasmai.storage.db import record_chart_scores
+
+    problems = []
+    with _scratch(), _sample() as index:
+        chart = index.get(("bring it on", "dx", "expert"))
+        for constant in (10.0, 10.4):
+            index.add(replace(chart, title="Over and over", cover="o.png", constant=constant))
+        if {index.get((spelling, "dx", "expert")).constant for spelling in ("overandover", "over-and-over")} != {10.4}:
+            problems.append("a revised chart keeps its old constant under the spelling maimai DX NET uses")
+        index.add(replace(chart, title="Next", version=26))
+        index.add(replace(chart, title="Now", version=25))
+        for server, version, offered in (("Mythos", 25, False), ("Missless", 26, True), ("Homebrew", 25, True), ("", 25, True)):
+            user = f"10000000000000001{len(server)}"
+            a = _analyzer(index, [("Now", "dx", "expert", 99.0, "", "10")])
+            if server:
+                record_chart_scores(user, [("now|dx|expert", TIME, 99.0, 1, "", "", "play")], imported=True, server=server, third_party=True)
+                a = analyzer_from_server(user, server)
+            a.build_profile()
+            got = a.current_version, a.chart_index.playable(a.chart_index.get(("next", "dx", "expert"))), a.songs[0].is_new
+            if got != (version, offered, version == 25):
+                problems.append(f"{server or 'official'} is taken to run {got[0]}, offers a newer chart: {got[1]}, counts its own as new: {got[2]}")
+    return problems
+
+
+@check("two songs that share a title are shown, exported and settled each with its own score, and a score whose server is known keeps it when a "
+       "later read names none")
+def _same_title_after():
+    from rasmai.bot.builders.charts import song_for_chart, songs_by_loose_key
+    from rasmai.bot.state import cohort
+    from rasmai.bot.state.snapshots import compact_snapshot, rate_from_best50
+    from rasmai.engine.analysis.pools import build_best50
+    from rasmai.scraping import dxdata, mythos
+    from rasmai.storage.db import best_recorded_scores, follow_kamaitachi, home_server, link_mythos, record_chart_scores, server_bests, upsert_connected_account
+    from rasmai.web.dashboard import imports
+    from rasmai.web.dashboard.scores import charts_payload, recent_payload
+
+    problems = []
+    people = iter(range(100000000000000010, 100000000000000099))
+    at, when = 1790458048000, "2026-09-27T06:27:28+09:00"
+
+    def link(song, percent, moment=at, tier="Expert", service="site-importer (DIRECT-MANUAL)"):
+        body = _tachi([("Link", [], tier, "", percent, "CLEAR", moment, service)])["body"]
+        body["charts"][0]["song"]["artist"] = LINK[song]
+        return imports.score_rows(body)
+
+    def merge(user, *entries):
+        return imports.record_pbs(user, [entry for rows in entries for entry in rows], len(entries), _analyzer(index, []), index)
+
+    with _two_links() as index:
+        first, second = index.get(("link", "std", "expert")), index.get(("link", "std", "expert"), "10+")
+        own = f"{index.own_name(second)}|std|expert"
+
+        if {key[0] for key in cohort._resolver()[1]} & {"link", "heartbeats", "heart beats"}:
+            problems.append("other players' scores on two songs stored under one title are counted as one song's")
+
+        # a maimai sign-in given up: its rows keep both songs under one title, and only the stored copy knows whose the score is
+        for held in ([("Link", "std", "expert", 100.5, "", "10+")], [("Link", "std", "expert", 99.0, "", "12+"), ("Link", "std", "expert", 100.5, "", "10+")]):
+            user = str(next(people))
+            a = _analyzer(index, held)
+            rate_from_best50(a)
+            upsert_connected_account(user, "kamaitachi", "", {"name": "x", "rating": 1}, compact_snapshot(a))
+            record_chart_scores(user, [("link|std|expert", when, 100.5, 1, "", "", "play")])
+            shown = {(song.level, song.accuracy) for song in imports.settle(user).analyzer.songs}
+            if shown != {(level, percent) for *_, percent, _, level in held}:
+                problems.append(f"a player with {held} from maimai was shown {shown}")
+
+        user = str(next(people))
+        upsert_connected_account(user, "kamaitachi", "", {"name": "x", "rating": 1})
+        merge(user, link(0, 99.0), link(1, 100.5, at + 60000), link(0, 97.0, at + 120000, "Master"), link(1, 98.0, at + 180000, "Master"))
+        cached = imports.settle(user)
+        loose = songs_by_loose_key(cached)
+        pages = [getattr(song_for_chart(loose, chart), "accuracy", None) for chart in
+                 (first, second, *index.namesakes(("link", "std", "master"), "12"), index.get(("heartbeats", "std", "expert")))]
+        if pages != [99.0, 100.5, 97.0, 98.0, None]:
+            problems.append(f"the song pages of the Links show {pages}")
+        listed = {(row["accuracy"], row["artist"], row["inBest50"]) for row in charts_payload(cached)}
+        if not {(99.0, LINK[0], True), (100.5, LINK[1], True)} <= listed:
+            problems.append(f"the chart list has the Links as {listed}")
+        recent = {(play["achievement"], play["constant"], play["in_b50"]) for play in recent_payload(user, cached)}
+        if not {(99.0, 12.6, True), (100.5, 10.7, True)} <= recent:
+            problems.append(f"the recent list has the Links as {recent}")
+        two = [SimpleNamespace(name="Link", stored=stored, chart_type="std", difficulty_type="expert", rating=rating)
+               for stored, rating in (("", 300), (index.own_name(second), 100))]
+        full = build_best50([*two, *(SimpleNamespace(name=f"song {n}", chart_type="std", difficulty_type="expert", rating=200) for n in range(34))])
+        if [full.holds(song) for song in two] != [True, False]:
+            problems.append("a Link outside the best 50 is said to be in it because the other one is")
+        other = str(next(people))
+        upsert_connected_account(other, "kamaitachi", "", {"name": "x", "rating": 1})
+        imports.import_payload(other, compact_snapshot(cached.analyzer), _analyzer(index, []), index)
+        held = {key: best for key, best in best_recorded_scores(other).items() if key.endswith("expert")}
+        if held != {"link|std|expert": 99.0, own: 100.5}:
+            problems.append(f"an export with both Links came back as {held}")
+
+        # a first Link made on Mythos is not moved because the second has the same percent on maimai
+        user = str(next(people))
+        record_chart_scores(user, [("link|std|expert", when, 101.0, 1, "AP+", "", "play")], imported=True, server="Mythos", third_party=True)
+        merge(user, link(1, 101.0, at + 60000))
+        if [best["achievement"] for best in server_bests(user, "Mythos").values()] != [101.0] or "link|std|expert" not in server_bests(user, "Mythos"):
+            problems.append("a Mythos score on the first Link was moved to the second one")
+
+        # placed by the only server there was, then read again once there are two
+        user = str(next(people))
+        follow_kamaitachi(user, "someone", "kamaitachi")
+        plays = [("Bring it on", [], "DX Expert", "10", 98.0, "CLEAR", at, "MYT"), ("Bring it on", [], "DX Master", "12+", 97.0, "CLEAR", at + 10 ** 9, "Unknown"),
+                 ("Oshama Scramble!", [], "Master", "12", 97.0, "CLEAR", at + 9 * 10 ** 9, "missless")]
+        for much in (2, 3):
+            merge(user, imports.score_rows(_tachi(plays[:much])["body"]))
+            if home_server(user) != "Mythos" or server_bests(user, "") or len(server_bests(user, "Mythos")) != 2:
+                problems.append(f"after a read of {much} scores the one placed on Mythos did not stay there")
+
+        # Mythos sends a number, and dxrating's titles for these two fold to the same letters
+        user = str(next(people))
+        kept, table = dxdata.cached, dxdata.distil({"songs": [{"title": title, "artist": artist, "sheets": [{"type": "std", "difficulty": "expert", "internalId": number}]}
+                                                              for title, artist, number in (("Heartbeats", "RAMM", 231), ("Heart Beats", "emon", 331))]})
+        dxdata.cached = lambda: json.loads(json.dumps(table))
+        try:
+            link_mythos(user, "x", "cookie")
+            mythos.store_plays(user, [{"info": {"musicId": 331, "difficulty": 3, "score": 1000000, "userPlayDate": "2026-09-27T01:00:00+00:00"}}], "cookie")
+        finally:
+            dxdata.cached = kept
+        if [index.get(tuple(key.split("|"))).constant for key in server_bests(user, "Mythos")] != [13.4]:
+            problems.append(f"a Mythos play of Heart Beats was stored as {list(server_bests(user, 'Mythos'))}")
     return problems

@@ -4,7 +4,7 @@ import asyncio
 import logging
 import discord
 
-from rasmai.bot.state.cache import cache_get
+from rasmai.bot.state.cache import VIEWING, cache_get
 from rasmai.bot.state.forget import forget_user
 from rasmai.bot.ui import cards, palette
 from rasmai.config import get_public_base_url
@@ -42,7 +42,7 @@ class OwnerOnlyLayout(cards.Reply):
     def __init__(self, owner_id: int, *, timeout: Optional[float]):
         super().__init__(timeout=timeout)
         self.owner_id = owner_id
-        self.command = COMMAND.get()
+        self.command, self.server = COMMAND.get(), VIEWING.get()
         self.message: Optional[discord.Message] = None
 
     def disable(self) -> None:
@@ -87,7 +87,8 @@ class OwnerOnlyLayout(cards.Reply):
             )
             return False
         from rasmai.bot.commands.dev import turned_away
-        COMMAND.set(self.command)       # what this press draws is the same command's reply
+        COMMAND.set(self.command)       # what this press draws is the same command's reply, about the same server's scores
+        VIEWING.set(self.server)
         if await turned_away(interaction, self.command):
             return False
         # discord.py runs this check and the button's callback in one task, so the press is over when that task is
@@ -261,7 +262,7 @@ class DeleteAccountView(OwnerOnlyLayout):
         super().__init__(owner_id, timeout=120)
         self.said = discord.ui.TextDisplay(
             "### Delete your maimai account?\nThis removes the stored session, your profile, scores, play history, "
-            "judgement pages, areas and settings. It cannot be undone.")
+            "judgement pages, areas and settings, and a linked Mythos account with them. It cannot be undone.")
         confirm = discord.ui.Button(label="Disconnect", style=discord.ButtonStyle.danger)
         confirm.callback = self._confirm
         cancel = discord.ui.Button(label="Keep it", style=discord.ButtonStyle.secondary)
