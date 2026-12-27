@@ -1,5 +1,6 @@
 import ast
 import importlib
+import re
 import subprocess
 import sys
 
@@ -29,6 +30,15 @@ def _imports():
         except Exception as error:
             problems.append(f"{module}: {type(error).__name__}: {error}")
     return problems
+
+
+@check("the Docker image downloads the Chromium of the Playwright the bot runs on")
+def _playwright_pin():
+    pin = re.search(r"^playwright==(\S+)", (ROOT / "requirements.txt").read_text(encoding="utf-8"), re.M)
+    image = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+    if not pin or re.findall(r"^ARG PLAYWRIGHT=(\S+)", image, re.M) != [pin.group(1)] or re.search(r"playwright==\d", image):
+        return ["the Dockerfile's PLAYWRIGHT is not the version requirements.txt pins, so the bot would find no Chromium to draw with"]
+    return []
 
 
 @check("starting the bot fills the command tree")

@@ -4,6 +4,9 @@
 #   --target web   the website: Next.js server, public, talks to the bot over the compose network
 #   --target bot   the Discord bot with its internal API, Chromium and the chart database
 
+# the same as the pin in requirements.txt: each Playwright drives only its own Chromium
+ARG PLAYWRIGHT=1.66.1
+
 # ---------------------------------------------------------------- website
 # The Next.js build runs once on the runner's own platform: its compiler crashes under
 # emulation, and the standalone output it produces is plain JavaScript that runs anywhere.
@@ -76,15 +79,16 @@ RUN target="$(cat /rust-target)" \
 
 # ---------------------------------------------------------------- Chromium
 # Downloads Chromium for the target on the runner's own platform: the Node that Playwright bundles crashes under emulation
-# part way through the download. Keep the version the same as the pin in requirements.txt.
+# part way through the download.
 FROM --platform=$BUILDPLATFORM python:3.12-slim-bookworm AS chromium
 ARG TARGETARCH
+ARG PLAYWRIGHT
 # libatomic1 is for that Node, which does not start without it
 RUN apt-get update \
  && apt-get install -y --no-install-recommends libatomic1 \
  && rm -rf /var/lib/apt/lists/*
 RUN --mount=type=cache,target=/root/.cache/pip,sharing=locked \
-    pip install "playwright==1.66.1" \
+    pip install "playwright==$PLAYWRIGHT" \
  && PLAYWRIGHT_BROWSERS_PATH=/ms-playwright PLAYWRIGHT_HOST_PLATFORM_OVERRIDE="debian12-$(echo "$TARGETARCH" | sed s/amd64/x64/)" \
     playwright install chromium
 
@@ -106,10 +110,10 @@ RUN apt-get update \
 WORKDIR /app
 
 # Chromium's system libraries get their own layer, keyed only on the
-# Playwright version, so editing requirements.txt never re-downloads them. Keep it the same as the
-# pin there.
+# Playwright version, so editing requirements.txt never re-downloads them.
+ARG PLAYWRIGHT
 RUN --mount=type=cache,target=/root/.cache/pip,sharing=locked \
-    pip install "playwright==1.66.1" \
+    pip install "playwright==$PLAYWRIGHT" \
  && playwright install-deps chromium \
  && rm -rf /var/lib/apt/lists/*
 COPY --from=chromium /ms-playwright /ms-playwright
