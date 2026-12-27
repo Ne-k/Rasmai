@@ -3,7 +3,7 @@ cryptography==50.0.1
 discord.py==2.7.1
 numpy==2.5.0
 pillow==13.0.0
-playwright==1.60.0
+playwright==1.66.1
 requests==2.34.2
 selectolax==1.0.2
 # not imported directly: held at the releases that fix the October-November advisories (certifi's emSign roots,

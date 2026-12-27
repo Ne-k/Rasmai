@@ -17,6 +17,8 @@ RUN --mount=type=cache,target=/web/.next/cache,sharing=locked \
     npm run build
 
 FROM node:22-alpine AS web
+# the server runs on node alone, and npm brings vulnerable packages of its own
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 WORKDIR /web
 ENV NODE_ENV=production \
     HOSTNAME=0.0.0.0 \
@@ -91,7 +93,7 @@ WORKDIR /app
 # Playwright version, so editing requirements.txt never re-downloads them. Keep it the same as the
 # pin there.
 RUN --mount=type=cache,target=/root/.cache/pip,sharing=locked \
-    pip install "playwright==1.60.0" \
+    pip install "playwright==1.66.1" \
  && playwright install --with-deps chromium \
  && rm -rf /var/lib/apt/lists/*
 
