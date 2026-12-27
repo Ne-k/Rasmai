@@ -168,11 +168,11 @@ class CachedAnalysis:
         return plan
 
 
-# The third-party server a reply is about, "" for the player's own scores. A command's `server` option sets it, and a view's
+# The private server a reply is about, "" for the player's own scores. A command's `server` option sets it, and a view's
 # check sets it again when one of its buttons is pressed; work done behind a reply has none and so is about the player's own.
 VIEWING: ContextVar[str] = ContextVar("rasmai_server", default="")
 
-_analysis_cache: Dict[str, CachedAnalysis] = {}     # by user id, with the server after it for one of a third-party server
+_analysis_cache: Dict[str, CachedAnalysis] = {}     # by user id, with the server after it for one of a private server
 
 
 def _slot(user_id: str) -> str:
@@ -208,14 +208,14 @@ def answer_held(user_id: str, server: str) -> bool:
 
     :param user_id: The Discord user id.
     :type user_id: str
-    :param server: The third-party server the command names, or "" for none.
+    :param server: The private server the command names, or "" for none.
     :type server: str
     :rtype: bool
     """
     fresh = {key for key in _slots(user_id) if (held := _analysis_cache.get(key)) and datetime.now() - held.created < ANALYSIS_TTL}
     if server or user_id in fresh or not fresh:
         return bool(fresh)
-    # only a third-party server's is held: enough for somebody whose own scores those are, while a player with a maimai sign-in still has to be read
+    # only a private server's is held: enough for somebody whose own scores those are, while a player with a maimai sign-in still has to be read
     home = home_view(user_id)
     return bool(home) and f"{user_id}|{home}" in fresh
 

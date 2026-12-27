@@ -15,14 +15,15 @@ logger = logging.getLogger(__name__)
 TIMEOUT = 600.0
 SITE = "https://solips.app/maimai/"
 CARD = "https://uni.mythos.fun/"
+WHICH_CODE = "You'll likely need the code a Mythos-connected cabinet shows, not the one on the back of your Aime."
 
 
 class AccessCode(discord.ui.Modal, title="Link your Mythos account"):
     """The box the access code is typed into. A modal is private to the person who opened it, so the code never lands
     in a channel, in the command's arguments, or in anyone's message history."""
 
-    code = discord.ui.TextInput(label="Access code", placeholder="twenty digits, no spaces",
-                                min_length=20, max_length=32)
+    code = discord.ui.Label(text="Access code", description=WHICH_CODE, component=discord.ui.TextInput(
+        placeholder="twenty digits, no spaces", min_length=20, max_length=32))
 
     def __init__(self, card: "MythosCard"):
         super().__init__(timeout=TIMEOUT)
@@ -30,7 +31,7 @@ class AccessCode(discord.ui.Modal, title="Link your Mythos account"):
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         # uni.mythos.fun shows the code in groups, so a paste often carries spaces or dashes: keep the digits
-        await self.card.link(interaction, "".join(ch for ch in self.code.value if ch.isdigit()))
+        await self.card.link(interaction, "".join(ch for ch in self.code.component.value if ch.isdigit()))
 
 
 class MythosCard(OwnerOnlyLayout):
@@ -40,39 +41,31 @@ class MythosCard(OwnerOnlyLayout):
 
     def __init__(self, owner_id: int, account: Optional[dict] = None, said: str = ""):
         super().__init__(owner_id, timeout=TIMEOUT)
-        self.account, self.said, self.sure, self.helper = account, said, False, ""
+        self.account, self.said, self.sure = account, said, False
         self._draw()
 
     def _draw(self) -> None:
         self.clear_items()
         linked = bool(self.account and self.account.get("linked"))
+        remove = discord.ui.Button(label="Remove for good?" if self.sure else "Remove from Rasmai", style=discord.ButtonStyle.danger)
+        remove.callback = self._remove
         box = discord.ui.Container(accent_colour=palette.OK if linked else palette.WAIT)
         if linked:
             cards.add(box, cards.heading("Mythos", f"Linked as **{discord.utils.escape_markdown(str(self.account.get('player') or 'your account'))}**"))
             cards.add(box, "Pick `server:Mythos` on `/b50`, `/recent` or `/analyze` to see these scores. They stay out of your official rating.")
-            remove = discord.ui.Button(label="Remove for good?" if self.sure else "Remove from Rasmai",
-                                       style=discord.ButtonStyle.danger)
-            remove.callback = self._remove
             cards.controls(box, discord.ui.Button(label="Open Mythos", url=SITE), remove)
             cards.footer(box, "Rasmai keeps the sign-in, not your access code. Removing deletes it and every Mythos score.")
         else:
             cards.add(box, cards.heading("Link your Mythos account",
+                                         "The sign-in has expired. Link it again to read new scores, or remove it." if self.account else
                                          "Mythos scores stay separate from your official ones."))
             cards.add(box, f"1. Open [uni.mythos.fun]({CARD}) and sign in with Discord\n"
                            "2. Open your card and reveal the access code\n"
-                           "3. Press **Enter access code** below and paste the twenty digits")
+                           "3. Press **Enter access code** below and paste the twenty digits\n"
+                           f"-# {WHICH_CODE}")
             enter = discord.ui.Button(label="Enter access code", style=discord.ButtonStyle.primary)
             enter.callback = self._ask
-            buttons = [discord.ui.Button(label="Your card", url=CARD), enter]
-            if not self.helper:
-                instead = discord.ui.Button(label="Use the extension instead", style=discord.ButtonStyle.secondary)
-                instead.callback = self._extension
-                buttons.append(instead)
-            cards.controls(box, *buttons)
-            if self.helper:
-                # the helper reads the sign-in Mythos already gave your browser, so the code is typed on Mythos and nowhere else
-                cards.add(box, "**Or use the Aime sign-in helper**\nYour link page has the steps. It works once and lasts ten minutes.")
-                cards.controls(box, discord.ui.Button(label="Open your link page", url=self.helper))
+            cards.controls(box, discord.ui.Button(label="Your card", url=CARD), enter, remove if self.account else None)
             cards.footer(box, "Anyone with the access code has your card, so keep it out of chat. Rasmai swaps it for a "
                               "sign-in and doesn't keep the code.")
         if self.said:
@@ -81,14 +74,6 @@ class MythosCard(OwnerOnlyLayout):
 
     async def _ask(self, interaction: discord.Interaction) -> None:
         await interaction.response.send_modal(AccessCode(self))
-
-    async def _extension(self, interaction: discord.Interaction) -> None:
-        """Mint the single-use link page, which has the human check and then the link for the helper. Only on asking, so no code is spent by looking."""
-        from rasmai.web.links import build_login_session_payload
-        made = await asyncio.to_thread(build_login_session_payload, str(interaction.user.id), "mythos",
-                                       f"{interaction.user.name} on Discord")
-        self.helper = made["connectUrl"]
-        await self._redraw(interaction)
 
     async def _redraw(self, interaction: discord.Interaction) -> None:
         self._draw()
@@ -127,7 +112,7 @@ class MythosCard(OwnerOnlyLayout):
         from rasmai.web.dashboard.imports import mythos_linked
         try:
             await asyncio.to_thread(mythos_linked, user_id)
-            counted = await asyncio.to_thread(mythos.refresh, user_id)
+            counted = await asyncio.get_running_loop().run_in_executor(mythos.READS, mythos.refresh, user_id)
         except Exception:
             logger.exception("Could not read Mythos scores after linking")
             return

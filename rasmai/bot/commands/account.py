@@ -10,9 +10,9 @@ from rasmai.bot.ui.login import send_login_card, start_kamaitachi_login
 from rasmai.bot.ui.mythos import send_mythos_card
 from rasmai.bot.tasks.presence import describe
 from rasmai.bot.ui.views import DeleteAccountView
-from rasmai.config import DISCORD_BOT_INVITE, MAIMAI_BASE_URLS, MYTHOS_REGION, SUPPORT_INVITE, get_public_base_url, region_supported, unsupported_region_text
+from rasmai.config import DISCORD_BOT_INVITE, MAIMAI_BASE_URLS, SUPPORT_INVITE, get_public_base_url, region_supported, unsupported_region_text
 from rasmai.scraping.kamaitachi import REGION as KAMAITACHI
-from rasmai.storage.db import get_connected_account, get_mythos_account
+from rasmai.storage.db import MYTHOS, get_connected_account, get_mythos_account, get_user_settings
 from rasmai.bot.commands.choices import REGION_CHOICES
 
 
@@ -22,7 +22,7 @@ async def help_command(interaction: discord.Interaction):
     sections = (
         ("Getting started",
          "**`/login`** - connect your maimai account (once, takes a minute)\n"
-         "**`/accounts`** - everything you have linked, and which scores count as official; third-party ones like Mythos stay out of your rating\n"
+         "**`/accounts`** - everything you have linked, and which scores count as official; ones from private servers like Mythos and Missless stay out of your rating\n"
          "**`/refresh`** - read your scores again now; other commands reuse the saved copy while a quick check says nothing changed"),
         ("What to play",
          "**`/analyze`** - your recommendation poster, ranked best first; `challenge` sets how bold, `level` holds it to a level, a constant or a range\n"
@@ -68,14 +68,14 @@ async def help_command(interaction: discord.Interaction):
 
 
 @bot.tree.command(name="login", description="Connect your maimai account to the bot")
-@app_commands.describe(region="Your maimai region (default International; Japan signs in with SEGA ID; Mythos and Kamaitachi are separate accounts)")
-@app_commands.choices(region=[*REGION_CHOICES, app_commands.Choice(name="Kamaitachi", value=KAMAITACHI)])
+@app_commands.describe(region="Your maimai region (default International; Japan uses a SEGA ID), or Mythos or Kamaitachi")
+@app_commands.choices(region=[*REGION_CHOICES, app_commands.Choice(name=MYTHOS, value=MYTHOS), app_commands.Choice(name="Kamaitachi", value=KAMAITACHI)])
 async def login(interaction: discord.Interaction, region: Optional[app_commands.Choice[str]] = None):
     chosen = region.value if region else "intl"
     if chosen == KAMAITACHI:
         await start_kamaitachi_login(interaction)
         return
-    if chosen == MYTHOS_REGION:
+    if chosen == MYTHOS:
         await send_mythos_card(interaction)
         return
     if chosen not in MAIMAI_BASE_URLS:
@@ -89,7 +89,7 @@ async def login(interaction: discord.Interaction, region: Optional[app_commands.
     await send_login_card(interaction, chosen)
 
 
-@bot.tree.command(name="accounts", description="Your linked accounts: official maimai, third-party servers and Kamaitachi")
+@bot.tree.command(name="accounts", description="Your linked accounts: official maimai, private servers like Mythos, and Kamaitachi")
 @light_cooldown
 async def accounts(interaction: discord.Interaction):
     await send_accounts_card(interaction)
@@ -146,8 +146,8 @@ async def favorites(interaction: discord.Interaction):
 @bot.tree.command(name="delete-account", description="Delete your maimai account and everything stored about it")
 async def delete_account(interaction: discord.Interaction):
     user_id = str(interaction.user.id)
-    # a Mythos profile is stored on its own, so someone who linked only that still has something to delete
-    if not get_connected_account(user_id) and not get_mythos_account(user_id):
+    # a Mythos profile is stored on its own, and settings outlive both, so someone with only those still has something to delete
+    if not get_connected_account(user_id) and not get_mythos_account(user_id) and not get_user_settings(user_id):
         await interaction.response.send_message("There is no linked account to delete.", ephemeral=True)
         return
     await interaction.response.send_message(view=DeleteAccountView(interaction.user.id), ephemeral=True)

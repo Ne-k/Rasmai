@@ -111,7 +111,7 @@ async def new_charts(interaction: discord.Interaction, difficulty: Optional[app_
 
 @bot.tree.command(name="refresh", description="Read your scores from maimai DX NET now, instead of the saved copy")
 @refresh_cooldown
-@app_commands.describe(output=OUTPUT_HELP, challenge=CHALLENGE_HELP, server="Read a third-party server again instead, like Mythos")
+@app_commands.describe(output=OUTPUT_HELP, challenge=CHALLENGE_HELP, server="Read a private server again instead, like Mythos or Missless")
 @app_commands.choices(output=OUTPUT_CHOICES, challenge=CHALLENGE_CHOICES)
 async def refresh_command(interaction: discord.Interaction, output: Optional[app_commands.Choice[str]] = None,
                           challenge: Optional[app_commands.Choice[str]] = None, server: Optional[Server] = None):

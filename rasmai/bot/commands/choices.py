@@ -10,7 +10,7 @@ from rasmai.engine.analysis import constant_span
 from rasmai.bot.state.cache import VIEWING
 from rasmai.bot.state.prefs import SPEED_LABELS, get_prefs
 from rasmai.bot.builders.results import OUTPUT_LABELS
-from rasmai.config import MYTHOS_REGION, REGION_NAMES, SUPPORTED_REGIONS
+from rasmai.config import REGION_NAMES, SUPPORTED_REGIONS
 from rasmai.storage.db import third_party_servers
 
 
@@ -48,7 +48,7 @@ CHALLENGE_CHOICES = [
 ]
 
 
-SERVER_HELP = "Show your scores from a third-party server instead, such as Mythos (default: your official scores)"
+SERVER_HELP = "Show your scores from a private server like Mythos or Missless (default: your official scores)"
 
 
 class ServerOption(app_commands.Transformer):
@@ -123,7 +123,4 @@ EXPORT_CHOICES = [app_commands.Choice(name="JSON", value="json"), app_commands.C
 
 
 # only the regions an account can be linked from: China stays out of the picker until it has a sign-in
-# Mythos is listed with the regions because that is how a player picks it, but it is a private server with its own
-# accounts, not a maimai one: it stays out of SUPPORTED_REGIONS, which drives the maimai maintenance probe
-REGION_CHOICES = [app_commands.Choice(name=REGION_NAMES[region], value=region)
-                  for region in (*SUPPORTED_REGIONS, MYTHOS_REGION)]
+REGION_CHOICES = [app_commands.Choice(name=REGION_NAMES[region], value=region) for region in SUPPORTED_REGIONS]

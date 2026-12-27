@@ -102,7 +102,7 @@ class ChartIndex:
         self.region = region
         self.stamp = next(_stamps)      # tells one index from the next, where an address would be reused
         self.current_version = 0       # the version the player is on, once their scores reveal it
-        self.newest = 0                # the last version a third-party server has, when these are its scores; 0 for no limit
+        self.newest = 0                # the last version a private server has, when these are its scores; 0 for no limit
         # The player's own song list on maimai DX NET, as (loose title, type, difficulty), is the last word on what they can pick:
         # a chart it leaves out is still behind an area, a ticket or an event for them, and one it shows is in their game whatever
         # the databases' region flags say. `listed` is a fresh read's whole list; from the stored copy, `unlisted` is what an earlier
@@ -296,7 +296,7 @@ def build_chart_index(songs_data: Dict[str, Dict[str, Any]], region: Optional[st
     :type songs_data: Dict[str, Dict[str, Any]]
     :param region: ``"intl"``, ``"jp"`` or ``"cn"``.
     :type region: Optional[str]
-    :param removed: Whether to add the charts the official game dropped, which a third-party server may still have.
+    :param removed: Whether to add the charts the official game dropped, which a private server may still have.
     :type removed: bool
     :returns: The index, holding every chart the database lists.
     :rtype: ChartIndex

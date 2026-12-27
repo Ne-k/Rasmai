@@ -48,7 +48,7 @@ class MaimaiRatingAnalyzer(ScorePages, AreaPages, PlaylogPages, ProfilePages):
         self.plan_stretch: bool = False
         self.region: str = "intl"
         self.user_id: str = ""      # whose account this is, so a per-player beta can be looked up
-        self.server: str = ""       # the third-party server these scores were made on; "" for the official game
+        self.server: str = ""       # the private server these scores were made on; "" for the official game
         self.challenge: str = "balanced"
 
     @property

@@ -83,10 +83,10 @@ def shared_index() -> ChartIndex:
 
 
 def third_party_index() -> ChartIndex:
-    """The chart database with the songs the official game dropped, for scores made on a third-party server."""
+    """The chart database with the songs the official game dropped, for scores made on a private server."""
     from rasmai.scraping.scraper import MaimaiRatingAnalyzer
     analyzer = MaimaiRatingAnalyzer()
-    analyzer.server = MYTHOS            # any of them: every third-party server's chart list is this one
+    analyzer.server = MYTHOS            # any of them: every private server's chart list is this one
     return analyzer.chart_index
 
 

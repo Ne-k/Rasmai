@@ -165,7 +165,7 @@ def _place_unknown(rows: List[Dict[str, Any]]) -> None:
     """Give a server to the scores Kamaitachi names none for: scores on a song it did not know when they were imported, handed out later
     with no import.
 
-    maimai DX NET gives times to the minute, so a score timed to the second is third party: it was made where the nearest such
+    maimai DX NET gives times to the minute, so a score timed to the second is from a private server: it was made where the nearest such
     score was. One timed to the minute goes with whatever was played on the same visit, else with the nearest score timed that
     way. One with no time goes with the only server that has such scores, and stays unknown when there are several."""
     known = [row for row in rows if row["server"] != UNKNOWN]

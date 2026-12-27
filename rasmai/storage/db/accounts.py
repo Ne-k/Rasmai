@@ -190,7 +190,7 @@ def upsert_connected_account(user_id: str, region: str, token: str, official_pro
                     token            = excluded.token,
                     official_profile = COALESCE(excluded.official_profile, connected_accounts.official_profile),
                     avatar           = COALESCE(excluded.avatar, connected_accounts.avatar),
-                    -- a stored copy made of a third-party server's scores, or of nothing but Kamaitachi's, would pass for this sign-in's own
+                    -- a stored copy made of a private server's scores, or of nothing but Kamaitachi's, would pass for this sign-in's own
                     latest_snapshot  = COALESCE(excluded.latest_snapshot, CASE WHEN connected_accounts.region != 'kamaitachi'
                                                                                 AND COALESCE(json_extract(connected_accounts.official_profile, '$.server'), '') = ''
                                                                                THEN connected_accounts.latest_snapshot END),

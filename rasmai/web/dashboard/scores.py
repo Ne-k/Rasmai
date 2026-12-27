@@ -69,8 +69,8 @@ def source_payload(user_id: str, server: str) -> Dict[str, Any]:
     :type server: str
     :rtype: Dict[str, Any]
     """
-    from rasmai.bot.builders.charts import shared_index
-    index = shared_index()
+    from rasmai.bot.builders.charts import third_party_index
+    index = third_party_index()       # a song the official game dropped is the best clue there is
     held = scores_from(user_id, server)
     charts = []
     for score in held[:SOURCE_CHARTS]:

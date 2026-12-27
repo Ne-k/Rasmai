@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List
 from urllib.parse import quote
@@ -15,7 +16,7 @@ logger = logging.getLogger(__name__)
 
 HOST = "https://solips.app"
 PATH = "/api/trpc/{}?batch=1"
-ACCESS_CODE = re.compile(r"\d{20}")      # the number on the back of an Aime card, as uni.mythos.fun shows it
+ACCESS_CODE = re.compile(r"\d{20}")      # as uni.mythos.fun shows it; often not the number printed on the card
 TIMEOUT = 20
 DEADLINE = 60            # seconds for one call: the timeout alone is per chunk, and a slow trickle never trips it
 READ_DEADLINE = 300      # seconds for the whole of fetch_linked, which is fifty-odd calls and would otherwise be their sum
@@ -23,11 +24,11 @@ MAX_BYTES = 4 * 1024 * 1024
 MAX_PLAYLOG_PAGES = 50   # 20 plays a page: the playlog is the only place Mythos gives a score, so a first read takes as much of it as it can
 NAME_CHARS = 32
 
-# A playlog walk is fifty-odd requests, and both the bot and the site start one the moment an account is linked. One
-# read per account at a time, and no more at once than the SEGA reads allow themselves.
+# A playlog walk is fifty-odd requests, so one read per account at a time, and all of them on a few threads of their own:
+# a Mythos that hangs then holds up nobody else's command.
 _reading: set = set()
 _reading_lock = threading.Lock()
-_slots = threading.BoundedSemaphore(max(2, MAX_CONCURRENT_SCRAPES // 4))
+READS = ThreadPoolExecutor(max(2, MAX_CONCURRENT_SCRAPES // 4), thread_name_prefix="mythos")
 
 RELINK = "Mythos stopped accepting the sign-in Rasmai had. Run `/login` and pick Mythos to enter your access code again."
 
@@ -86,7 +87,7 @@ def _call(procedure: str, payload: Any = None, cookie: str = "") -> Any:
         # a redirect could lead anywhere, so none is followed; this host answers where it is asked
         response = requests.get(url + "&input=" + quote(_envelope(payload), safe=""), headers=headers, timeout=TIMEOUT, allow_redirects=False, stream=True)
     except requests.RequestException as error:
-        logger.info("Mythos unreachable: %s", error)
+        logger.info("Mythos unreachable: %s", type(error).__name__)       # the message can quote the cookie
         raise MythosError("mythos", "Couldn't reach Mythos. Try again in a few minutes.")
     if 300 <= response.status_code < 400:
         response.close()
@@ -101,9 +102,9 @@ def _call(procedure: str, payload: Any = None, cookie: str = "") -> Any:
         if response.status_code in (401, 403):
             raise MythosError("relink" if cookie else "mythos", RELINK if cookie else "That part of Mythos needs a linked account.")
         if response.status_code == 404:
-            raise MythosError("no_such_player", said)
+            raise MythosError("no_such_player", "Mythos has nothing there.")
         logger.info("Mythos refused %s: %s %s", procedure, response.status_code, said)
-        raise MythosError("mythos", said or f"Mythos returned an error ({response.status_code}).")
+        raise MythosError("mythos", f"Mythos returned an error ({response.status_code}).")
     try:
         return first["result"]["data"]["json"]
     except (KeyError, TypeError):
@@ -113,7 +114,7 @@ def _call(procedure: str, payload: Any = None, cookie: str = "") -> Any:
 def link(access_code: str) -> str:
     """Trade a Mythos access code for a session, and hand back the cookie header that session needs.
 
-    The access code is the number on the Aime card and opens the whole Mythos account, so it is never stored or logged:
+    The access code stands for the Aime card and opens the whole Mythos account, so it is never stored or logged:
     only the session this returns is kept, and Mythos can end that at any time.
 
     :param access_code: The twenty digits uni.mythos.fun shows for the card.
@@ -148,22 +149,9 @@ def link(access_code: str) -> str:
     return "; ".join(f"{name}={value}" for name, value in cookies.items())
 
 
-# a session handed over by the sign-in helper: one or more `name=value` pairs, as a Cookie header is written
-SESSION = re.compile(r"[A-Za-z0-9_.-]+=[^;,\s]+(?:;\s?[A-Za-z0-9_.-]+=[^;,\s]+)*")
-MAX_SESSION = 4096
-
-
-def valid_session(cookie: str) -> bool:
-    """Whether a value is shaped like the Cookie header a Mythos session needs.
-
-    Shape only; whether Mythos still honours it is :func:`verify`.
-
-    :param cookie: The candidate header value.
-    :type cookie: str
-    :rtype: bool
-    """
-    text = str(cookie or "").strip()
-    return 0 < len(text) <= MAX_SESSION and bool(SESSION.fullmatch(text))
+def _player(profile: Any) -> str:
+    from rasmai.storage.db.servers import UNSAFE
+    return UNSAFE.sub("", str(profile.get("userName") or "")).strip()[:NAME_CHARS] if isinstance(profile, dict) else ""
 
 
 def verify(cookie: str) -> str:
@@ -181,8 +169,7 @@ def verify(cookie: str) -> str:
     # a session Mythos has ended answers this False rather than 401, so it is the honest test of the two
     if not _call("maimai.hasAccount", cookie=cookie):
         raise MythosError("relink", "Mythos didn't accept that sign-in, or it has no maimai account.")
-    profile = _call("maimai.profile", cookie=cookie)
-    name = str((profile or {}).get("userName") or "").strip()[:NAME_CHARS] if isinstance(profile, dict) else ""
+    name = _player(_call("maimai.profile", cookie=cookie))
     if not name:
         raise MythosError("relink", "That Mythos sign-in has no player on it.")
     return name
@@ -202,8 +189,7 @@ def fetch_linked(cookie: str, until: str = "") -> Dict[str, Any]:
     :raises MythosError: ``relink`` once Mythos stops accepting the session.
     """
     started = time.monotonic()
-    profile = _call("maimai.profile", cookie=cookie)
-    name = str((profile or {}).get("userName") or "").strip()[:NAME_CHARS] if isinstance(profile, dict) else ""
+    name = _player(_call("maimai.profile", cookie=cookie))
     plays: List[Dict[str, Any]] = []
     whole = True
     for page in range(1, MAX_PLAYLOG_PAGES + 1):
@@ -301,7 +287,7 @@ def store_plays(user_id: str, plays: List[Dict[str, Any]], session: str) -> Dict
 
 
 def refresh(user_id: str) -> Dict[str, int]:
-    """Read a linked player's Mythos scores and store them, as the bot and the site both do after a sign-in.
+    """Read a linked player's Mythos scores and store them.
 
     The session is read from storage rather than passed in, so nothing but this module ever handles one. A session
     Mythos no longer honours, or one this install can no longer open, is dropped here: that is what makes the account
@@ -326,21 +312,20 @@ def refresh(user_id: str) -> Dict[str, int]:
             return {"seen": 0, "bests": 0}
         _reading.add(user_id)
     try:
-        with _slots:
-            try:
-                found = fetch_linked(cookie, str(((get_mythos_account(user_id) or {}).get("profile") or {}).get("newest") or ""))
-            except MythosError as error:
-                if error.kind == "relink":
-                    drop_mythos_session(user_id, cookie)
-                raise
-            # the plays first: how far the playlog was read is only true once what was read is stored
-            counted = store_plays(user_id, found.get("plays") or [], cookie)
-            waiting = counted.pop("waiting")
-            newest = found["newest"] if waiting is None else min(found["newest"], waiting)
-            save_mythos_profile(user_id, {"player": found["player"], "newest": newest}, cookie)
-            if counted["bests"]:
-                forget_analysis(user_id)
-            return counted
+        try:
+            found = fetch_linked(cookie, str(((get_mythos_account(user_id) or {}).get("profile") or {}).get("newest") or ""))
+        except MythosError as error:
+            if error.kind == "relink":
+                drop_mythos_session(user_id, cookie)
+            raise
+        # the plays first: how far the playlog was read is only true once what was read is stored
+        counted = store_plays(user_id, found.get("plays") or [], cookie)
+        waiting = counted.pop("waiting")
+        newest = found["newest"] if waiting is None else min(found["newest"], waiting)
+        save_mythos_profile(user_id, {"player": found["player"], "newest": newest}, cookie)
+        if counted["bests"]:
+            forget_analysis(user_id)
+        return counted
     finally:
         with _reading_lock:
             _reading.discard(user_id)

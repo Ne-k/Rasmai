@@ -158,7 +158,7 @@ def public_payload(slug: str) -> Optional[Dict[str, Any]]:
     profile = account.get("officialProfile") or {}
     snapshot = account.get("latestSnapshot") or {}
     if profile.get("server") or snapshot.get("server"):
-        return None         # nothing but third-party scores, and a public profile is an official one
+        return None         # nothing but private server scores, and a public profile is an official one
     charts = snapshot_charts(snapshot)
     shows = {name: bool(prefs.get(f"public_{name}")) for name in PUBLIC_SECTIONS}
     payload: Dict[str, Any] = {

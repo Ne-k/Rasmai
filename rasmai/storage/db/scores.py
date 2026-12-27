@@ -205,7 +205,7 @@ def server_bests(user_id: str, server: str = "") -> Dict[str, Dict[str, Any]]:
 
     :param user_id: The Discord or site user id.
     :type user_id: str
-    :param server: A third-party server, or "" for official.
+    :param server: A private server, or "" for official.
     :type server: str
     :returns: Per chart key: ``achievement``, ``dx_score``, ``fc`` and ``fs``.
     :rtype: Dict[str, Dict[str, Any]]
@@ -232,7 +232,7 @@ def scores_elsewhere(user_id: str, server: str = "", chart_keys: Optional[List[s
 
     :param user_id: The Discord or site user id.
     :type user_id: str
-    :param server: The side being looked at: a third-party server, or "" for official.
+    :param server: The side being looked at: a private server, or "" for official.
     :type server: str
     :param chart_keys: Only these charts; every chart when left out.
     :type chart_keys: Optional[List[str]]
@@ -253,7 +253,7 @@ def scores_elsewhere(user_id: str, server: str = "", chart_keys: Optional[List[s
 
 
 def third_party_scores(user_id: str) -> Set[Tuple[str, float]]:
-    """Every score held from a third-party server, the ones a better run has since passed too, as (chart key, percent)."""
+    """Every score held from a private server, the ones a better run has since passed too, as (chart key, percent)."""
     connection = get_database_connection()
     try:
         return {(str(row["chart_key"]), round(float(row["achievement"]), 4)) for row in
@@ -282,7 +282,7 @@ def load_chart_scores(user_id: str, chart_keys: List[str], server: Optional[str]
 
     :param user_id: The Discord user id.
     :type user_id: str
-    :param server: A third-party server, "" for official, or None for the player's home (see ``servers.view``).
+    :param server: A private server, "" for official, or None for the player's home (see ``servers.view``).
     :type server: Optional[str]
     :rtype: List[Dict[str, Any]]
     """
@@ -316,7 +316,7 @@ def load_chart_scores(user_id: str, chart_keys: List[str], server: Optional[str]
 def load_recorded_plays(user_id: str) -> List[Dict[str, Any]]:
     """Every stored play with the best the player held on that chart before it, for the model's self-check.
 
-    Third-party scores are in it: how somebody plays a chart is the same wherever the cabinet stands.
+    Private server scores are in it: how somebody plays a chart is the same wherever the cabinet stands.
 
     :param user_id: The Discord user id.
     :type user_id: str

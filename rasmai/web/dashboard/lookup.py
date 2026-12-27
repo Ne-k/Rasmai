@@ -190,7 +190,7 @@ def chart_payload(cached: Optional[CachedAnalysis], title: str, chart_type: str 
     from rasmai.scraping.astrodx import held
     asked = title
     title, refs = _song_refs(_lookup_index(cached), asked, cover)
-    if not refs or (asked and title != asked):          # the bot links third-party scores too, and the song may be one the official game dropped
+    if not refs or (asked and title != asked):          # the bot links private server scores too, and the song may be one the official game dropped
         dropped = third_party_index()
         name = asked or title_for_cover(dropped, cover)
         found = charts_for(name, dropped)

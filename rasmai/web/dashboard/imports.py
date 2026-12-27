@@ -95,7 +95,7 @@ def import_payload(user_id: str, data: Dict[str, Any], analyzer: Any, index: Any
     if not isinstance(data, dict) or not isinstance(data.get("charts"), list) or not isinstance(data.get("fields"), list):
         raise ValueError("That is not a Rasmai export: it has no chart table.")
     if data.get("server"):
-        raise ValueError("That file holds scores from a third-party server, so it can't be added to your official ones.")
+        raise ValueError("That file holds scores from a private server, so it can't be added to your official ones.")
     now = datetime.now()
     recorded_at = _when(data.get("recordedAt"), now)
     if not recorded_at:
@@ -210,7 +210,7 @@ def record_pbs(user_id: str, entries: List[Dict[str, Any]], seen: int, analyzer:
     """Merge the personal bests of a Kamaitachi profile into the stored history, one per chart and server; what is already there is left alone.
 
     Each score is matched to the chart database by the song's title or one of its other names. The best of each chart on
-    each server is kept when it beats what is recorded on its side: the official scores together, and every third-party
+    each server is kept when it beats what is recorded on its side: the official scores together, and every private
     server for itself. A best with a time becomes a dated play and one without is dated when Kamaitachi got it, as a best;
     either way the song is stored under the name maimai DX NET would have given it, so it lands beside the scores already
     held rather than under a second spelling. Scores brought in before servers were told apart are given theirs first.
@@ -225,7 +225,7 @@ def record_pbs(user_id: str, entries: List[Dict[str, Any]], seen: int, analyzer:
     :type analyzer: Any
     :param index: The chart database; a score on a chart it does not know is counted as unmatched.
     :type index: Any
-    :param wider: The same with the songs the official game dropped, which only a third-party score may be on.
+    :param wider: The same with the songs the official game dropped, which only a private server score may be on.
     :type wider: Any
     :returns: How many bests and plays were new, how many scores found no chart, and how many were seen.
     :rtype: Dict[str, int]
@@ -287,11 +287,11 @@ def settle(user_id: str, gone: Iterable[Tuple[str, float]] = ()) -> Optional[Cac
 
     An account with a maimai sign-in, a lapsed one too, shows what maimai DX NET last said, so there its held analysis is only dropped. One with
     none shows its official scores, the stored copy of an earlier maimai read among them, less every score in that copy
-    that is known only from a third-party server; and when it has no official score at all, its largest server.
+    that is known only from a private server; and when it has no official score at all, its largest server.
 
     :param user_id: The Discord or site user id.
     :type user_id: str
-    :param gone: Third-party scores just deleted, by chart key and percent, which the stored copy may still hold.
+    :param gone: Private server scores just deleted, by chart key and percent, which the stored copy may still hold.
     :type gone: Iterable[Tuple[str, float]]
     :returns: The analysis now in memory; None for an account with a sign-in or with no score left.
     :rtype: Optional[CachedAnalysis]
@@ -348,7 +348,7 @@ def choose_sources(user_id: str, official: List[str]) -> None:
 
     :param user_id: The Discord or site user id.
     :type user_id: str
-    :param official: The servers picked as official; every other one the player has is third party.
+    :param official: The servers picked as official; every other one the player has counts as a private server.
     :type official: List[str]
     """
     choose_official(user_id, official)

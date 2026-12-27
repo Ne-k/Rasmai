@@ -45,7 +45,7 @@ async def build_compare(cached: CachedAnalysis, other: discord.abc.User) -> Tupl
         return None, [], cards.notice("Compare", text, colour=palette.PLAYER)
 
     if getattr(a, "server", ""):
-        return said("Only official scores are compared, and yours are all from a third-party server.")
+        return said("Only official scores are compared, and yours are all from a private server.")
     if other_id == cached.user_id:
         return said("Pick someone else - comparing you with yourself is a draw.")
     if not get_prefs(other_id).get("compare"):
@@ -194,7 +194,7 @@ async def build_leaderboard(guild: discord.Guild, owner_id: Optional[int] = None
         acc = by_id.get(str(member_id))
         profile = (acc or {}).get("officialProfile") or {}
         rating = int(profile.get("rating") or 0)
-        if rating <= 0 or profile.get("server"):        # a best 50 of third-party scores is no rating to rank
+        if rating <= 0 or profile.get("server"):        # a best 50 of private server scores is no rating to rank
             continue
         rows.append((rating, display_name, profile.get("name") or "", acc.get("region", "intl")))
     if not rows:

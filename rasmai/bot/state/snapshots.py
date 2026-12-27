@@ -53,7 +53,7 @@ def compact_snapshot(analyzer: Any) -> Dict[str, Any]:
             bool(song.is_new), int(song.dx_score or 0), int(song.max_dx or 0),
         ])
     return {
-        # only on a snapshot of third-party scores, which an account without a single official one shows as its own
+        # only on a snapshot of private server scores, which an account without a single official one shows as its own
         **({"server": analyzer.server} if getattr(analyzer, "server", "") else {}),
         "name": player.name,
         "rating": int(player.rating or 0),
@@ -355,7 +355,7 @@ def record_scores(user_id: str, analyzer: Any) -> int:
     :rtype: int
     """
     if getattr(analyzer, "server", ""):
-        return 0        # made of stored third-party scores, and nothing maimai DX NET said
+        return 0        # made of stored private server scores, and nothing maimai DX NET said
     rows = play_rows(analyzer, analyzer.recent_songs or [])
     split_shared_titles(user_id, analyzer)
     known = best_recorded_scores(user_id)
@@ -447,7 +447,7 @@ def songs_from_bests(analyzer: Any, bests: Dict[str, Dict[str, Any]]) -> Dict[st
 
 
 def analyzer_from_server(user_id: str, server: str) -> Optional[Any]:
-    """An analyzer over the scores stored for one third-party server, or None when there are none it can use.
+    """An analyzer over the scores stored for one private server, or None when there are none it can use.
 
     The server is written after the player's name, which every card and picture carries, so none passes for an official one.
 

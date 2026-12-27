@@ -15,7 +15,8 @@ THIRD_PARTY = frozenset({MYTHOS, "Missless", "Rizu", "AquaDX", UNNAMED})
 # the game version each was last seen on, as the chart database numbers it; a newer one is noticed once a player has scores from it
 VERSIONS = {MYTHOS: 25, "Missless": 26}          # PRiSM PLUS, CiRCLE PLUS
 NAME_CHARS = 40
-_CONTROL = re.compile(r"[\x00-\x1f\x7f\u200b-\u200f\u2028-\u202e\u2066-\u2069]")
+# what a name somebody else wrote loses: control characters, and the brackets of a masked link, which escape_markdown lets past
+UNSAFE = re.compile(r"[\[\]\x00-\x1f\x7f\u200b-\u200f\u2028-\u202e\u2066-\u2069]")
 _IMPORT_KIND = re.compile(r"\s*\((?:DIRECT|BATCH|FILE)-MANUAL\)$", re.I)
 
 
@@ -28,7 +29,7 @@ def server_name(service: Any, import_type: Any = "") -> str:
     :type import_type: Any
     :rtype: str
     """
-    text = _IMPORT_KIND.sub("", _CONTROL.sub("", service).strip())[:NAME_CHARS].strip() if isinstance(service, str) else ""
+    text = _IMPORT_KIND.sub("", UNSAFE.sub("", service).strip())[:NAME_CHARS].strip() if isinstance(service, str) else ""
     if import_type == "api/myt-maimaidx" or text == "MYT":
         return MYTHOS
     for name in ("Missless", "AquaDX"):         # their exporters write more after the name
@@ -38,9 +39,9 @@ def server_name(service: Any, import_type: Any = "") -> str:
 
 
 def server_flags(user_id: str, servers: Iterable[str]) -> Dict[str, bool]:
-    """Whether each server is third party for this player: what they chose, else what the server is known to be. What reads maimai DX NET is always official.
+    """Whether each server counts as a private server for this player: what they chose, else what the server is known to be. What reads maimai DX NET is always official.
 
-    A server nobody knows is third party for somebody with a maimai DX NET sign-in, now or before, since that already
+    A server nobody knows counts as a private server for somebody with a maimai DX NET sign-in, now or before, since that already
     brings every official score; for a player with nothing but Kamaitachi it is official, or their scores would vanish.
 
     :param user_id: The Discord or site user id.
@@ -63,7 +64,7 @@ def _choices(connection: Any, user_id: str) -> Dict[str, bool]:
 
 
 def _mythos_linked(connection: Any, user_id: str) -> bool:
-    """A Mythos profile linked here is third party whatever was picked: nothing that shows official scores ever reads it."""
+    """A Mythos profile linked here counts as a private server whatever was picked: nothing that shows official scores ever reads it."""
     return connection.execute("SELECT 1 FROM mythos_accounts WHERE user_id = ?", (user_id,)).fetchone() is not None
 
 
@@ -79,7 +80,7 @@ def _flags(connection: Any, user_id: str, servers: Iterable[str]) -> Dict[str, b
 
 def view(connection: Any, user_id: str, server: Optional[str]) -> Tuple[str, Tuple[str, ...]]:
     """The SQL that keeps ``chart_scores`` to one side, with its values: ``""`` official, a name for that server, None for the
-    player's home, which is official unless they have no maimai sign-in and every score is third party."""
+    player's home, which is official unless they have no maimai sign-in and every score is from a private server."""
     if server is None:
         server = _home(connection, user_id)
     return ("third_party = 1 AND server = ?", (server,)) if server else ("third_party = 0", ())
@@ -158,7 +159,7 @@ def scores_from(user_id: str, server: str) -> List[Dict[str, Any]]:
 
 
 def third_party_servers(user_id: str) -> List[str]:
-    """The servers a command can be pointed at: each third-party one with a score, and a linked Mythos profile with none yet.
+    """The servers a command can be pointed at: each private one with a score, and a linked Mythos profile with none yet.
 
     :param user_id: The Discord or site user id.
     :type user_id: str
@@ -199,7 +200,7 @@ def choose_official(user_id: str, official: Iterable[str]) -> int:
 
     :param user_id: The Discord or site user id.
     :type user_id: str
-    :param official: The servers picked; every other server the player has is third party. Names they do not have are ignored.
+    :param official: The servers picked; every other server the player has counts as a private server. Names they do not have are ignored.
     :type official: Iterable[str]
     :returns: How many stored scores changed sides.
     :rtype: int

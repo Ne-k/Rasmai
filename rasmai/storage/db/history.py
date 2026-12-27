@@ -82,7 +82,7 @@ def load_play_history(user_id: str, limit: Optional[int] = None, server: Optiona
     :type user_id: str
     :param limit: Most entries to return.
     :type limit: Optional[int]
-    :param server: A third-party server, "" for official, or None for the player's home (see ``servers.view``).
+    :param server: A private server, "" for official, or None for the player's home (see ``servers.view``).
     :type server: Optional[str]
     :rtype: List[Dict[str, Any]]
     """

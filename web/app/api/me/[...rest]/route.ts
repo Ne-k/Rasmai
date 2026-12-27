@@ -28,7 +28,7 @@ export async function GET(request: Request, { params }: Params) {
   }
 }
 
-/** Refresh (start a score read), unlink, import (a file), stop following Kamaitachi, sharing, the chart speeds, the favorites agreement and a press of a favorites button, beta switches, which third-party sources count as official, a developer's apps, and the one account's
+/** Refresh (start a score read), unlink, import (a file), stop following Kamaitachi, sharing, the chart speeds, the favorites agreement and a press of a favorites button, beta switches, which sources count as official, a developer's apps, and the one account's
  *  chart-database updates. The bot refuses that last one to everyone else the same way it refuses
  *  the developer page itself, so nothing here has to know who is allowed. */
 export async function POST(request: Request, { params }: Params) {

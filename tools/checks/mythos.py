@@ -1,174 +1,70 @@
 from pathlib import Path
 import json
 import re
-import subprocess
 
 from tools.checks import ROOT, check
 from tools.checks.stubs import card_controls, card_text, stub_get
 
-EXTENSION = Path(ROOT) / "extension"
 
-# shapes a session header may and may not take, shared by the three places that judge one: the Mythos client, the
-# site's /api/link route and the extension
-SESSIONS = [
-    ("sid=abc123", True),
-    ("sid=abc123; other=def456", True),
-    ("better-auth.session_token=a.b-c_d%3D", True),
-    ("", False),
-    ("abc123", False),                       # a bare value, with no name
-    ("sid=abc123\nX-Evil: 1", False),        # a header split
-    ("sid=abc 123", False),                  # a space inside the value
-    ("sid=abc,other=def", False),            # a comma, which splits a Set-Cookie
-    ("sid=", False),
-]
-
-
-@check("a Mythos session is accepted only in the shape of a Cookie header, and the site's route and the client agree on which")
-def _session_shape():
-    from rasmai.scraping.mythos import MAX_SESSION, valid_session
+@check("Mythos is linked with its access code in Discord alone: the browser extension and the login links know nothing of it, and the card and the "
+       "box both say which code to type")
+def _own_sign_in():
+    from rasmai.bot.ui.mythos import WHICH_CODE, AccessCode, MythosCard
     problems = []
-    for value, wanted in SESSIONS:
-        if valid_session(value) is not wanted:
-            problems.append(f"the client {'refused' if wanted else 'accepted'} the session {value!r}")
-    if valid_session("sid=" + "a" * MAX_SESSION):
-        problems.append("a session past the size cap was accepted")
-    route = (Path(ROOT) / "web" / "app" / "api" / "link" / "[key]" / "route.ts").read_text(encoding="utf-8")
-    found = re.search(r"!(/\^.+?\$/)\.test\(session\)", route)
-    if not found:
-        return problems + ["the site's route no longer checks the session against a pattern"]
-    # the cheap check first, as the client has it: the pattern should never be run on an unbounded string
-    if not re.search(r"session \? session\.length > \d+ \|\|", route):
-        problems.append("the site's route runs the session pattern before it checks the length")
-    script = ("const re = %s; console.log(JSON.stringify(%s.map((s) => re.test(s))));"
-              % (found.group(1), json.dumps([value for value, _ in SESSIONS])))
-    try:
-        said = subprocess.run(["node", "-e", script], capture_output=True, text=True, timeout=60, check=True).stdout
-    except (OSError, subprocess.SubprocessError) as error:
-        return problems + [f"the site's pattern could not be run: {error}"]
-    for (value, wanted), agreed in zip(SESSIONS, json.loads(said)):
-        if agreed is not wanted:
-            problems.append(f"the site's route {'refused' if wanted else 'accepted'} the session {value!r}, unlike the client")
+    sources = [*(Path(ROOT) / "extension").glob("*.*"), Path(ROOT) / "web" / "app" / "api" / "link" / "[key]" / "route.ts", Path(ROOT) / "web" / "app" / "connect" / "page.tsx",
+               Path(ROOT) / "rasmai" / "web" / "links.py", Path(ROOT) / "rasmai" / "web" / "web_server.py"]
+    named = [path.name for path in sources if path.suffix != ".png" and re.search("mythos|solips", path.read_text(encoding="utf-8"), re.I)]
+    if named or len(sources) < 7:
+        problems.append(f"the extension or the login links still know Mythos: {named} of {len(sources)}")
+    buttons = [item.label for item in card_controls(MythosCard(1))]
+    if buttons != ["Your card", "Enter access code"]:
+        problems.append(f"the Mythos card offers {buttons}")
+    # an expired sign-in keeps its scores, so the way to remove them has to stay
+    expired = [item.label for item in card_controls(MythosCard(1, {"linked": False, "player": "x"}))]
+    if expired != ["Your card", "Enter access code", "Remove from Rasmai"]:
+        problems.append(f"with the sign-in expired the Mythos card offers {expired}")
+    box = AccessCode(MythosCard(1)).to_dict()["components"][0]
+    if WHICH_CODE not in card_text(MythosCard(1)) or box.get("description") != WHICH_CODE or len(WHICH_CODE) > 100:
+        problems.append("the card or the box does not say which access code to type")
     return problems
 
 
-@check("the sign-in helper sends a Mythos session only to a link still asking for one, and reads only solips.app's own cookies")
-def _helper():
-    script = r"""
-const fs = require("node:fs");
-const core = fs.readFileSync(process.argv[1], "utf8");
-const said = [];
-let asked = null;
-// what the link answers when it is checked, then when the value is handed over
-global.fetch = async (url, init) => {
-  if (init && init.body) { asked = init.body.toString(); return { status: 200, json: async () => ({ ok: true, player: "P" }) }; }
-  return { status: 200, json: async () => answer };
-};
-let answer = {};
-const run = new Function(core + "; return { SOURCES, handOver, signIn, origin, source };")();
+@check("the access code typed into the box reaches Mythos as its digits alone, a name from Mythos or Kamaitachi cannot carry a masked link, and what "
+       "solips says in an error is not shown")
+def _outside_words():
+    import asyncio
+    from types import SimpleNamespace
 
-// only the apex host's cookies go over, joined as one header, and the soonest expiry wins
-const picked = run.SOURCES.mythos.pick([
-  { name: "sid", value: "a1", domain: "solips.app", expirationDate: 200 },
-  { name: "csrf", value: "b2", domain: ".solips.app", expirationDate: 100 },
-  { name: "tracker", value: "c3", domain: "ads.solips.app", expirationDate: 50 },
-  { name: "empty", value: "", domain: "solips.app" },
-]);
-if (picked.value !== "sid=a1; csrf=b2") said.push(`picked ${picked.value}`);
-if (picked.expirationDate !== 100) said.push(`expiry ${picked.expirationDate}`);
-if (run.SOURCES.mythos.pick([{ name: "x", value: "y", domain: "other.example" }]) !== null) said.push("a cookie from another host was taken");
-if (run.origin("mythos") !== "https://solips.app/*") said.push(`origin ${run.origin("mythos")}`);
-if (run.source("made-up").field !== "clal") said.push("an unknown link did not fall back to the gateway");
+    from rasmai.bot.ui.mythos import AccessCode
+    from rasmai.scraping import mythos as client
+    from rasmai.storage.db.servers import server_name
 
-(async () => {
-  // the link asked for Mythos when it was checked and still does: the session goes, under its own field
-  answer = { aimeLink: 1, want: "mythos" };
-  let done = await run.handOver(new URL("https://rasmai.lol/api/link/a.b"), "sid=a1", "mythos");
-  if (!done.ok) said.push(`a Mythos link was refused: ${done.error}`);
-  if (asked !== "session=sid%3Da1") said.push(`sent ${asked}`);
-  // the same link now wants the SEGA sign-in instead: nothing is sent
-  asked = null;
-  answer = { aimeLink: 1, want: "sega" };
-  done = await run.handOver(new URL("https://rasmai.lol/api/link/a.b"), "sid=a1", "mythos");
-  if (done.ok || asked !== null) said.push("a link that changed which account it wanted was still sent one");
-  // a link with no `want` is the gateway's, as every link was before Mythos
-  asked = null;
-  answer = { aimeLink: 1 };
-  done = await run.handOver(new URL("https://rasmai.lol/api/link/a.b"), "c".repeat(64), "sega");
-  if (!done.ok || asked !== `clal=${"c".repeat(64)}`) said.push("an older link was not treated as the gateway's");
-  console.log(JSON.stringify(said));
-})();
-"""
+    problems, typed = [], []
+
+    async def link(_interaction, code):
+        typed.append(code)
+
+    async def submit():
+        box = AccessCode(SimpleNamespace(link=link))
+        box.code.component._value = "0000-0000 0000 0000-0000"
+        await box.on_submit(None)
+    asyncio.run(submit())
+    if typed != ["0" * 20]:
+        problems.append("the typed code did not reach the link as its digits")
+    trick = "[a](b)[Nitro](https://x.test)"
+    if any(mark in client._player({"userName": trick}) + server_name(trick) for mark in "[]"):
+        problems.append("a name from outside kept the brackets of a masked link")
+    kept = client.requests.get
+    client.requests.get = lambda *args, **kwargs: SimpleNamespace(
+        status_code=500, close=lambda: None, iter_content=lambda size: [json.dumps([{"error": {"json": {"message": trick}}}]).encode()])
     try:
-        said = subprocess.run(["node", "-e", script, str(EXTENSION / "core.js")],
-                              capture_output=True, text=True, timeout=120, check=True).stdout
-    except (OSError, subprocess.SubprocessError) as error:
-        return [f"the helper's own code could not be run: {error}"]
-    return json.loads(said.strip().splitlines()[-1])
-
-
-@check("a Mythos session never reaches the clipboard through the extension, and never leaves for a site that is not a verified bot")
-def _helper_popup():
-    script = r"""
-const fs = require("node:fs"), vm = require("node:vm");
-const els = {}, said = [];
-const el = (id) => (els[id] ??= { id, textContent: "", value: "", hidden: false, disabled: false, dataset: {}, append() {}, addEventListener() {}, setAttribute() {} });
-let clip = null, name = "Rasmai";
-const ctx = { console, URL, URLSearchParams, TextEncoder, setTimeout, clearTimeout, AbortSignal, atob,
-  document: { getElementById: el, createElement: () => el("made" + Math.random()) },
-  navigator: { clipboard: { writeText: async (text) => { clip = text; } } },
-  fetch: async () => ({ status: 200, json: async () => ({ aimeLink: 1, want: "mythos", grant: "x", ready: true }) }),
-  chrome: { permissions: { request: async () => true, contains: async () => false }, tabs: { query: async () => [{ id: 1, url: "about:blank" }] },
-    cookies: { getAllCookieStores: async () => [], getAll: async ({ domain }) => domain === "solips.app" ? [{ name: "sid", value: "SECRET", domain }] : [] }, scripting: {} } };
-ctx.globalThis = ctx;
-ctx.verified = () => name;
-vm.createContext(ctx);
-vm.runInContext(fs.readFileSync(process.argv[1], "utf8") + "\nbot = async () => verified();\n" + fs.readFileSync(process.argv[2], "utf8") + "\nglobalThis.run = { readLink, copy };", ctx);
-(async () => {
-  await new Promise((done) => setTimeout(done, 20));
-  el("link").value = "https://rasmai.lol/api/link/a.b";
-  await ctx.run.readLink();
-  if (!el("copy").hidden || el("go").disabled) said.push("a verified Mythos link offered Copy, or could not be sent");
-  el("link").value = "abc";
-  await ctx.run.readLink();
-  await ctx.run.copy();
-  if (clip !== null) said.push("the Mythos session was copied to the clipboard");
-  if (el("kind").textContent !== "Aime sign-in") said.push("the card still named Mythos after its link was gone");
-  name = "";
-  el("link").value = "https://other.example/api/link/a.b";
-  await ctx.run.readLink();
-  if (!el("go").disabled) said.push("a site that is not a verified bot could be sent the Mythos session");
-  console.log(JSON.stringify(said));
-  process.exit();
-})();
-"""
-    try:
-        said = subprocess.run(["node", "-e", script, str(EXTENSION / "core.js"), str(EXTENSION / "popup.js")],
-                              capture_output=True, text=True, timeout=120, check=True).stdout
-    except (OSError, subprocess.SubprocessError) as error:
-        return [f"the extension's own code could not be run: {error} {getattr(error, 'stderr', '')}"]
-    return json.loads(said.strip().splitlines()[-1])
-
-
-@check("Mythos rides the login code but never the maimai region machinery, so the maintenance probe and the region pages leave it alone")
-def _not_a_maimai_region():
-    from rasmai.config import MAIMAI_BASE_URLS, MYTHOS_REGION, SUPPORTED_REGIONS, region_supported
-    from rasmai.web.links import build_login_link_payload
-    problems = []
-    if MYTHOS_REGION in SUPPORTED_REGIONS or MYTHOS_REGION in MAIMAI_BASE_URLS or region_supported(MYTHOS_REGION):
-        problems.append("Mythos is listed as a maimai region, so the maintenance probe would ask maimai about it")
-    made = build_login_link_payload("user", "code", MYTHOS_REGION)
-    if made["method"] != MYTHOS_REGION:
-        problems.append(f"a Mythos login code says it links by {made['method']}")
-    if "solips.app" not in made["loginLink"] or not made["helperLink"]:
-        problems.append("a Mythos login code does not send the player to Mythos, or gives the helper no link")
-    if build_login_link_payload("user", "code", "intl")["method"] != "cookie":
-        problems.append("an International login code stopped linking by cookie")
-    manifest = json.loads((EXTENSION / "manifest.json").read_text(encoding="utf-8"))
-    # asked for only when a Mythos link is linked, so nobody who never uses Mythos is made to grant it
-    if "https://solips.app/*" in manifest.get("host_permissions", []):
-        problems.append("the helper asks every user for solips.app at install")
-    if "https://solips.app/*" not in manifest.get("optional_host_permissions", []):
-        problems.append("the helper cannot ask for solips.app at all")
+        client._call("maimai.profile", cookie="sid=opaque")
+        problems.append("an error from Mythos was taken as an answer")
+    except client.MythosError as error:
+        if "Nitro" in str(error):
+            problems.append("what solips said in an error was shown to the player")
+    finally:
+        client.requests.get = kept
     return problems
 
 
@@ -182,9 +78,10 @@ def _view():
     from rasmai.bot.builders.results import loading, view as results
     from rasmai.bot.builders.results.stored import note_read_age
     from rasmai.bot.commands import dev
+    from rasmai.bot.commands.account import delete_account
     from rasmai.bot.state.cache import VIEWING, cache_get, forget_analysis
     from rasmai.bot.ui.accounts import AccountsCard, accounts_held
-    from rasmai.bot.ui.views import OwnerOnlyLayout
+    from rasmai.bot.ui.views import DeleteAccountView, OwnerOnlyLayout
     from rasmai.scraping import dxdata, mythos as client
     from rasmai.storage.db import best_recorded_scores, home_view, link_mythos, load_play_history, server_bests, third_party_servers
     from rasmai.web.dashboard import imports
@@ -267,7 +164,7 @@ def _view():
                     problems.append("a button on a Mythos card did not stay on Mythos")
             if reads or cache_get(USER) is not None:
                 problems.append(f"a Mythos view read something it should not have, or was filed as the player's own: {reads}")
-            if asyncio.run(command("Nowhere *x*")) is not None or "Nowhere \\*x\\*" not in card_text(said[-1]) or "Mythos" not in card_text(said[-1]):
+            if asyncio.run(command("Nowhere *x*[y](z)")) is not None or "Nowhere \\*x\\*y(z)" not in card_text(said[-1]) or "Mythos" not in card_text(said[-1]):
                 problems.append("a server the player has no scores on was not refused by name, with the ones they have")
 
             card = AccountsCard(int(USER), accounts_held(USER))
@@ -275,6 +172,9 @@ def _view():
                 problems.append(f"/accounts does not show the linked Mythos profile with its best 50: {card_text(card)}")
 
             imports.remove_mythos(USER)
+            asyncio.run(delete_account.callback(SimpleNamespace(user=SimpleNamespace(id=int(USER)), response=SimpleNamespace(send_message=Press()._say))))
+            if not isinstance(said[-1][1].get("view"), DeleteAccountView):
+                problems.append("with Mythos removed, /delete-account would not delete the settings still stored")
             if server_bests(USER, "Mythos") or load_play_history(USER, server="Mythos") or home_view(USER) is not None:
                 problems.append("removing Mythos left scores behind")
             log = Path(f"{store.DATABASE_PATH}-wal")
@@ -403,7 +303,7 @@ def _removed_songs():
     from rasmai.storage.db import best_recorded_scores, link_mythos, server_bests
     from rasmai.web.dashboard import imports
     from rasmai.web.dashboard.lookup import chart_payload
-    from rasmai.web.dashboard.scores import recent_payload
+    from rasmai.web.dashboard.scores import recent_payload, source_payload
     from tools.checks.kamaitachi import SONGS, USER, _Answer, _connect, _network, _scratch, _tachi
 
     problems = []
@@ -438,6 +338,9 @@ def _removed_songs():
         listed = [(p["title"], p["level"]) for p in recent_payload(USER, SimpleNamespace(analyzer=analyzer)) if p["difficulty"] == "utage"]
         if listed != [("[協]Together!", "13+?")]:
             problems.append(f"the site lists a Utage play as {listed}")
+        source = [(row["title"], row["level"]) for row in source_payload(USER, "Mythos")["charts"] if row["title"].casefold() == "inferno"]
+        if source != [("Inferno", "12+")]:
+            problems.append(f"the charts of a source name a removed song as {source}")
         lost = ("inferno", "dx", "master")
         chart = analyzer.chart_index.get(lost)
         if MaimaiRatingAnalyzer().chart_index.get(lost) is not None or chart is None or not chart.deleted or analyzer.chart_index.playable(chart):
@@ -450,7 +353,7 @@ def _removed_songs():
         if analyzer._chart_index._exact is chart_index_for(SONGS, "intl", removed=True)._exact or analyzer.chart_index.get(lost) is None:
             problems.append("fetching the chart database again lost the removed songs")
 
-        # through Kamaitachi, for a third-party server only; the official game cannot have a score on one
+        # through Kamaitachi, for a private server only; the official game cannot have a score on one
         other = "100000000000000002"
         body = _tachi([("Inferno", [], "DX Master", "12+", 99.0, "CLEAR", 1790458048000, "MYT"),
                        ("Inferno", [], "DX Expert", "12+", 98.0, "CLEAR", 1790458148000),
@@ -526,6 +429,7 @@ class _Press:
 @check("the Mythos card trades an access code for a session, stores neither the code nor shows it back, and unlinks only on a second press")
 def _card():
     import asyncio
+    import threading
 
     from rasmai.bot.ui import mythos as card_module
     from rasmai.scraping import mythos as client
@@ -538,7 +442,7 @@ def _card():
     kept = (client.link, client.verify, client.refresh, card_module.link_mythos, imports.remove_mythos)
     client.link = lambda code: SESSION if code == CODE else (_ for _ in ()).throw(client.MythosError("no_such_player", "Mythos has no card with that access code."))
     client.verify = lambda cookie: "Ｎｅｋ"
-    client.refresh = lambda user_id: seen.__setitem__("refreshed", seen["refreshed"] + 1) or {"seen": 3, "bests": 2, "unmatched": 0}
+    client.refresh = lambda user_id: seen.__setitem__("refreshed", seen["refreshed"] + threading.current_thread().name.startswith("mythos")) or {"seen": 3, "bests": 2, "unmatched": 0}
     card_module.mythos = client
     card_module.link_mythos = lambda user_id, player, session: seen.__setitem__("linked", (user_id, player, session))
     imports.remove_mythos = lambda user_id: seen.__setitem__("unlinked", seen["unlinked"] + 1)
@@ -563,7 +467,7 @@ def _card():
         if CODE in said:
             problems.append("the card showed the access code back")
         if "Ｎｅｋ" not in said or seen["refreshed"] != 1:
-            problems.append("linking did not name the player or did not read their scores")
+            problems.append("linking did not name the player or did not read their scores, on the threads Mythos reads keep to")
 
         # removing asks once, then does it
         labels = lambda: [getattr(item, "label", "") for item in card_controls(view)]

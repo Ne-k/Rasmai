@@ -12,7 +12,7 @@ from rasmai.engine import analysis
 from rasmai.scraping.kamaitachi import link_ready
 from rasmai.storage.db import MYTHOS, get_connected_account, get_mythos_account, score_servers, third_party_servers
 
-SHOWN = 6           # third-party servers with a row of their own; nobody plays on more, and an importer can make up any number of names
+SHOWN = 6           # private servers with a row of their own; nobody plays on more, and an importer can make up any number of names
 
 
 def _best50(user_id: str, server: str) -> int:
@@ -25,7 +25,7 @@ def _best50(user_id: str, server: str) -> int:
 
 
 def accounts_held(user_id: str) -> Dict[str, Any]:
-    """Everything the /accounts card says: the maimai account, the third-party servers with their best 50, the Kamaitachi profile and its sources.
+    """Everything the /accounts card says: the maimai account, the private servers with their best 50, the Kamaitachi profile and its sources.
 
     :param user_id: The Discord user id.
     :type user_id: str
@@ -55,7 +55,7 @@ class AccountsCard(OwnerOnlyLayout):
         safe = discord.utils.escape_markdown
         account, mythos, sources = self.held["account"], self.held["mythos"], self.held["sources"]
         profile = account.get("officialProfile") or {}
-        box = cards.card(palette.PLAYER, "Your accounts", "Your rating, best 50 and history come from official scores. Third-party scores only help predict what you'd score.")
+        box = cards.card(palette.PLAYER, "Your accounts", "Your rating, best 50 and history come from official scores. Scores from private servers like Mythos and Missless only help predict what you'd score.")
 
         def button(label: str, press: Any, style: discord.ButtonStyle = discord.ButtonStyle.secondary) -> discord.ui.Button:
             made = discord.ui.Button(label=label, style=style)
@@ -76,7 +76,7 @@ class AccountsCard(OwnerOnlyLayout):
             button("Link again" if signed_in else "Link maimai", self._maimai,
                    discord.ButtonStyle.primary if not signed_in or account.get("sessionExpired") else discord.ButtonStyle.secondary)))
 
-        cards.add(box, discord.ui.Separator(), "**Third party**" if self.held["servers"] else "")
+        cards.add(box, discord.ui.Separator(), "**Private servers**" if self.held["servers"] else "")
         for row in self.held["servers"]:
             words = f"{safe(row['server'])} · " + (f"{_count(row['charts'])} · best 50 **{row['best50']:,}**" if row["charts"] else "no scores yet")
             if row["server"] == MYTHOS and mythos:

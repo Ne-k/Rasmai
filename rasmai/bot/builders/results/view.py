@@ -15,6 +15,7 @@ from rasmai.config import support_line
 from rasmai.security import public_reason
 from rasmai.bot.ui.login import send_login_card
 from rasmai.storage.db import get_connected_account, home_view, third_party_servers
+from rasmai.storage.db.servers import UNSAFE
 from rasmai.bot.builders.results.embeds import (
     FOCUS_LABELS, PAGE_TITLES, SESSION_DEFAULT, build_analyze, build_new, build_plan, build_profile, build_session,
 )
@@ -124,8 +125,8 @@ async def ensure_linked(interaction: discord.Interaction) -> bool:
             return True
         yours = ", ".join(f"**{discord.utils.escape_markdown(name)}**" for name in servers)
         await cards.edit(interaction, [], cards.notice(
-            f"No scores from {discord.utils.escape_markdown(asked)}",
-            f"You have scores from {yours}." if yours else "You have no scores from third-party servers. `/accounts` shows what you have linked.",
+            f"No scores from {discord.utils.escape_markdown(UNSAFE.sub("", asked))}",
+            f"You have scores from {yours}." if yours else "You have no scores from private servers like Mythos or Missless. `/accounts` shows what you have linked.",
             hint="leave `server` out for your official scores"))
         return False
     home = await asyncio.to_thread(home_view, user_id)

@@ -17,7 +17,7 @@ _failed: Dict[str, datetime] = {}       # when each player's last read failed, u
 
 
 async def server_analysis(interaction: discord.Interaction, user_id: str, server: str, force: bool = False) -> Optional[CachedAnalysis]:
-    """The analysis of the player's scores on one third-party server, built from what is stored; maimai DX NET is never asked.
+    """The analysis of the player's scores on one private server, built from what is stored; maimai DX NET is never asked.
 
     A linked Mythos profile is read again once its copy is ten minutes old. Every other server's scores come through
     Kamaitachi, which is read again only with ``force``. When either cannot be read, the stored scores show and a note says why.
@@ -43,7 +43,7 @@ async def server_analysis(interaction: discord.Interaction, user_id: str, server
     why = ""
     try:
         if linked and (force or old):
-            await asyncio.to_thread(mythos.refresh, user_id)
+            await asyncio.get_running_loop().run_in_executor(mythos.READS, mythos.refresh, user_id)
             _failed.pop(user_id, None)
         # beside a Mythos read too: how the player's own scores count can wait on this read
         if force and (await asyncio.to_thread(get_connected_account, user_id, False) or {}).get("kamaitachi"):

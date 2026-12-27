@@ -863,7 +863,7 @@ def _stored(user):
         connection.close()
 
 
-@check("a third-party score stays out of the bests, the history, the count and the cohort of a player signed in to maimai, moves only what an "
+@check("a private server score stays out of the bests, the history, the count and the cohort of a player signed in to maimai, moves only what an "
        "unplayed chart is predicted at, and never stops a later official best from being recorded")
 def _kept_apart():
     from rasmai.bot.state.snapshots import record_scores
@@ -882,7 +882,7 @@ def _kept_apart():
             problems.append(f"the official bests are {best_recorded_scores(USER)}, not the one maimai DX NET knows")
         if {row["achievement"] for row in load_play_history(USER)} != {98.5, 99.0} or count_play_history(USER) != 2 \
                 or {row["achievement"] for row in load_chart_scores(USER, [dx])} != {98.5, 99.0}:
-            problems.append("a third-party play is in the official history")
+            problems.append("a private server play is in the official history")
         if {chart: best["achievement"] for chart, best in server_bests(USER, "Mythos").items()} != {dx: 100.5, expert: 98.0}:
             problems.append(f"the Mythos scores were not all kept: {server_bests(USER, 'Mythos')}")
         if [(row["server"], row["official"]) for row in score_servers(USER)] != [("Mythos", False), ("DX NET importer", True), ("Homebrew", False)]:
@@ -901,7 +901,7 @@ def _kept_apart():
                 or helped.first_pass(10.0, "expert", key) == alone:
             problems.append(f"a chart played on Mythos is still predicted as a first run: {alone} {helped.first_pass(10.0, 'expert', key)}")
         if [song.accuracy for song in a.songs] != [99.0]:
-            problems.append("a third-party score reached the songs the best 50 is made of")
+            problems.append("a private server score reached the songs the best 50 is made of")
 
         # better than the official best, worse than Mythos: before servers were told apart this one was dropped
         a.songs[0].accuracy = 99.7
@@ -912,7 +912,7 @@ def _kept_apart():
 
 
 @check("a player's own word on a source wins and can be taken back, old imports are given their server without touching what maimai DX NET said, "
-       "and an account with only third-party scores keeps a best 50 that never passes for official")
+       "and an account with only private server scores keeps a best 50 that never passes for official")
 def _sorting():
     from rasmai.bot.builders.kamaitachi import kamaitachi_file
     from rasmai.bot.state.snapshots import analyzer_from_snapshot
@@ -961,7 +961,7 @@ def _sorting():
                 problems.append(f"picking a source and taking it back left something changed: {_stored(USER) ^ before}")
             imports.choose_sources(USER, [])
             if _stored(USER) != before or {row["server"]: (row["official"], row["fixed"]) for row in score_servers(USER)}["DX NET importer"] != (True, True):
-                problems.append("scores read from maimai DX NET could be marked third party")
+                problems.append("scores read from maimai DX NET could be marked as a private server's")
             imports.kamaitachi_account(USER)
             if _stored(USER) != before:
                 problems.append("reading the profile again changed what is stored")
@@ -1013,7 +1013,7 @@ async def _linked_from_the_card(user_id):
         card.mythos.link, card.mythos.verify, card.mythos.refresh = kept
 
 
-@check("a third-party score never turns into an official one: not an old one left in the stored copy, not through a removed Mythos, a first sign-in, "
+@check("a private server score never turns into an official one: not an old one left in the stored copy, not through a removed Mythos, a first sign-in, "
        "an import of an export or a rating point, and a lapsed maimai sign-in stays lapsed")
 def _never_official():
     from datetime import datetime, timedelta
@@ -1192,7 +1192,7 @@ def _never_official():
         if {row["server"]: row["official"] for row in score_servers(unsure)}.get("Homebrew") is not False:
             problems.append("saving the source picker unchanged froze Rasmai's own guess")
 
-        # linked here, Mythos is third party even for somebody who had picked it as official, so its scores always have a view
+        # linked here, Mythos counts as a private server even for somebody who had picked it as official, so its scores always have a view
         set_user_settings(lapsed, {"sources": {"Mythos": True}})
         imports.choose_sources(lapsed, ["Mythos"])
         read(lapsed, [mythos(100.9, 1790458348000)])
@@ -1541,7 +1541,7 @@ def _placed():
     return problems
 
 
-@check("a third-party server's best 50 is split by the version it runs and is offered no newer chart, and a chart the database revises is "
+@check("a private server's best 50 is split by the version it runs and is offered no newer chart, and a chart the database revises is "
        "found with its new constant under every spelling")
 def _server_versions():
     from dataclasses import replace
