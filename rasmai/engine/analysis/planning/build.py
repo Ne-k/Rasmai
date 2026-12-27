@@ -43,8 +43,8 @@ def _plan_options(
     options: List[PlanOption] = []
     played = played_keys(songs, chart_index)
 
-    def tiers_for(accuracy: float, expected: float, sigma: float, constant: float, played: bool = True):
-        return target_tiers(profile, accuracy, expected, sigma, constant, stretch_sigmas, slack, played=played)
+    def tiers_for(accuracy: float, expected: float, sigma: float, constant: float, played: bool = True, held: float = 0.0):
+        return target_tiers(profile, accuracy, expected, sigma, constant, stretch_sigmas, slack, played=played, held=held)
 
     for song in songs:
         difficulty_type = str(getattr(song, "difficulty_type", "")).lower()
@@ -65,7 +65,8 @@ def _plan_options(
         affinity = profile.affinity(chart_type, genre, difficulty_type)
         plays = profile.plays_for(key)
         for rank_name, threshold in tiers_for(accuracy, expected, sigma.upper, constant,
-                                              played=not profile.dropped_best(key, constant, accuracy)):
+                                              played=not profile.dropped_best(key, constant, accuracy),
+                                              held=profile.best_anywhere(key, accuracy)):
             feasibility = odds_of(expected, sigma, threshold)
             if feasibility < min_feasibility:
                 continue

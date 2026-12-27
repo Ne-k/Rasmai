@@ -66,11 +66,12 @@ def _target_for(
         # The estimate is a guess from the curve alone, so no level stretches far past it
         ceiling = min(ceiling, expected + DROPPED_BEST_STRETCH * sigma.upper)
     else:
-        # a score they are working up from: the target stays within a few points of it
+        # a score they are working up from: the target stays within a few points of the best they hold on any server
+        held = profile.best_anywhere(key, accuracy)
         plays = profile.plays_for(key)
         familiarity = plays / (plays + 3.0)
-        recovery = max(0.0, expected - accuracy) * (1.0 - familiarity)
-        ceiling = min(ceiling, accuracy + min(6.0, 1.5 + recovery + challenge.sigmas))
+        recovery = max(0.0, expected - held) * (1.0 - familiarity)
+        ceiling = min(ceiling, held + min(6.0, 1.5 + recovery + challenge.sigmas))
     proof = profile.rank_ceiling(constant, slack=challenge.slack)
     current_rating = calculate_rating(constant, accuracy)
 

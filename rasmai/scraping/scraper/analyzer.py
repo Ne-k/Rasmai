@@ -192,7 +192,7 @@ class MaimaiRatingAnalyzer(ScorePages, AreaPages, PlaylogPages, ProfilePages):
                     out[key] = max(out.get(key, 0.0), row["best"])
             return out
         except Exception:
-            logger.exception("the scores from other servers could not be read; first-run guesses go without them")
+            logger.exception("the scores from other servers could not be read; the predictions go without them")
             return {}
 
     def build_profile(self) -> PlayProfile:
@@ -210,9 +210,9 @@ class MaimaiRatingAnalyzer(ScorePages, AreaPages, PlaylogPages, ProfilePages):
         self.play_profile = analysis.build_play_profile(
             self.songs, self.recent_songs, chart_index, self.current_version,
             play_counts=self.play_counts, recorded_plays=self.recorded_plays, judgements=self.judgements,
+            elsewhere=self._elsewhere(),
         )
         self.play_profile.community = self._community()
-        self.play_profile.elsewhere = self._elsewhere()
         return self.play_profile
 
     def generate_recommendations(self) -> Tuple[List[Recommendation], Dict]:

@@ -113,7 +113,7 @@ def played_keys(songs: Sequence[Any], chart_index: ChartIndex) -> set:
 
 
 def target_tiers(profile: PlayProfile, accuracy: float, expected: float, sigma: float, constant: float,
-                 stretch_sigmas: float, slack: float, played: bool = True):
+                 stretch_sigmas: float, slack: float, played: bool = True, held: float = 0.0):
     """Rank targets worth chasing on one chart: above the current score, inside reach.
 
     The eight-point cap keeps a played chart's target near what it already scores;
@@ -137,11 +137,13 @@ def target_tiers(profile: PlayProfile, accuracy: float, expected: float, sigma: 
     :type slack: float
     :param played: Whether the player has a score on the chart.
     :type played: bool
+    :param held: The best on the chart on any server, where it is higher than ``accuracy``.
+    :type held: float
     :returns: The ranks worth chasing, with what each needs.
     """
     ceiling = min(ACHIEVEMENT_CAP, expected + stretch_sigmas * sigma)
     if played:
-        ceiling = min(ceiling, accuracy + 8.0)
+        ceiling = min(ceiling, max(accuracy, held) + 8.0)
     elif accuracy > 0:
         ceiling = min(ceiling, expected + 0.5 * sigma)
     proof = profile.rank_ceiling(constant, slack=slack)

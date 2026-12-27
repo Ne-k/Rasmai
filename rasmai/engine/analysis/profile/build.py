@@ -1,3 +1,4 @@
+import copy
 import math
 import statistics
 from datetime import datetime
@@ -6,6 +7,36 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 from rasmai.engine.analysis.charts import ChartIndex, song_key
 from rasmai.engine.analysis.profile.fit import _bias_map, _fit_skill_curve
 from rasmai.engine.analysis.profile.model import PlayProfile
+from rasmai.storage.models import SongInfo
+
+
+def _every_server(scored: Sequence[Any], elsewhere: Dict[Tuple[str, str, str], float], chart_index: ChartIndex) -> List[Any]:
+    """The player's scores with each chart once, at the best they hold on any server: what the model learns from, never what counts.
+
+    :param scored: The scores held on the server being analysed.
+    :type scored: Sequence[Any]
+    :param elsewhere: The best on each chart on every other server; one chart may be under two spellings.
+    :type elsewhere: Dict[Tuple[str, str, str], float]
+    :param chart_index: The chart database to look constants up in.
+    :type chart_index: ChartIndex
+    :rtype: List[Any]
+    """
+    out, seen = [], set()
+    for song in scored:
+        key = song_key(song)
+        chart = chart_index.get(key)
+        seen.add(chart.key if chart else key)
+        if elsewhere.get(key, 0.0) > song.accuracy:
+            song = copy.copy(song)      # the original is what the best 50 is made of
+            song.accuracy = elsewhere[key]
+        out.append(song)
+    for key, best in elsewhere.items():
+        chart = chart_index.get(key)
+        if chart is None or chart.key in seen or chart.difficulty == "utage" or chart.constant <= 0 or best <= 0:
+            continue
+        seen.add(chart.key)
+        out.append(SongInfo(name=chart.title, chart_type=chart.chart_type, difficulty_type=chart.difficulty, difficulty=chart.constant, accuracy=best))
+    return out
 
 
 def build_play_profile(
@@ -16,6 +47,7 @@ def build_play_profile(
     play_counts: Optional[Dict[Tuple[str, str, str], int]] = None,
     recorded_plays: Optional[Sequence[Dict[str, Any]]] = None,
     judgements: Optional[Sequence[Dict[str, Any]]] = None,
+    elsewhere: Optional[Dict[Tuple[str, str, str], float]] = None,
 ) -> PlayProfile:
     profile = PlayProfile()
     if play_counts:
@@ -27,11 +59,12 @@ def build_play_profile(
         and 0 < getattr(song, "accuracy", 0) < math.inf
         and getattr(song, "difficulty_type", "") != "utage"
     ]
-    profile.sample_size = len(scored)
-    if not scored:
+    learnt_from = _every_server(scored, elsewhere or {}, chart_index)
+    profile.sample_size = len(learnt_from)
+    if not learnt_from:
         return profile
 
-    points = [(float(song.difficulty), float(song.accuracy)) for song in scored]
+    points = [(float(song.difficulty), float(song.accuracy)) for song in learnt_from]
     (profile.curve_intercept, profile.curve_slope, profile.consistency,
      profile.bucket_stats, profile.dense_ceiling) = _fit_skill_curve(points)
     # the fit measures how the player's charts differ from each other; how much one run differs from
@@ -50,14 +83,15 @@ def build_play_profile(
     # comfort is where they play well, and that is never more than a level below where they still land an S
     if profile.reach_constant > 0:
         profile.comfort_constant = max(profile.comfort_constant, round(profile.reach_constant - 1.0, 1))
-    profile.played_ceiling = max(constant for constant, _a in points)
-    profile.hardest_s = max((constant for constant, accuracy in points if accuracy >= 97.0), default=0.0)
+    # both are shown as the player's own records, so only scores from the server analysed count
+    profile.played_ceiling = max((float(song.difficulty) for song in scored), default=0.0)
+    profile.hardest_s = max((float(song.difficulty) for song in scored if song.accuracy >= 97.0), default=0.0)
 
     # Each difficulty tier gets its own offset from the curve: the median of the
     # player's residuals on that tier, pulled toward zero while the sample is thin.
     # The median, not the mean, so a couple of abandoned runs do not drag it down.
     residuals: Dict[str, List[float]] = {}
-    for song in scored:
+    for song in learnt_from:
         tier = str(getattr(song, "difficulty_type", "")).lower()
         residuals.setdefault(tier, []).append(float(song.accuracy) - profile.expected_accuracy(float(song.difficulty)))
     raw: Dict[str, float] = {}
@@ -77,8 +111,8 @@ def build_play_profile(
     ap_states = {"AP", "AP+"}
     fc_count = sum(1 for song in scored if str(getattr(song, "fc_status", "")).upper() in fc_states)
     ap_count = sum(1 for song in scored if str(getattr(song, "fc_status", "")).upper() in ap_states)
-    profile.fc_rate = fc_count / len(scored)
-    profile.ap_rate = ap_count / len(scored)
+    profile.fc_rate = fc_count / max(1, len(scored))
+    profile.ap_rate = ap_count / max(1, len(scored))
 
     type_counts: Dict[str, int] = {}
     genre_counts: Dict[str, int] = {}
@@ -140,7 +174,7 @@ def build_play_profile(
     if recent_plays:
         profile.new_version_share = new_version_plays / len(recent_plays)
 
-    high_score_rate = sum(1 for song in scored if float(song.accuracy) >= 99.0) / len(scored)
+    high_score_rate = sum(1 for song in scored if float(song.accuracy) >= 99.0) / max(1, len(scored))
     profile.accuracy_focus = max(0.0, min(1.0, 0.5 + (high_score_rate - profile.fc_rate)))
 
     # The model checks itself against the plays it has seen land, then reads the
@@ -148,7 +182,7 @@ def build_play_profile(
     from rasmai.engine import insights
     if recorded_plays:
         insights.apply_calibration(profile, insights.calibrate(profile, recorded_plays, chart_index))
-    profile.trait_axes = insights.trait_residuals(scored, chart_index, profile, recorded_plays)
+    profile.trait_axes = insights.trait_residuals(learnt_from, chart_index, profile, recorded_plays)
     if judgements:
         # the judgement pages measure the same thing from the other side: not which charts cost points
         # but which notes did. Both are offsets against the player's own middle, so they share a list.
@@ -156,6 +190,7 @@ def build_play_profile(
         profile.trait_axes = sorted(profile.trait_axes + judgement_traits(judgements),
                                     key=lambda trait: trait["offset"])
     profile.traits = insights.notable(profile.trait_axes)
+    profile.elsewhere = dict(elsewhere or {})
 
     return profile
 

@@ -911,6 +911,56 @@ def _kept_apart():
     return problems
 
 
+@check("the model learns from every server with each chart counted once at its best, while the scores, the best 50 and the hardest S stay the "
+       "official ones, and an old play is never predicted from a score made elsewhere")
+def _learnt_from_both():
+    from rasmai.engine import analysis, insights
+
+    problems = []
+    index = _index()
+    dx, expert, easy = ("oshama scramble!", "dx", "master"), ("bring it on!!", "dx", "expert"), ("bring it on!!", "dx", "master")
+    official = [("Oshama Scramble!", "dx", "master", 96.0, "", "13"), ("Bring it on!!", "dx", "expert", 98.5, "", "10")]
+
+    def built(elsewhere, songs=official):
+        a = _analyzer(index, songs)
+        a._elsewhere = lambda: elsewhere
+        a.generate_recommendations()
+        return a
+
+    alone = built({})
+    # the better score on one chart, a worse one on another, and a chart only played there, under both spellings of its title
+    both = built({dx: 100.5, ("oshamascramble!", "dx", "master"): 100.5, expert: 90.0, easy: 99.0, ("bringiton", "dx", "master"): 99.0})
+    constant = index.get(dx).constant
+    if both.play_profile.sample_size != 3:
+        problems.append(f"three charts across two servers were counted as {both.play_profile.sample_size}")
+    if [song.accuracy for song in both.songs] != [96.0, 98.5] or both.best50.total != alone.best50.total:
+        problems.append("a score from another server reached the official scores or the best 50")
+    if (both.play_profile.hardest_s, both.play_profile.played_ceiling) != (alone.play_profile.hardest_s, alone.play_profile.played_ceiling):
+        problems.append(f"the hardest S or the hardest chart played moved: {both.play_profile.hardest_s} {both.play_profile.played_ceiling}")
+    if both.play_profile.chart_expectation(dx, constant, 96.0) != both.play_profile.chart_expectation(dx, constant, 100.5) \
+            or both.play_profile.chart_expectation(dx, constant, 96.0)[0] <= alone.play_profile.chart_expectation(dx, constant, 96.0)[0]:
+        problems.append("a chart played better on another server is still predicted from the official score alone")
+    if both.play_profile.best_anywhere(expert, 98.5) != 98.5:
+        problems.append("a worse score from another server replaced the official one")
+    before, after = ([(pick.current_accuracy, pick.target_accuracy, pick.feasibility) for pick in a.recommendations
+                      if pick.song == "Oshama Scramble!" and not pick.is_unplayed] for a in (alone, both))
+    if len(before) != 1 or len(after) != 1 or after[0][0] != 96.0 or after[0][1] <= before[0][1] or after[0][2] <= before[0][2]:
+        problems.append(f"the pick does not start at the official score and aim higher for what was reached elsewhere: {before} {after}")
+    if not built({dx: 100.5, expert: 98.0, easy: 99.0}, []).play_profile.sample_size:
+        problems.append("somebody with scores only on another server is still a blank page on the official one")
+
+    seen, real = [], insights.calibrate
+    insights.calibrate = lambda profile, *rest: seen.append(dict(profile.elsewhere)) or real(profile, *rest)
+    try:
+        analysis.build_play_profile(both.songs, [], index, 0, elsewhere={dx: 100.5},
+                                    recorded_plays=[{"key": "|".join(dx), "played_at": TIME, "achievement": 95.0, "best_before": 94.0}])
+    finally:
+        insights.calibrate = real
+    if seen != [{}]:
+        problems.append("the calibration can see a score made on another server after the play it predicts")
+    return problems
+
+
 @check("a player's own word on a source wins and can be taken back, old imports are given their server without touching what maimai DX NET said, "
        "and an account with only private server scores keeps a best 50 that never passes for official")
 def _sorting():

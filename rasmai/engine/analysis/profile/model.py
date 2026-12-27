@@ -42,7 +42,7 @@ SPREAD_MEASURED_FROM = 80.0
 
 
 # stored beside every first-play guess kept for grading; change it whenever a first run would be guessed differently
-SCORE_MODEL = "best-as-peak-2026-12"
+SCORE_MODEL = "every-server-2026-12"
 
 
 # where the typical run on a chart sits against the best held, by plays on it: best + LIFT - FADE * ln(plays). Read off
@@ -118,7 +118,8 @@ class PlayProfile:
     # how the players who have played a chart did on it against charts of its level, as log-odds; empty until
     # the cohort has been read; a chart too few have played is missing from it
     community: Dict[Tuple[str, str, str], float] = field(default_factory=dict)
-    # the player's best on each chart on servers other than the one analysed; it moves a guess and never counts as a score
+    # the player's best on each chart on servers other than the one analysed; it moves a guess and never counts as a score.
+    # Filled last, so the calibration never predicts an old play from a score made after it
     elsewhere: Dict[Tuple[str, str, str], float] = field(default_factory=dict)
     # how far this player's scores on each tier sit from the shared curve at the same
     # constant: a Master 13 and an Expert 13 are not the same chart to the same hands
@@ -432,6 +433,10 @@ class PlayProfile:
             logger.warning("the score model has no finite expectation for at least one chart; such charts are left out")
         return None
 
+    def best_anywhere(self, key: Tuple[str, str, str], best_accuracy: float) -> float:
+        """The higher of the best held here and the one held on another server: a chart played on both counts once."""
+        return max(best_accuracy, self.elsewhere.get(key, 0.0))
+
     def dropped_best(self, key: Tuple[str, str, str], constant: float, best_accuracy: float) -> bool:
         """Whether the best held on this chart is one dropped run rather than the chart's difficulty for the player.
 
@@ -448,6 +453,7 @@ class PlayProfile:
         :type best_accuracy: float
         :rtype: bool
         """
+        best_accuracy = self.best_anywhere(key, best_accuracy)
         if best_accuracy <= 0 or self.plays_for(key) > DROPPED_BEST_PLAYS:
             return False
         if len(self.history.get(key) or ()) > DROPPED_BEST_PLAYS:
@@ -472,6 +478,7 @@ class PlayProfile:
         :returns: ``(expected achievement, spread)`` for this chart, or ``None`` when the model has no finite score to expect.
         :rtype: Optional[Tuple[float, Spread]]
         """
+        best_accuracy = self.best_anywhere(key, best_accuracy)
         if self.dropped_best(key, constant, best_accuracy):
             return self.first_pass(constant, key[2], key)
         curve = self.expected_for(constant, key[2])      # the key's third part is the difficulty tier
