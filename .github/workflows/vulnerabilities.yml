@@ -4,6 +4,11 @@ on:
   schedule:
     # daily; a failed run is emailed to whoever last edited this line
     - cron: "17 13 * * *"
+  # and once new images are published, since a scan started any sooner reads the old ones
+  workflow_run:
+    workflows: ["Build images"]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -13,6 +18,7 @@ permissions:
 jobs:
   scan:
     name: ${{ matrix.name }}
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
