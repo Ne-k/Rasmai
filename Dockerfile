@@ -74,6 +74,20 @@ RUN target="$(cat /rust-target)" \
  && cargo build --release --locked --target "$target" \
  && cp "target/$target/release/cohort-fit" /usr/local/bin/cohort-fit
 
+# ---------------------------------------------------------------- Chromium
+# Downloads Chromium for the target on the runner's own platform: the Node that Playwright bundles crashes under emulation
+# part way through the download. Keep the version the same as the pin in requirements.txt.
+FROM --platform=$BUILDPLATFORM python:3.12-slim-bookworm AS chromium
+ARG TARGETARCH
+# libatomic1 is for that Node, which does not start without it
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends libatomic1 \
+ && rm -rf /var/lib/apt/lists/*
+RUN --mount=type=cache,target=/root/.cache/pip,sharing=locked \
+    pip install "playwright==1.66.1" \
+ && PLAYWRIGHT_BROWSERS_PATH=/ms-playwright PLAYWRIGHT_HOST_PLATFORM_OVERRIDE="debian12-$(echo "$TARGETARCH" | sed s/amd64/x64/)" \
+    playwright install chromium
+
 # ---------------------------------------------------------------- bot
 FROM python:3.12-slim-bookworm AS bot
 
@@ -91,13 +105,14 @@ RUN apt-get update \
 
 WORKDIR /app
 
-# Chromium and its system libraries get their own layer, keyed only on the
+# Chromium's system libraries get their own layer, keyed only on the
 # Playwright version, so editing requirements.txt never re-downloads them. Keep it the same as the
 # pin there.
 RUN --mount=type=cache,target=/root/.cache/pip,sharing=locked \
     pip install "playwright==1.66.1" \
- && playwright install --with-deps chromium \
+ && playwright install-deps chromium \
  && rm -rf /var/lib/apt/lists/*
+COPY --from=chromium /ms-playwright /ms-playwright
 
 # nothing installs packages at run time, so pip goes once it is done
 COPY requirements.txt .
