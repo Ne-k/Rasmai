@@ -17,8 +17,9 @@ RUN --mount=type=cache,target=/web/.next/cache,sharing=locked \
     npm run build
 
 FROM node:22-alpine AS web
-# the server runs on node alone, and npm brings vulnerable packages of its own
-RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
+# the server runs on node alone, and npm brings vulnerable packages of its own; the upgrade picks up Alpine fixes newer than the base image
+RUN apk upgrade --no-cache \
+ && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 WORKDIR /web
 ENV NODE_ENV=production \
     HOSTNAME=0.0.0.0 \
@@ -83,8 +84,9 @@ ENV PYTHONUNBUFFERED=1 \
     MAIMAI_WEBSERVER_PORT=8765 \
     MAIMAI_DATABASE_PATH=/app/data/maimai.sqlite3
 
+# libatomic1 is for the Node that Playwright bundles, which does not start without it
 RUN apt-get update \
- && apt-get install -y --no-install-recommends git ca-certificates ffmpeg \
+ && apt-get install -y --no-install-recommends git ca-certificates ffmpeg libatomic1 \
  && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
@@ -97,9 +99,11 @@ RUN --mount=type=cache,target=/root/.cache/pip,sharing=locked \
  && playwright install --with-deps chromium \
  && rm -rf /var/lib/apt/lists/*
 
+# nothing installs packages at run time, so pip goes once it is done
 COPY requirements.txt .
 RUN --mount=type=cache,target=/root/.cache/pip,sharing=locked \
-    pip install -r requirements.txt
+    pip install -r requirements.txt \
+ && pip uninstall -y pip
 
 # rasmai/images/render.py runs the binary RASMAI_RENDERER names; Chromium stays for the pages blitz cannot draw or fails on
 COPY --from=blitz /usr/local/bin/blitz /usr/local/bin/blitz
