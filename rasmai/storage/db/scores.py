@@ -313,20 +313,22 @@ def load_chart_scores(user_id: str, chart_keys: List[str], server: Optional[str]
     return out
 
 
-def load_recorded_plays(user_id: str) -> List[Dict[str, Any]]:
+def load_recorded_plays(user_id: str, official: bool = False) -> List[Dict[str, Any]]:
     """Every stored play with the best the player held on that chart before it, for the model's self-check.
 
     Private server scores are in it: how somebody plays a chart is the same wherever the cabinet stands.
 
     :param user_id: The Discord user id.
     :type user_id: str
+    :param official: Leave the private server scores out, for what other people are shown.
+    :type official: bool
     :rtype: List[Dict[str, Any]]
     """
     connection = get_database_connection()
     try:
         rows = connection.execute(
-            "SELECT chart_key, played_at, achievement, source FROM chart_scores WHERE user_id = ? ORDER BY chart_key, played_at",
-            (user_id,),
+            "SELECT chart_key, played_at, achievement, source FROM chart_scores WHERE user_id = ? AND third_party <= ? ORDER BY chart_key, played_at",
+            (user_id, 0 if official else 1),
         ).fetchall()
     finally:
         connection.close()

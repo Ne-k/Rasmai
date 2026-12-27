@@ -949,6 +949,23 @@ def _learnt_from_both():
     if not built({dx: 100.5, expert: 98.0, easy: 99.0}, []).play_profile.sample_size:
         problems.append("somebody with scores only on another server is still a blank page on the official one")
 
+    # a chart only played there, and its play, under the spelling both are stored in: one chart to the traits, not two
+    from rasmai.engine.insights import traits
+    a = _analyzer(index, official[:1])
+    a.recorded_plays = [{"key": "bringiton|dx|expert", "played_at": TIME, "achievement": 97.0, "best_before": 0.0}]
+    with _scratch():
+        from rasmai.storage.db import record_chart_scores
+        a.user_id = USER
+        record_chart_scores(USER, [("bringiton|dx|expert", TIME, 97.0, 1, "", "", "play")], imported=True, server="Mythos", third_party=True)
+        read, found = traits._trait_observations, []
+        traits._trait_observations = lambda *args: found.append(read(*args)) or found[-1]
+        try:
+            a.build_profile()
+        finally:
+            traits._trait_observations = read
+    if {row["key"][0] for row in found[-1]} != {"oshama scramble!", "bringiton"}:
+        problems.append(f"a chart and its play are two charts to the traits: {sorted({row['key'][0] for row in found[-1]})}")
+
     seen, real = [], insights.calibrate
     insights.calibrate = lambda profile, *rest: seen.append(dict(profile.elsewhere)) or real(profile, *rest)
     try:
@@ -958,6 +975,39 @@ def _learnt_from_both():
         insights.calibrate = real
     if seen != [{}]:
         problems.append("the calibration can see a score made on another server after the play it predicts")
+    return problems
+
+
+@check("the traits on a shared profile come from official scores alone, and stay the dashboard's own for a player with no others")
+def _shared_traits():
+    from types import SimpleNamespace
+    from rasmai.storage.db import load_recorded_plays, record_chart_scores
+    from rasmai.web.dashboard import analysis as live, public_profile
+
+    problems = []
+    trait = {"label": "from everywhere", "offset": 1.0, "count": 9, "dimension": "pattern"}
+    dx = "oshamascramble!|dx|master"
+    built, asked, real = public_profile.build_play_profile, live.analysis_for_user, []
+    with _scratch(), _sample() as index:
+        a = _analyzer(index, [("OshamaScramble!", "dx", "master", 99.0, "", "13")])
+        a.build_profile().trait_axes = [trait]
+        cached = SimpleNamespace(analyzer=a, extras={})
+        live.analysis_for_user = lambda user: cached
+        public_profile.build_play_profile = lambda *args, **kwargs: real.append(kwargs) or built(*args, **kwargs)
+        try:
+            record_chart_scores(USER, [(dx, "2026-09-01T10:00:00+09:00", 98.5, 1, "", "", "play")])
+            if [row["label"] for row in public_profile._traits_on_show(USER, {})[1]] != ["from everywhere"] or real:
+                problems.append("a player with only official scores is not shown the dashboard's traits")
+            record_chart_scores(USER, [(dx, "2026-09-02T10:00:00+09:00", 100.5, 1, "", "", "play")], imported=True, server="Mythos", third_party=True)
+            shown = [public_profile._traits_on_show(USER, {})[1] for _ in range(2)]
+            if any(row["label"] == "from everywhere" for rows in shown for row in rows):
+                problems.append("a shared profile shows traits read from private server scores")
+            if len(real) != 1 or real[0].get("elsewhere") or [play["achievement"] for play in real[0]["recorded_plays"]] != [98.5]:
+                problems.append(f"the shared traits were not built once from the official plays: {real}")
+            if len(load_recorded_plays(USER)) != 2:
+                problems.append("the player's own analysis lost the private server plays")
+        finally:
+            public_profile.build_play_profile, live.analysis_for_user = built, asked
     return problems
 
 

@@ -188,7 +188,8 @@ class MaimaiRatingAnalyzer(ScorePages, AreaPages, PlaylogPages, ProfilePages):
                 parts = tuple(row["chart_key"].rsplit("|", 2))
                 ref = self.chart_index.get(parts) if len(parts) == 3 else None
                 # a prediction asks by title alone, so a song that shares one with another stays out rather than answer for both
-                for key in () if ref is None or self.chart_index.own_name(ref) else {parts, ref.key}:
+                # the stored spelling goes first: it is the one the chart's plays are filed under
+                for key in () if ref is None or self.chart_index.own_name(ref) else (parts, ref.key):
                     out[key] = max(out.get(key, 0.0), row["best"])
             return out
         except Exception:

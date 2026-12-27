@@ -15,7 +15,7 @@ def _every_server(scored: Sequence[Any], elsewhere: Dict[Tuple[str, str, str], f
 
     :param scored: The scores held on the server being analysed.
     :type scored: Sequence[Any]
-    :param elsewhere: The best on each chart on every other server; one chart may be under two spellings.
+    :param elsewhere: The best on each chart on every other server; one chart may be under two spellings, the one its plays are stored under first.
     :type elsewhere: Dict[Tuple[str, str, str], float]
     :param chart_index: The chart database to look constants up in.
     :type chart_index: ChartIndex
@@ -35,7 +35,7 @@ def _every_server(scored: Sequence[Any], elsewhere: Dict[Tuple[str, str, str], f
         if chart is None or chart.key in seen or chart.difficulty == "utage" or chart.constant <= 0 or best <= 0:
             continue
         seen.add(chart.key)
-        out.append(SongInfo(name=chart.title, chart_type=chart.chart_type, difficulty_type=chart.difficulty, difficulty=chart.constant, accuracy=best))
+        out.append(SongInfo(name=key[0], chart_type=chart.chart_type, difficulty_type=chart.difficulty, difficulty=chart.constant, accuracy=best))
     return out
 
 

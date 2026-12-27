@@ -8,9 +8,9 @@ from rasmai.bot.state.prefs import (CARD_COLOURS, CARD_FIELDS, CARD_VISUALS, EMB
                                     get_prefs, update_prefs)
 from rasmai.bot.state.snapshots import snapshot_charts
 from rasmai.config import get_public_base_url
-from rasmai.engine.analysis import rank_for
+from rasmai.engine.analysis import build_play_profile, rank_for
 from rasmai.storage.db import (account_by_share_slug, get_user_settings, load_play_history, load_rating_history,
-                               set_share_slug, set_user_settings)
+                               load_recorded_plays, scores_elsewhere, set_share_slug, set_user_settings)
 from rasmai.util import _json_safe
 
 logger = logging.getLogger(__name__)
@@ -260,8 +260,27 @@ def _charts_on_show(rows: List[Dict[str, Any]], covers: Optional[Any]) -> List[D
     } for row in rows]
 
 
+def _official_axes(user_id: str, cached: Any) -> List[Dict[str, Any]]:
+    """The player's trait axes read from official scores alone; their own dashboard also learns from private servers.
+
+    :param user_id: The Discord or site user id.
+    :type user_id: str
+    :param cached: The player's analysis, held in memory; what is worked out here is kept on it.
+    :type cached: Any
+    :rtype: List[Dict[str, Any]]
+    """
+    a = cached.analyzer
+    if not scores_elsewhere(user_id):
+        return list(a.play_profile.trait_axes or [])
+    if "official_axes" not in cached.extras:
+        cached.extras["official_axes"] = build_play_profile(
+            a.songs, a.recent_songs, a.chart_index, a.current_version, play_counts=a.play_counts,
+            recorded_plays=load_recorded_plays(user_id, official=True), judgements=a.judgements).trait_axes
+    return list(cached.extras["official_axes"])
+
+
 def _traits_on_show(user_id: str, account: Dict[str, Any]) -> Tuple[List[Dict[str, Any]], ...]:
-    """Everything the traits tab is built from, exactly as the dashboard is handed it.
+    """Everything the traits tab is built from, as the dashboard is handed it, less what private server scores add.
 
     :returns: ``(confirmed traits, every axis, the families)``, all empty when there is nothing to say.
     :rtype: Tuple[List[Dict[str, Any]], ...]
@@ -282,7 +301,7 @@ def _traits_on_show(user_id: str, account: Dict[str, Any]) -> Tuple[List[Dict[st
         from rasmai.scraping.mai_notes import english_label
         from rasmai.web.dashboard.analysis import analysis_for_user
         cached = analysis_for_user(user_id)
-        axes = list(getattr(getattr(cached, "analyzer", None), "play_profile", None).trait_axes or []) if cached else []
+        axes = _official_axes(user_id, cached) if cached else []
         # the confirmed traits and every axis behind them, which is what the dashboard is handed. The
         # page picks and draws from these itself, with the rules the dashboard uses, so one player
         # reads the same on both. Picking here as well is how the two came to disagree.
