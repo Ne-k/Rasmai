@@ -111,7 +111,11 @@ async function finish(answer) {
   } catch {
     await api.tabs.create({ url: redirect });
   }
-  api.tabs.remove((await api.tabs.getCurrent()).id);
+  // the same iPhone browsers go to their own home page when this tab closes, whichever tab is in front
+  if (api.windows && !api.windows.create) {
+    document.getElementById("ask").hidden = true;
+    say("Done. The app is open in your other tab. You can close this one.");
+  } else api.tabs.remove((await api.tabs.getCurrent()).id);
   return false;
 }
 

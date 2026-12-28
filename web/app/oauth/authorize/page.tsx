@@ -31,6 +31,7 @@ function Authorize() {
   const [begin, setBegin] = useState<Begin | null>(null);
   const [helper, setHelper] = useState(false);
   const [opened, setOpened] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     fetch(`/api/oauth/begin?${query}`)
@@ -40,13 +41,19 @@ function Authorize() {
 
   useEffect(() => {
     const found = () => setHelper(document.documentElement.hasAttribute("data-aime-helper"));
-    const waiting = () => setOpened(true);
+    const waiting = () => {
+      setOpened(true);
+      setFailed(false);
+    };
+    const stuck = () => setFailed(true);
     found();
     document.addEventListener("aime-helper", found);
     document.addEventListener("aime-opened", waiting);
+    document.addEventListener("aime-failed", stuck);
     return () => {
       document.removeEventListener("aime-helper", found);
       document.removeEventListener("aime-opened", waiting);
+      document.removeEventListener("aime-failed", stuck);
     };
   }, []);
 
@@ -97,7 +104,8 @@ function Authorize() {
             </button>
           </div>
           <div className="status" role="status">
-            {opened && (
+            {failed && <span className="hint bad">{t("openFailed")}</span>}
+            {opened && !failed && (
               <>
                 <span className="lamp wait" />
                 <span>{t("waiting")}</span>

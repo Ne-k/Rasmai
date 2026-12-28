@@ -9,9 +9,13 @@ document.addEventListener("click", async (event) => {
   const button = event.target instanceof Element ? event.target.closest("[data-aime-oauth]") : null;
   if (!button || !event.isTrusted || button.hasAttribute("data-aime-busy") || Date.now() - opened < 3000) return;
   button.setAttribute("data-aime-busy", "");
-  const answer = await api.runtime.sendMessage({ type: "oauth", ticket: button.getAttribute("data-aime-ticket") }).catch(() => null);
+  let answer = null;
+  // on a page left open while the extension updated, the call itself throws
+  try {
+    answer = await api.runtime.sendMessage({ type: "oauth", ticket: button.getAttribute("data-aime-ticket") });
+  } catch {}
   button.removeAttribute("data-aime-busy");
-  if (!answer?.ok) return;
+  if (!answer?.ok) return void button.dispatchEvent(new Event("aime-failed", { bubbles: true }));
   opened = Date.now();
   button.setAttribute("data-aime-opened", "");
   button.dispatchEvent(new Event("aime-opened", { bubbles: true }));

@@ -161,8 +161,8 @@ async function until(read, done, limit = 8000) {
   }
 }
 
-async function open(url) {
-  const { targetId } = await send("Target.createTarget", { url });
+async function open(url, background = false) {
+  const { targetId } = await send("Target.createTarget", { url, background });
   const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
   await send("Runtime.enable", {}, sessionId);
   return { targetId, sessionId };
@@ -187,12 +187,16 @@ try {
 
   const popupOn = async (targetId) => {
     await send("Target.activateTarget", { targetId });
-    const action = await open(`chrome-extension://${id}/popup.html`);
-    await send("Target.activateTarget", { targetId });
+    // behind the page: a real popup never becomes the active tab it reads
+    const action = await open(`chrome-extension://${id}/popup.html`, true);
     const label = () => evaluate(action.sessionId, "(document.getElementById('go')?.textContent ?? '…') + ' | ' + (document.getElementById('dest')?.textContent ?? '')");
     const said = () => evaluate(action.sessionId, "document.getElementById('said').textContent");
     const who = () => evaluate(action.sessionId, "document.getElementById('who').textContent");
     await until(label, (text) => !text.startsWith("…"));
+    // on a busy machine the page can still be coming to the front when the popup first looks
+    const { url } = (await send("Target.getTargetInfo", { targetId })).targetInfo;
+    await until(() => evaluate(action.sessionId, "chrome.tabs.query({ active: true, currentWindow: true }).then(([each]) => each?.url)"), (active) => active === url);
+    await evaluate(action.sessionId, "look()");
     return {
       ...action,
       label,
@@ -429,11 +433,49 @@ try {
     [await evaluate(popup.sessionId, `chrome.runtime.sendMessage({ type: "oauth", ticket: ${JSON.stringify(TICKET)} })`), (await windows()).length, decided.length],
     [{ ok: false, error: "This page can't ask for that." }, 0, 2]);
 
+  // a browser on iPhone: `windows` is there, `windows.create` is not
+  const { targetId: worker } = await until(async () => (await send("Target.getTargets")).targetInfos.find((target) => target.type === "service_worker" && target.url.startsWith(`chrome-extension://${id}/`)), Boolean);
+  const { sessionId: background } = await send("Target.attachToTarget", { targetId: worker, flatten: true });
+  await evaluate(background, "globalThis.kept = [api.windows.create, api.tabs.create]; api.windows.create = undefined; typeof api.windows");
+  consent = await asking("/oauth/authorize?client_id=test");
+  approving = await approval(consent);
+  expect("where no window can be opened, the approval opens in a tab", await evaluate(approving.sessionId, "chrome.windows.getCurrent().then((each) => each.type)"), "normal");
+  await approving.press("go", false);
+  expect("and approving there, as Firefox on Android does, sends the tab on and closes it",
+    [await landed(consent.sessionId), decided.slice(2), await gone()], ["/connected/?code=c1&state=s1", [["approve", { ticket: TICKET, clal: value, expires: String(expires) }]], true]);
+
+  for (const [which, back] of [["go", "/connected/?code=c1&state=s1"], ["no", "/connected/?error=access_denied&state=s1"]]) {
+    consent = await asking("/oauth/authorize?client_id=test");
+    approving = await approval(consent);
+    await evaluate(approving.sessionId, "api.windows.create = undefined; 0");
+    const done = await approving.press(which);
+    expect(`on iPhone the approval tab stays open after "${which}", so the browser doesn't go to its home page, and the app comes to the front`,
+      [done, await landed(consent.sessionId), await evaluate(approving.sessionId, "document.getElementById('ask').hidden"), await until(() => evaluate(consent.sessionId, "document.visibilityState"), (seen) => seen === "visible", 2000)],
+      ["Done. The app is open in your other tab. You can close this one.", back, true, "visible"]);
+    await approving.close();
+  }
+  await evaluate(background, "api.tabs.create = () => Promise.reject(new Error('no tabs')); 0");
+  consent = await asking("/oauth/authorize?client_id=test");
+  await evaluate(consent.sessionId, "document.addEventListener('aime-failed', (event) => { document.title = 'failed at ' + event.target.id; })");
+  await really(consent.sessionId, "yes");
+  expect("an approval that can't be opened at all is said on the page's button",
+    [await until(() => evaluate(consent.sessionId, "document.title"), Boolean, 2000), await marked(consent.sessionId), (await windows()).length], ["failed at yes", false, 0]);
+  await evaluate(background, "[api.windows.create, api.tabs.create] = kept; 0");
+
   consent = await asking("/oauth/authorize?where=1");
   approving = await approval(consent);
   expect("an answer that would send the tab somewhere other than the host rasmai.lol signed is refused, and the tab stays",
     [await approving.press("go"), await evaluate(consent.sessionId, "location.pathname"), (await windows()).length],
     ["That isn't where this request said it would send you, so the tab was not moved.", "/oauth/authorize", 1]);
+
+  // last, as it takes the extension away from every page that is open
+  consent = await asking("/oauth/authorize?client_id=test");
+  await evaluate(consent.sessionId, "document.addEventListener('aime-failed', (event) => { document.title = 'failed at ' + event.target.id; })");
+  await evaluate(background, "setTimeout(() => api.runtime.reload(), 0); 0");
+  await sleep(1500);
+  await really(consent.sessionId, "yes");
+  expect("a page left open while the extension updated says the press failed, and takes another",
+    [await until(() => evaluate(consent.sessionId, "document.title"), Boolean, 2000), await evaluate(consent.sessionId, "document.getElementById('yes').hasAttribute('data-aime-busy')")], ["failed at yes", false]);
 } catch (error) {
   failures.push(String(error));
   console.log("FAIL  the test itself:", String(error.stack ?? error));

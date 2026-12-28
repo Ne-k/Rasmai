@@ -6,7 +6,7 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 ext="$root/extension"
 out="$root/dist"
-version="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$ext/manifest.json")"
+version="$(sed -n 's/^ *"version": "\(.*\)",.*/\1/p' "$ext/manifest.json")"
 
 mkdir -p "$out"
 for browser in chrome firefox; do
