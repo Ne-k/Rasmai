@@ -2606,7 +2606,10 @@ def _loops():
     async def run():
         watch = tasks.NewsWatch()
         loop = asyncio.create_task(watch._x_loop())
-        await asyncio.sleep(0.3)
+        for _ in range(500):  # three reads take a moment, or a few seconds on a busy machine
+            if len(calls) >= 3 or loop.done():
+                break
+            await asyncio.sleep(0.01)
         alive = not loop.done()
         loop.cancel()
         return alive, len(calls)

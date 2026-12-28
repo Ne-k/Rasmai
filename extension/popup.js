@@ -1,26 +1,19 @@
 const button = document.getElementById("go");
 const copyButton = document.getElementById("copy");
 const said = document.getElementById("said");
-const lead = document.getElementById("lead");
 const dest = document.getElementById("dest");
 const card = document.getElementById("card");
 const goes = document.getElementById("goes");
 const spin = document.getElementById("spin");
 const who = document.getElementById("who");
-const forWho = document.getElementById("for");
 let tab = null;
-const linkField = document.getElementById("link");
 let way = "copy";
-let link = null;
-let typing;
 let busy = false;
-let lastRead = "";
 let known = "";
 let sure = false;
 
 function showWho(name) {
   known = name;
-  sure = false;
   who.textContent = name ? `✓ ${name}` : "not a verified bot";
   who.className = name ? "ok" : "no";
 }
@@ -106,61 +99,11 @@ async function look() {
   }
   way = found?.way || "copy";
   showWho(way === "copy" ? "" : await bot(found.grant, origin));
-  forWho.textContent = "";
-  lead.textContent = "";
-  delete button.dataset.done;
   dest.textContent = way === "copy" ? "" : host;
   goes.hidden = way === "copy";
   button.textContent = way === "post" ? "Link my account" : way === "fill" ? "Fill it in" : "Copy sign-in";
   button.disabled = false;
   copyButton.hidden = way === "copy";
-}
-
-async function readLink() {
-  lastRead = linkField.value.trim();
-  link = null;
-  say("");
-  if (!linkField.value.trim()) return look();
-  const url = linkUrl(linkField.value);
-  button.disabled = true;
-  button.textContent = "Send";
-  delete button.dataset.done;
-  copyButton.hidden = false;
-  goes.hidden = !url;
-  dest.textContent = url ? url.host : "";
-  showWho("");
-  who.textContent = "";
-  forWho.textContent = "";
-  if (!url) {
-    lead.textContent = "Not a link. It has to start with https://";
-    return;
-  }
-  lead.textContent = "Checking…";
-  try {
-    const { data } = await ask(url);
-    if (url.href !== linkUrl(linkField.value)?.href) return;
-    if (data.aimeLink !== 1) {
-      lead.textContent = typeof data.error === "string" ? data.error.slice(0, 200) : "This site doesn't take sign-ins from the extension.";
-      return;
-    }
-    showWho(await bot(data.grant, url.origin));
-    if (url.href !== linkUrl(linkField.value)?.href) return;
-    link = { url };
-    forWho.textContent = known && typeof data.for === "string" && data.for ? `For ${data.for.slice(0, 48)}` : "";
-    lead.textContent = "";
-    button.disabled = false;
-  } catch {
-    lead.textContent = "Couldn't reach it.";
-  }
-}
-
-async function sendToLink(link, value) {
-  const done = await handOver(link.url, value);
-  if (!done.ok) return say(done.error, true);
-  say(`Linked${done.player ? ` as ${done.player}` : ""}.`);
-  linkField.value = "";
-  lastRead = "";
-  return true;
 }
 
 async function signedIn() {
@@ -211,44 +154,29 @@ function finished(text) {
 }
 
 async function go() {
-  clearTimeout(typing);
-  if (linkField.value.trim() !== lastRead) return readLink();
   if (busy) return;
-  if ((link || way !== "copy") && !known && !sure) {
+  if (way !== "copy" && !known && !sure) {
     sure = true;
     button.textContent = "Send anyway";
     say("Not a verified bot. Only send if you trust this site.", true);
     return;
   }
   busy = true;
-  const target = link;
-  const how = way;
   const label = button.textContent;
   button.disabled = true;
-  linkField.disabled = true;
   try {
     const cookie = await signedIn();
     if (!cookie) return;
-    if (target) {
-      sending(true);
-      if (await sendToLink(target, cookie.value)) {
-        link = null;
-        showCard("sent", cookie);
-        finished("Linked ✓");
-      }
-      return;
-    }
-    if (how === "copy") {
+    if (way === "copy") {
       await toClipboard(cookie);
       return;
     }
-    if (how === "post") sending(true);
+    if (way === "post") sending(true);
     const result = await inPage(cookie.value);
     if (!result || result.error) {
       say(`Didn't work: ${result?.error ?? "the page didn't respond"}`, true);
     } else if (result.filled) {
       say("Filled in.");
-      showCard("sent", cookie);
     } else if (result.redirected) {
       say("Sent.");
       showCard("sent", cookie);
@@ -261,7 +189,6 @@ async function go() {
   } finally {
     busy = false;
     sending(false);
-    linkField.disabled = false;
     if (!("done" in button.dataset)) {
       button.textContent = label;
       button.disabled = false;
@@ -271,9 +198,5 @@ async function go() {
 
 button.addEventListener("click", go);
 copyButton.addEventListener("click", copy);
-linkField.addEventListener("input", () => {
-  clearTimeout(typing);
-  typing = setTimeout(readLink, 400);
-});
 look();
 peek();

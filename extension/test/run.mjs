@@ -46,8 +46,10 @@ const server = createServer((request, response) => {
     request.on("data", (chunk) => { body += chunk; });
     request.on("end", () => {
       posted.push(Object.fromEntries(new URLSearchParams(body)));
-      response.writeHead(303, { Location: "/connected/?player=test" });
-      response.end();
+      setTimeout(() => {
+        response.writeHead(303, { Location: "/connected/?player=test" });
+        response.end();
+      }, 1000);
     });
     return;
   }
@@ -89,27 +91,8 @@ const server = createServer((request, response) => {
     : request.url.startsWith("/connect/") ? page : request.url.startsWith("/field/") ? without(page, "FORM")
     : request.url.startsWith("/connected/") ? "<h1 id='linked'>linked</h1>" : without(without(page, "FORM"), "FIELD");
   response.writeHead(200, { "Content-Type": "text/html" });
-  response.end(html.replaceAll("__GRANT__", request.url.includes("unlisted") ? "" : grant(SITE)));
+  response.end(html.replaceAll("__GRANT__", request.url.includes("unlisted") ? "" : request.url.includes("borrowed") ? grant("https://other.example") : request.url.includes("stale") ? grant(SITE, -60) : grant(SITE)));
 }).listen(PORT, "127.0.0.1");
-
-const LINKS = `http://localhost:${PORT + 1}`;
-const linked = [];
-const links = createServer((request, response) => {
-  const answer = (status, body) => { response.writeHead(status, { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" }); response.end(JSON.stringify(body)); };
-  if (request.url === "/not-a-link") return answer(200, { hello: "world" });
-  if (request.url === "/link/waiting") return answer(200, { aimeLink: 1, grant: grant(LINKS), ready: false, wait: "Pass the check first." });
-  if (request.url === "/link/borrowed" || request.url === "/link/stale") return answer(200, { aimeLink: 1, grant: request.url === "/link/stale" ? grant(LINKS, -60) : grant(SITE), ready: true });
-  if (request.url === "/link/slow") {
-    if (request.method === "GET") return answer(200, { aimeLink: 1, grant: grant(LINKS), ready: true });
-    request.resume();
-    return request.on("end", () => setTimeout(() => answer(200, { ok: true, player: "SLOW" }), 1500));
-  }
-  if (request.url !== "/link/abc" && request.url !== "/link/stranger") return answer(404, { error: "That link has expired." });
-  if (request.method === "GET") return answer(200, { aimeLink: 1, grant: request.url === "/link/abc" ? grant(LINKS) : undefined, ready: true });
-  let body = "";
-  request.on("data", (chunk) => { body += chunk; });
-  request.on("end", () => { linked.push(Object.fromEntries(new URLSearchParams(body))); answer(200, { ok: true, player: "TEST" }); });
-}).listen(PORT + 1, "127.0.0.1");
 
 const work = mkdtempSync(join(tmpdir(), "aime-helper-"));
 const copy = join(work, "extension");
@@ -125,7 +108,7 @@ writeFileSync(join(copy, "core.js"), script.replace(/const GRANT_KEYS = \[.*?\];
   .replace('const HOME = "https://rasmai.lol";', `const HOME = ${JSON.stringify(SITE)};`));
 
 const chrome = spawn(CHROME, [
-  "--headless=new", "--remote-debugging-pipe", "--enable-unsafe-extension-debugging", "--host-resolver-rules=MAP plain.test 127.0.0.1",
+  "--headless=new", "--force-prefers-no-reduced-motion", "--remote-debugging-pipe", "--enable-unsafe-extension-debugging", "--host-resolver-rules=MAP plain.test 127.0.0.1",
   `--user-data-dir=${join(work, "profile")}`, "--no-first-run", "--no-default-browser-check", "--window-size=1200,900", "about:blank",
 ], { stdio: ["ignore", "ignore", "pipe", "pipe", "pipe"] });
 chrome.stderr.on("data", (d) => { const s = String(d); if (/manifest/i.test(s)) process.stderr.write("[chrome] " + s); });
@@ -293,7 +276,13 @@ try {
   const set = await send("Network.setCookie", { name: "clal", value, url: `${GATEWAY_PAGE}login/`, domain: "lng-tgk-aime-gw.am-all.net", path: "/common_auth/login", httpOnly: true, secure: true, expires }, connect.sessionId);
   expect("the HttpOnly cookie is set", set.success, true);
 
-  expect("with the cookie the press posts the page's form", await popup.press(), "Sent.");
+  await popup.press(false);
+  expect("while the site answers, the button spins and says so, and the card's waves ripple",
+    await until(() => evaluate(popup.sessionId, "[document.getElementById('spin').hidden, document.getElementById('go').getAttribute('aria-busy'), document.getElementById('go').textContent, getComputedStyle(document.querySelector('.tap .wave')).animationName].join(' ')"), (text) => text.startsWith("false"), 900), "false true Sending… wave, ripple");
+  expect("with the cookie the press posts the page's form", await until(() => evaluate(popup.sessionId, "document.getElementById('said').textContent"), (text) => text !== ""), "Sent.");
+  expect("then the card says it went, the spinner goes and the button is done",
+    [await popup.card(), await evaluate(popup.sessionId, "[document.getElementById('spin').hidden, document.getElementById('go').hasAttribute('aria-busy'), document.getElementById('go').disabled, document.getElementById('go').textContent]")],
+    [`sent / Expires ${await shown(expires)}`, [true, false, true, "Sent ✓"]]);
   await until(() => evaluate(connect.sessionId, "location.pathname"), (path) => path.startsWith("/connected/"));
   expect("the site got the form's fields and the cookie under the declared name", posted, [{ code: "test", user: "someone", token: value }]);
   expect("and the page followed the site's redirect", await evaluate(connect.sessionId, "location.pathname + location.search"), "/connected/?player=test");
@@ -303,7 +292,7 @@ try {
   popup = await popupOn(field.targetId);
   expect("a page with only a marked field gets the fill button", await popup.label(), "Fill it in | localhost:3000");
   expect("the card says a sign-in is there, without showing it", [await popup.card(), await evaluate(popup.sessionId, `document.body.innerText.includes(${JSON.stringify(value.slice(0, 8))})`)], [`found / Expires ${await shown(expires)}`, false]);
-  expect("the press fills it", await popup.press(), "Filled in.");
+  expect("the press fills it, and the card doesn't say it was sent", [await popup.press(), (await popup.card()).split(" ")[0]], ["Filled in.", "found"]);
   expect("the page's own check accepts the value", await evaluate(field.sessionId, "document.getElementById('state').textContent"), "valid:64");
   expect("nothing more was posted", posted.length, 1);
   expect("the second button copies from any page, leaving the page alone", [(await popup.press(true, "copy")).startsWith("Copied"), await evaluate(popup.sessionId, "navigator.clipboard.readText()"), posted.length], [true, value, 1]);
@@ -315,6 +304,13 @@ try {
   expect("its first press only warns, and fills nothing", [await popup.press(), await popup.label(), await evaluate(unlisted.sessionId, "document.getElementById('state').textContent")],
     ["Not a verified bot. Only send if you trust this site.", "Send anyway | localhost:3000", "invalid:0"]);
   expect("the second press goes through", [await popup.press(), await evaluate(unlisted.sessionId, "document.getElementById('state').textContent")], ["Filled in.", "valid:64"]);
+
+  for (const [query, why] of [["borrowed", "another site's grant"], ["stale", "a grant past its date"]]) {
+    const other = await open(`${SITE}/field/?${query}`);
+    await loaded(other.sessionId);
+    popup = await popupOn(other.targetId);
+    expect(`a page with ${why} is not a verified bot`, await popup.who(), "not a verified bot");
+  }
 
   const plain = await open(`http://plain.test:${PORT}/field/`);
   await loaded(plain.sessionId);
@@ -328,48 +324,6 @@ try {
   expect("where the main button already copies, the second one is hidden", await evaluate(popup.sessionId, "document.getElementById('copy').hidden"), true);
   expect("the press copies", (await popup.press()).startsWith("Copied"), true);
   expect("the clipboard holds the value", await evaluate(popup.sessionId, "navigator.clipboard.readText()"), value);
-
-  const paste = async (url) => {
-    await evaluate(popup.sessionId, `(() => { const f = document.getElementById('link'); f.value = ${JSON.stringify(url)}; document.getElementById('lead').textContent = 'pending'; f.dispatchEvent(new Event('input', { bubbles: true })); })()`);
-    const lead = () => evaluate(popup.sessionId, "document.getElementById('lead').textContent");
-    await until(lead, (text) => text !== "pending" && text !== "Checking…");
-    return { label: await popup.label(), lead: await lead() };
-  };
-  let seen = await paste(`${LINKS}/not-a-link`);
-  expect("an address that is not a link is refused, the button dead", [seen.lead, await evaluate(popup.sessionId, "document.getElementById('go').disabled")], ["This site doesn't take sign-ins from the extension.", true]);
-  seen = await paste("http://example.com/link/abc");
-  expect("a link that is not https is refused", seen.lead, "Not a link. It has to start with https://");
-  seen = await paste(`${LINKS}/link/gone`);
-  expect("a dead link shows the site's own words", seen.lead, "That link has expired.");
-  seen = await paste(`${LINKS}/link/waiting`);
-  expect("a link whose site is not ready says what to do, and sends nothing", [await popup.press(), linked.length], ["Pass the check first.", 0]);
-  seen = await paste(`${LINKS}/link/abc`);
-  expect("a live link names its host, and the bot its grant was signed for", [seen.label, seen.lead, await popup.who()], [`Send | localhost:${PORT + 1}`, "", "✓ Test bot"]);
-  await evaluate(popup.sessionId, "(() => { const f = document.getElementById('link'); f.value = ''; f.dispatchEvent(new Event('input', { bubbles: true })); })()");
-  await popup.press(false);
-  await sleep(900);
-  expect("a press on an edit not read yet sends nothing and copies nothing", [linked.length, await popup.label(), await evaluate(popup.sessionId, "document.getElementById('said').textContent")], [0, "Copy sign-in | ", ""]);
-  seen = await paste(`${LINKS}/link/abc`);
-  expect("the press sends the sign-in to the link", await popup.press(), "Linked as TEST.");
-  expect("the bot got the cookie, and only that", linked, [{ clal: value }]);
-  expect("and the card shows it went", await popup.card(), `sent / Expires ${await shown(expires)}`);
-  expect("the button turns into a done state", [await evaluate(popup.sessionId, "document.getElementById('go').textContent"), await evaluate(popup.sessionId, "'done' in document.getElementById('go').dataset")], ["Linked ✓", true]);
-
-  seen = await paste(`${LINKS}/link/slow`);
-  expect("a new link clears the done state", [seen.label, await evaluate(popup.sessionId, "'done' in document.getElementById('go').dataset")], [`Send | localhost:${PORT + 1}`, false]);
-  await popup.press(false);
-  const mid = await until(() => evaluate(popup.sessionId, "[document.getElementById('spin').hidden, document.getElementById('go').getAttribute('aria-busy'), document.getElementById('go').textContent].join(' ')"), (text) => text.startsWith("false"), 1200);
-  expect("while the bot answers, the button spins and says so", mid, "false true Sending…");
-  expect("then it says who was linked", await until(() => evaluate(popup.sessionId, "document.getElementById('said').textContent"), (text) => text !== ""), "Linked as SLOW.");
-  for (const [path, why] of [["stranger", "no grant"], ["borrowed", "another site's grant"], ["stale", "a grant past its date"]]) {
-    await paste(`${LINKS}/link/${path}`);
-    expect(`a link with ${why} is not a verified bot`, await popup.who(), "not a verified bot");
-  }
-  await paste(`${LINKS}/link/stranger`);
-  const before = linked.length;
-  expect("an unverified link's first press only warns, and sends nothing", [await popup.press(), linked.length - before], ["Not a verified bot. Only send if you trust this site.", 0]);
-  expect("the second press sends", [await popup.press(), linked.length - before], ["Linked as TEST.", 1]);
-  expect("and the spinner goes", await evaluate(popup.sessionId, "document.getElementById('spin').hidden + ' ' + document.getElementById('go').hasAttribute('aria-busy')"), "true false");
 
   const landed = (session) => until(() => evaluate(session, "location.pathname + location.search"), (at) => at.startsWith("/connected/"));
   consent = await asking("/oauth/authorize?client_id=test");
@@ -482,7 +436,6 @@ try {
 } finally {
   chrome.kill();
   server.close();
-  links.close();
   console.log(failures.length ? `${failures.length} failed` : "all passed");
   process.exit(failures.length ? 1 : 0);
 }

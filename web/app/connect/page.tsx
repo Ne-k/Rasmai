@@ -396,7 +396,7 @@ function CookieConnect({ info, code, user, onExpired, way = "" }: { info: Connec
         </details>
       </div>
 
-      {/* outside the cards: the account can turn up through any of the three, whichever card is open */}
+      {/* outside the cards: the account can turn up either way, whichever card is open */}
       <div className="readout">
         {info.login_code_name && (
           <>

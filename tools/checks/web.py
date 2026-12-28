@@ -2290,12 +2290,7 @@ def _regions():
         status, body = ask(f"/internal/connect-info?code={code}&user={opaque}")
         if status != 200 or "lng-tgk-aime-gw.am-all.net/common_auth/login?" not in str(body.get("loginLink")) or body.get("method") != "cookie":
             problems.append(f"an International code no longer gets the gateway sign-in link and the paste step: {status} {body}")
-        # a helper extension's link, as cards sent before gave them, is this same code and signed id, in the shape
-        # web/app/api/link/[key]/route.ts accepts
         intl_info, jp_info = build_login_link_payload(opaque, code, "intl"), build_login_link_payload(opaque, code, "jp")
-        route_key = re.search(r"const KEY = /(.+)/;", (ROOT / "web" / "app" / "api" / "link" / "[key]" / "route.ts").read_text(encoding="utf-8"))
-        if not route_key or not re.search(route_key.group(1), f"{code}.{opaque}"):
-            problems.append("an International code's helper link is not one the site's /api/link route accepts")
         # a grant is this site's signed word that a site is a verified bot. It is read here the way the Aime sign-in helper reads it:
         # signed by the key, for that origin, not past its date
         import base64
@@ -3162,8 +3157,8 @@ def _seam_odd_requests():
         consume_login_code(code)
         if told != [nothing] * 4 or call(f"/internal/status?user={opaque}&code={code}")[1] != {"connected": True, "player": "Nek", "region": "intl"}:
             problems.append(f"/internal/status named the player without their own spent login code, or did not with it: {told}")
-        if named != "nek on Discord" or "data.for" not in (ROOT / "extension" / "popup.js").read_text(encoding="utf-8"):
-            problems.append(f"a login code's link does not say whose account it links, or the extension does not show it: {named!r}")
+        if named != "nek on Discord":
+            problems.append(f"a login code's link does not say whose account it links: {named!r}")
 
         misses = [call(f"/internal/public/nosuchslug{n}")[0] for n in range(12)]
         if misses != [404] * 10 + [429] * 2 or client in security._login_limiter._events:

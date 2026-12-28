@@ -33,25 +33,7 @@ async function signIn(tabId) {
   return cookies.find((c) => /^[A-Za-z0-9]{64}$/.test(c.value));
 }
 
-function linkUrl(text) {
-  try {
-    const url = new URL(String(text).trim());
-    return url.protocol === "https:" || (url.protocol === "http:" && ["localhost", "127.0.0.1"].includes(url.hostname)) ? url : null;
-  } catch {
-    return null;
-  }
-}
-
 async function ask(url, body) {
   const response = await fetch(url, { method: body ? "POST" : "GET", body, redirect: "error", credentials: "omit", cache: "no-store" });
   return { status: response.status, data: await response.json().catch(() => ({})) };
-}
-
-async function handOver(url, value) {
-  const { data: now } = await ask(url);
-  if (now.aimeLink !== 1) return { ok: false, error: typeof now.error === "string" ? now.error.slice(0, 200) : "That link doesn't work anymore." };
-  if (now.ready === false) return { ok: false, error: (typeof now.wait === "string" && now.wait.slice(0, 200)) || "Finish the steps on the site first." };
-  const { status, data } = await ask(url, new URLSearchParams({ clal: value }));
-  if (status === 200 && data.ok === true) return { ok: true, player: typeof data.player === "string" ? data.player.slice(0, 40) : "" };
-  return { ok: false, error: typeof data.error === "string" && data.error ? data.error.slice(0, 300) : `Error ${status}.` };
 }

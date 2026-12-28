@@ -11,7 +11,7 @@ from tools.checks.stubs import card_controls, card_text, stub_get
 def _own_sign_in():
     from rasmai.bot.ui.mythos import WHICH_CODE, AccessCode, MythosCard
     problems = []
-    sources = [*(Path(ROOT) / "extension").glob("*.*"), Path(ROOT) / "web" / "app" / "api" / "link" / "[key]" / "route.ts", Path(ROOT) / "web" / "app" / "connect" / "page.tsx",
+    sources = [*(Path(ROOT) / "extension").glob("*.*"), Path(ROOT) / "web" / "app" / "connect" / "page.tsx",
                Path(ROOT) / "rasmai" / "web" / "links.py", Path(ROOT) / "rasmai" / "web" / "web_server.py"]
     named = [path.name for path in sources if path.suffix != ".png" and re.search("mythos|solips", path.read_text(encoding="utf-8"), re.I)]
     if named or len(sources) < 7:
