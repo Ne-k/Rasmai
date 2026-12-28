@@ -6,7 +6,7 @@ import "./look.css";
 import "./holiday.css";
 import { SiteNotice } from "@/components/SiteNotice";
 import { Pwa } from "@/components/Pwa";
-import { THEME_BOOT } from "@/components/Theme";
+import { THEME_BOOT } from "@/lib/theme";
 import { LocaleProvider, SignedInProvider } from "@/components/I18n";
 import { Intl } from "@/components/Intl";
 import { hasSession } from "@/lib/session";
