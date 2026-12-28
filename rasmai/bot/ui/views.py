@@ -185,7 +185,7 @@ class LoginView(OwnerOnlyLayout):
     The pages are shown in this one view rather than each drawing a new one: the watcher and the timeout hold on to it."""
 
     # a page's own button, its link to the setup page and what that page is told to open, in the order of the card's pages
-    WAYS = (("Approve in the extension", "Link with the extension", "extension"), ("Paste your link", "Open setup", "paste"), ("By hand", "Open setup", "hand"))
+    WAYS = (("Approve in the extension", "Link with the extension", "extension"), ("By hand", "Open setup", "hand"))
     EXPIRED = "This link has expired. Run `/login` for a new one."
 
     def __init__(self, owner_id: int, connect_url: str, region: str = "intl", pages: Sequence[Sequence[str]] = (), intro: Optional[str] = None):

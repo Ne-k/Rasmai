@@ -35,6 +35,11 @@ const tags = {
       {c}
     </a>
   ),
+  gear: (c: React.ReactNode) => (
+    <a href="/gearbrowser" target="_blank" rel="noopener noreferrer">
+      {c}
+    </a>
+  ),
   b: (c: React.ReactNode) => <b>{c}</b>,
   em: (c: React.ReactNode) => <em>{c}</em>,
   code: (c: React.ReactNode) => <code>{c}</code>,
@@ -173,7 +178,6 @@ function CookieConnect({ info, code, user, onExpired, way = "" }: { info: Connec
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const [player, setPlayer] = useState<string | null>(null);
-  const [linkCopied, setLinkCopied] = useState<"" | "copied" | "shown">("");
   const [opening, setOpening] = useState(false);
   const [extensionProblem, setExtensionProblem] = useState("");
   const rich = {
@@ -184,12 +188,11 @@ function CookieConnect({ info, code, user, onExpired, way = "" }: { info: Connec
       </a>
     ),
   };
-  const helperLink = typeof window === "undefined" ? "" : `${window.location.origin}/api/link/${code}.${user}`;
   // the whole row copied, "clal=…", is as good as the value alone
   const token = value.trim().replace(/^clal=/, "");
   const valid = /^[A-Za-z0-9]{64}$/.test(token);
 
-  // linked from outside this page, by the extension given the link: ask until the account turns up, then go on as a paste would
+  // linked from outside this page, by an approval in the extension: ask until the account turns up, then go on as a paste would
   useEffect(() => {
     if (player !== null) return;
     let tries = 0;
@@ -290,7 +293,7 @@ function CookieConnect({ info, code, user, onExpired, way = "" }: { info: Connec
       <p className="lede">{t("ledeIntl")}</p>
 
       <div className="ways">
-        <details className="way first" open={way !== "paste" && way !== "hand"}>
+        <details className="way first" open={way !== "hand"}>
           <summary>{t("wayOne")}</summary>
           <div className="way-body">
             <p>{t.rich("oneBody", rich)}</p>
@@ -307,27 +310,8 @@ function CookieConnect({ info, code, user, onExpired, way = "" }: { info: Connec
                 <Support />
               </>
             )}
+            <p className="hint">{t.rich("phones", tags)}</p>
             <Tutorial clip="approve" label={video("approveLabel")} />
-          </div>
-        </details>
-
-        {/* the same hand-off as the paste, as a link for the Aime sign-in helper extension: see app/api/link */}
-        <details className="way" open={way === "paste"}>
-          <summary>{t("wayTwo")}</summary>
-          <div className="way-body">
-            <p>{t.rich("twoBody", rich)}</p>
-            <div className="btn-row">
-              <button
-                type="button"
-                className="button ghost"
-                onClick={() => navigator.clipboard.writeText(helperLink).then(() => setLinkCopied("copied"), () => setLinkCopied("shown"))}
-              >
-                {linkCopied === "copied" ? t("helperCopied") : t("helperCopy")}
-              </button>
-            </div>
-            {/* the clipboard refused (blocked, or Firefox without the permission): the link itself, to copy by hand */}
-            {linkCopied === "shown" && <code style={{ display: "block", marginTop: 8, overflowWrap: "anywhere" }}>{helperLink}</code>}
-            <Tutorial clip="extension" label={video("helperLabel")} />
           </div>
         </details>
 
@@ -430,7 +414,6 @@ function CookieConnect({ info, code, user, onExpired, way = "" }: { info: Connec
         <span>{done ? (player ? t("connectedAs", { name: player }) : t("connected")) : busy ? t("linking") : t("waiting")}</span>
       </div>
 
-      <div className="aside">{t.rich("phones", tags)}</div>
       <div className="aside">{t.rich("keepsIntl", tags)}</div>
       <div className="aside">{t.rich("stuckIntl", tags)}</div>
     </Shell>

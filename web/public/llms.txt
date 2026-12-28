@@ -39,7 +39,7 @@ Site: https://rasmai.lol. Source code: https://github.com/Ne-k/Rasmai (public). 
 
 - [Add Rasmai to Discord](https://rasmai.lol/invite): add it to a server or to your own account.
 - [Link your maimai account](https://rasmai.lol/link/): run `/login` in Discord and follow the private link it gives. An International account links in about a minute with the Aime sign-in helper extension, or by pasting a cookie. Japan accounts sign in with a SEGA ID (`/login region:Japan`). Kamaitachi players approve Rasmai on Kamaitachi (`/login region:Kamaitachi`).
-- [Aime sign-in helper](https://rasmai.lol/extension/): the browser extension for Chrome, Edge and Firefox that hands the maimai sign-in to Rasmai.
+- [Aime sign-in helper](https://rasmai.lol/extension/): the browser extension for Chrome, Edge and Firefox that hands the maimai sign-in to Rasmai. On iPhone and iPad it runs in Gear Browser.
 - [Every command](https://rasmai.lol/commands/), with the maimai terms explained.
 - [Dashboard](https://rasmai.lol/me/)
 - [Support server](https://rasmai.lol/support)

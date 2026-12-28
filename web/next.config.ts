@@ -61,6 +61,8 @@ const nextConfig: NextConfig = {
       // out and in /login cards already sent, is a page of its own that lists both
       { source: "/chromeextension", destination: "https://chromewebstore.google.com/detail/aime-sign-in-helper/neekcgoeopejbnccgepdbakgojojicpm", permanent: false },
       { source: "/firefoxextension", destination: "https://addons.mozilla.org/firefox/addon/aime-sign-in-helper/", permanent: false },
+      // the browser that runs it on iPhone and iPad
+      { source: "/gearbrowser", destination: "https://apps.apple.com/app/id1458962238", permanent: false },
       { source: "/extensions", destination: "/extension/", permanent: false },
       // the portal's host serves the portal: the site's own pages, its sign-in (whose cookies are the site host's) and the
       // consent page (the only place the extension acts) are passed on to the site, query and all

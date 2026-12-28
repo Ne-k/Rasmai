@@ -242,7 +242,7 @@ NOT_CONNECTED_MESSAGE = "It seems like you haven't created an account yet - run 
 
 
 def build_login_walkthrough_pages(region: str, login_info: Dict[str, str]) -> List[List[str]]:
-    """The login card's words, one way of linking to a page, in the order the site's link page has them: the two with the Aime sign-in helper where there is a link for it, then by hand.
+    """The login card's words, one way of linking to a page, in the order the site's link page has them: with the Aime sign-in helper, then by hand.
 
     :param region: ``"intl"``, ``"jp"`` or ``"cn"``.
     :type region: str
@@ -274,16 +274,12 @@ def build_login_walkthrough_pages(region: str, login_info: Dict[str, str]) -> Li
         "2. Sign in at the Aime gateway with **auto login** ticked\n"
         "3. Copy one value from developer tools and paste it on the page",
     )
-    if not login_info.get("helperLink"):
-        return [by_hand]
-    extension = (f"1. Add the extension to [Chrome]({login_info['helperInstall']}) or [Firefox]({login_info['helperFirefox']})\n"
-                 "2. Sign in at the Aime gateway with **auto login** ticked\n")
     return [
         page("Approve in the extension",
-             extension + "3. Press **Link with the extension** below, pass the check, then approve in the extension's window"),
-        page("Paste your link into the extension",
-             extension + "3. Press **Open setup** below and pass the check\n"
-             f"4. Paste this link into the extension:\n||`{login_info['helperLink']}`||"),
+             f"1. Add the extension to [Chrome]({login_info['helperInstall']}) or [Firefox]({login_info['helperFirefox']})\n"
+             "2. Sign in at the Aime gateway with **auto login** ticked\n"
+             "3. Press **Link with the extension** below, pass the check, then approve in the extension's window",
+             ("On an iPhone or iPad", f"Add the Firefox version in [Gear Browser]({login_info['gearBrowser']}), then open your link there.")),
         by_hand,
     ]
 

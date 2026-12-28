@@ -28,6 +28,7 @@ export default async function LinkPage() {
     dash: (c: React.ReactNode) => <a href="/me/">{c}</a>,
     chrome: (c: React.ReactNode) => <a href="/chromeextension">{c}</a>,
     firefox: (c: React.ReactNode) => <a href="/firefoxextension">{c}</a>,
+    gear: (c: React.ReactNode) => <a href="/gearbrowser">{c}</a>,
     // the gateway's sign-in is the same address for everyone, so this page can link it without a login link of its own
     gw: (c: React.ReactNode) => <a href={GATEWAY_LOGIN} target="_blank" rel="noopener noreferrer">{c}</a>,
   };
@@ -53,14 +54,8 @@ export default async function LinkPage() {
               <summary>{flow("wayOne")}</summary>
               <div className="way-body">
                 <p>{t.rich("oneBody", tags)}</p>
+                <p className="hint">{flow.rich("phones", tags)}</p>
                 <Tutorial clip="approve" label={video("approveLabel")} />
-              </div>
-            </details>
-            <details className="way">
-              <summary>{flow("wayTwo")}</summary>
-              <div className="way-body">
-                <p>{t.rich("twoBody", tags)}</p>
-                <Tutorial clip="extension" label={video("helperLabel")} />
               </div>
             </details>
             <details className="way">
@@ -85,7 +80,6 @@ export default async function LinkPage() {
         </div>
       </section>
 
-      <div className="aside">{flow.rich("phones", tags)}</div>
       <div className="aside">{t.rich("japan", tags)}</div>
       <div className="aside">{t.rich("kamaitachi", tags)}</div>
       <div className="aside">{t.rich("already", tags)}</div>

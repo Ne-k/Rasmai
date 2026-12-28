@@ -10,6 +10,8 @@ if str(ROOT) not in sys.path:
 # exercise the developer page and /notice are given stand-ins before rasmai.config is first read
 os.environ.setdefault("MAIMAI_ADMIN_ID", "100000000000000042")
 os.environ.setdefault("MAIMAI_CONTROL_GUILD_ID", "100000000000000043")
+# and the site is at its public address, whatever address this machine's .env gives it
+os.environ["MAIMAI_PUBLIC_URL"] = "https://rasmai.lol"
 # and nothing in the sweep may ask the real status page about maintenance
 os.environ.setdefault("INSTATUS_API", "")
 # the folder of debug exports keeps the newest forty, so the ones a check wrote would push out the real ones

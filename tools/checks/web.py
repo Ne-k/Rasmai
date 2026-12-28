@@ -266,6 +266,7 @@ def _site_notice():
     import asyncio
     import discord
     import tempfile, pathlib
+    import rasmai.bot.commands  # noqa: F401  registers the tree, as setup_hook does
     from rasmai.bot.core import bot
     from rasmai.config import ADMIN_USER_ID, CONTROL_GUILD_ID
     from rasmai.storage.db import connection as store
@@ -2289,12 +2290,12 @@ def _regions():
         status, body = ask(f"/internal/connect-info?code={code}&user={opaque}")
         if status != 200 or "lng-tgk-aime-gw.am-all.net/common_auth/login?" not in str(body.get("loginLink")) or body.get("method") != "cookie":
             problems.append(f"an International code no longer gets the gateway sign-in link and the paste step: {status} {body}")
-        # the helper extension's link is this same code and signed id, in the shape web/app/api/link/[key]/route.ts accepts
+        # a helper extension's link, as cards sent before gave them, is this same code and signed id, in the shape
+        # web/app/api/link/[key]/route.ts accepts
         intl_info, jp_info = build_login_link_payload(opaque, code, "intl"), build_login_link_payload(opaque, code, "jp")
-        helper = intl_info["helperLink"]
         route_key = re.search(r"const KEY = /(.+)/;", (ROOT / "web" / "app" / "api" / "link" / "[key]" / "route.ts").read_text(encoding="utf-8"))
-        if not helper.endswith(f"/api/link/{code}.{opaque}") or not route_key or not re.search(route_key.group(1), helper.rsplit("/", 1)[-1]):
-            problems.append(f"an International code's helper link is not one the site's /api/link route accepts: {helper}")
+        if not route_key or not re.search(route_key.group(1), f"{code}.{opaque}"):
+            problems.append("an International code's helper link is not one the site's /api/link route accepts")
         # a grant is this site's signed word that a site is a verified bot. It is read here the way the Aime sign-in helper reads it:
         # signed by the key, for that origin, not past its date
         import base64
@@ -2338,13 +2339,9 @@ def _regions():
             link_bots_set(kept_bots)
         if [grants.clean_origin(a) for a in ("https://A.example:443/x", "https://a.example:8443", "http://example.com", "https://u:p@x.example", "")] != ["https://a.example", "https://a.example:8443", "", "", ""]:
             problems.append("an address is not cut down to the origin a browser would give, or one a sign-in must not go to is let through")
-        if jp_info["helperLink"] != "":
-            problems.append(f"a Japan code was given a helper link, though it has no cookie to hand over: {jp_info['helperLink']}")
         def card(region):
             """Everything the card says, each page's words in turn."""
             return [" ".join(page) for page in build_login_walkthrough_pages(region, intl_info)]
-        if not any(f"`{helper}`" in words for words in card("intl")):
-            problems.append("the International /login card does not carry the helper link")
         # the instructions say where the extension is added from: the site's short address, which the site sends on to the store
         sent_on = re.search(r'source: "/chromeextension", destination: "(https://chromewebstore\.google\.com/detail/[a-z-]+/[a-p]{32})", permanent: false',
                             (ROOT / "web" / "next.config.ts").read_text(encoding="utf-8"))
@@ -2355,6 +2352,10 @@ def _regions():
                 r'source: "/firefoxextension", destination: "https://addons\.mozilla\.org/firefox/addon/[a-z-]+/", permanent: false',
                 (ROOT / "web" / "next.config.ts").read_text(encoding="utf-8")) or not any(intl_info["helperFirefox"] in words for words in card("intl")):
             problems.append(f"the International /login card does not send Firefox players to the Firefox listing: {intl_info.get('helperFirefox')}")
+        # an iPhone or iPad needs Gear Browser, and the extension's page says so
+        if not intl_info["gearBrowser"].endswith("/gearbrowser") or 'source: "/gearbrowser", destination: "https://apps.apple.com/app/id1458962238", permanent: false' \
+                not in (ROOT / "web" / "next.config.ts").read_text(encoding="utf-8") or intl_info["gearBrowser"] not in card("intl")[0]:
+            problems.append("the International /login card does not say how to link on an iPhone")
         if not any(intl_info["helperInstall"] in words for words in card("intl")):
             problems.append("the International /login card does not say where to add the extension from")
         # the card is a page a way of linking, as the site's link page has a card a way: a button a way shows its page in the one
@@ -2379,27 +2380,22 @@ def _regions():
             async def edit_message(view=None):
                 shown.append((heading(view), *drawn(view), view))
             press = types.SimpleNamespace(response=types.SimpleNamespace(edit_message=edit_message))
-            for at in (2, 1, 0):
+            for at in (1, 0):
                 await [item for item in card_controls(view) if getattr(item, "label", None) in names][at].callback(press)
             return view, first, len(card_controls(LoginView(1, intl_info["connectUrl"], "jp", build_login_walkthrough_pages("jp", jp_info))))
         import asyncio
         import types
         view, first, japan_buttons = asyncio.run(turn())
         setup = intl_info["connectUrl"]
-        # the sign-in the extension reads is only there after a sign-in with auto login ticked, so every way says so; the link to
-        # paste is on the page for pasting it and no other
-        if len(intl_pages) != 3 or any("auto login" not in words for words in card("intl")) or [helper in words for words in card("intl")] != [False, True, False] \
-                or [intl_info["helperInstall"] in words for words in card("intl")] != [True, True, False]:
-            problems.append(f"the International /login card is not three pages, a way of linking each: {[p[0] for p in intl_pages]}")
-        if first != ([True, False, False], [setup + "&way=extension"]) or [s[:3] for s in shown] != [
-                (intl_pages[2][0], [False, False, True], [setup + "&way=hand"]), (intl_pages[1][0], [False, True, False], [setup + "&way=paste"]),
-                (intl_pages[0][0], [True, False, False], [setup + "&way=extension"])] or any(s[3] is not view for s in shown):
+        # the sign-in the extension reads is only there after a sign-in with auto login ticked, so every way says so
+        if len(intl_pages) != 2 or any("auto login" not in words for words in card("intl")) \
+                or [intl_info["helperInstall"] in words for words in card("intl")] != [True, False]:
+            problems.append(f"the International /login card is not two pages, a way of linking each: {[p[0] for p in intl_pages]}")
+        if first != ([True, False], [setup + "&way=extension"]) or [s[:3] for s in shown] != [
+                (intl_pages[1][0], [False, True], [setup + "&way=hand"]), (intl_pages[0][0], [True, False], [setup + "&way=extension"])] or any(s[3] is not view for s in shown):
             problems.append(f"the /login card's buttons do not show each way's page in the same view, with its own link to the setup page: {first} {[s[:3] for s in shown]}")
         if len(build_login_walkthrough_pages("jp", jp_info)) != 1 or japan_buttons != 2:
             problems.append("the Japan /login card, which is one page, has ways to pick between")
-        # the Japan card stays without it even when handed a payload that has one
-        if any("/api/link/" in words for words in card("jp")):
-            problems.append("the Japan /login card carries a helper link")
         # a Japan account gives Rasmai its password, and the command that deletes it is /delete-account: there is no /logout
         from rasmai.bot.ui.formatting import build_login_done_card
         if "never reached" in card_text(build_login_done_card("x", "jp")) or "never reached" not in card_text(build_login_done_card("x", "intl")) \

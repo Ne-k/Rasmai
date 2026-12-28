@@ -934,7 +934,7 @@
         "c01": {
           "c01_login": {
             "name": "/login",
-            "what": "maimai アカウントを連携します。ほかのコマンドを使う前に必要で、1回やれば済みます。セットアップページへのリンクが届き、約1分で終わります。海外版アカウントはパソコンで連携します。Aime sign-in helper 拡張機能を使うか、Aime ゲートウェイの値を1つ貼り付けます。日本版アカウントは <code>/login region:Japan</code> を実行して SEGA ID でログインします。スコアが Kamaitachi にある場合は <code>/login region:Kamaitachi</code> を実行し、返信に表示されるボタンから Kamaitachi で Rasmai を承認してください。Mythos は <code>/login region:Mythos</code> を実行し、Mythos のカードにあるアクセスコードを入力します。中国版のアカウントはまだ連携できません。"
+            "what": "maimai アカウントを連携します。ほかのコマンドを使う前に必要で、1回やれば済みます。セットアップページへのリンクが届き、約1分で終わります。海外版アカウントは、Aime sign-in helper 拡張機能を使うか、パソコンで Aime ゲートウェイの値を1つ貼り付けて連携します。iPhone と iPad では Gear ブラウザで拡張機能を使えます。日本版アカウントは <code>/login region:Japan</code> を実行して SEGA ID でログインします。スコアが Kamaitachi にある場合は <code>/login region:Kamaitachi</code> を実行し、返信に表示されるボタンから Kamaitachi で Rasmai を承認してください。Mythos は <code>/login region:Mythos</code> を実行し、Mythos のカードにあるアクセスコードを入力します。中国版のアカウントはまだ連携できません。"
           },
           "c01b_accounts": {
             "name": "/accounts",
@@ -1582,9 +1582,8 @@
     "step1Title": "リンクを取得する",
     "step1": "Discord で <code>/login</code> を実行すると、このサイトへのあなた専用リンクが届きます。",
     "step2Title": "ログインして連携",
-    "step2": "リンクをパソコンで開きます。連携の方法は3つあり、早い順に並んでいます。",
+    "step2": "リンクを開き、2つの方法から選びます。拡張機能のほうが早く済みます。",
     "oneBody": "<b>Aime sign-in helper</b> を <chrome>Chrome</chrome> か <firefox>Firefox</firefox> に追加し、<b>自動ログイン</b>にチェックを入れて<gw>ゲートウェイにログイン</gw>します。リンクのページで<b>拡張機能で連携</b>を押し、承認してください。",
-    "twoBody": "<b>Aime sign-in helper</b> を <chrome>Chrome</chrome> に追加し、<b>自動ログイン</b>にチェックを入れて<gw>ゲートウェイにログイン</gw>します。リンクのページで<b>リンクをコピー</b>を押し、拡張機能を開いて貼り付けてください。",
     "hand1": "<b>自動ログイン</b>にチェックを入れて<gw>ゲートウェイにログイン</gw>します。",
     "hand2": "ブラウザの開発者ツールで <code>clal</code> という Cookie をコピーします。場所はページが案内します。",
     "hand3": "ページに貼り付けます。",
@@ -1596,19 +1595,18 @@
   },
   "extension": {
     "metaTitle": "Aime sign-in helper",
-    "metaDescription": "maimai のログインを Rasmai に渡すブラウザ拡張機能。Chrome・Edge・Firefox に追加できます。",
+    "metaDescription": "maimai のログインを Rasmai に渡すブラウザ拡張機能。Chrome・Edge・Firefox のほか、iPhone と iPad では Gear ブラウザに追加できます。",
     "title": "<em>Aime sign-in helper</em>。",
     "lede": "maimai のログインを Rasmai に渡すブラウザ拡張機能です。手でコピーする必要はありません。",
     "chrome": "Chrome に追加",
     "chromeNote": "Edge でも使えます",
     "firefox": "Firefox に追加",
     "firefoxNote": "Android でも使えます",
-    "android": "<b>Android の場合</b> Firefox か、Lemur など Chrome 拡張機能に対応したブラウザに追加してください。Android 版 Chrome では使えません。",
+    "phones": "<b>iPhone・iPad の場合</b> このページを <gear>Gear ブラウザ</gear>で開き、<b>Firefox に追加</b>を押してください。Android では Firefox か Lemur を使ってください。スマホ版の Chrome と Safari では使えません。",
     "how": "追加したら、<link>maimai アカウントを連携</link>しましょう。",
     "steps": {"add": "拡張機能を追加", "signIn": "maimai のサイトにログイン", "link": "アカウントを連携"},
     "shotsTitle": "画面のようす",
     "shotPage": "Rasmai のリンクページで開いたポップアップ",
-    "shotLinked": "リンクを貼り付けたあと",
     "shotApproval": "Rasmai が求めたときの承認ウィンドウ"
   },
   "flow": {
@@ -1662,13 +1660,11 @@
     "validUntil": "リンクの有効期限 {time}",
     "waiting": "ログインを待っています…",
     "titleIntl": "<em>海外版</em>アカウントを連携。",
-    "ledeIntl": "方法は3つ、早い順です。",
+    "ledeIntl": "拡張機能を使うか、値を1つ手作業でコピーします。拡張機能のほうが早く済みます。",
     "wayOne": "拡張機能で承認する",
-    "wayTwo": "拡張機能にリンクを貼り付ける",
-    "wayThree": "手作業で、開発者ツールから",
+    "wayThree": "手作業で（パソコンのみ）",
     "oneBody": "<b>Aime sign-in helper</b> を <chrome>Chrome</chrome> か <firefox>Firefox</firefox> に追加し、<b>自動ログイン</b>にチェックを入れて<gw>ゲートウェイにログイン</gw>してください。",
     "oneButton": "拡張機能で連携",
-    "twoBody": "<b>Aime sign-in helper</b> を <chrome>Chrome</chrome> に追加し、<b>自動ログイン</b>にチェックを入れて<gw>ゲートウェイにログイン</gw>します。そのあと拡張機能を開き、リンクを貼り付けてください。",
     "gwTitle": "Aime ゲートウェイにログイン",
     "gwBody": "普段遊んでいるアカウントでログインし、<b>自動ログイン</b>にチェックを入れたままにしてください。",
     "gwButton": "ゲートウェイにログイン",
@@ -1685,11 +1681,9 @@
     "linking": "ログインを確認中…",
     "refusedIntl": "maimai がこの値を受け付けませんでした。ゲートウェイからログアウトし、自動ログインにチェックを入れて再度ログインしてから、新しい値をコピーしてください。ログインリンクはまだ使えます。",
     "unreachableIntl": "現在 maimaiでらっくすNET に接続できませんでした。数分後にもう一度お試しください。ログインリンクはまだ使えます。",
-    "phones": "<b>スマホの場合</b> iPhone と iPad ではまだ連携できません。Android では Firefox か Lemur ブラウザで拡張機能を使えます。パソコンでリンクを開いてもかまいません。",
+    "phones": "<b>iPhone・iPad の場合</b> <gear>Gear ブラウザ</gear>に Firefox 版を追加し、そこでリンクを開いてください。Android では Firefox か Lemur を使ってください。",
     "keepsIntl": "<b>Rasmai が保存するもの。</b> ログインの値だけを暗号化して保存します。<code>/delete-account</code> で削除されます。",
-    "stuckIntl": "<b>うまくいかない？</b> リンクの期限が切れたら <code>/login</code> をもう一度実行してください。日本版アカウントは <code>/login region:Japan</code> を使います。中国版のアカウントはまだ連携できません。",
-    "helperCopy": "リンクをコピー",
-    "helperCopied": "✓ コピーしました"
+    "stuckIntl": "<b>うまくいかない？</b> リンクの期限が切れたら <code>/login</code> をもう一度実行してください。日本版アカウントは <code>/login region:Japan</code> を使います。中国版のアカウントはまだ連携できません。"
   },
   "welcome": {
     "agree": "プライバシーポリシーと利用規約を読み、同意します",
@@ -1862,13 +1856,12 @@
     "providerGoogle": "Google",
     "region": "地域",
     "regionIntl": "海外版",
-    "regionIntlHow": "Aime ゲートウェイにログインして、値を1つ貼り付けるだけ。パソコンで約1分。",
+    "regionIntlHow": "ブラウザ拡張機能を使うか、Aime ゲートウェイの値を1つ貼り付けます。約1分で終わります。",
     "regionJp": "日本版",
     "regionJpHow": "SEGA ID を一度入力するだけ。暗号化して保存します。",
     "regionKamai": "Kamaitachi",
     "regionKamaiHow": "Kamaitachi アカウントを連携し、Kamaitachi 側で Rasmai を承認するだけ。maimai へのログインは不要です。",
     "kamaiUpgrade": "スコアは Kamaitachi から読み込んでいます。maimai を連携すると、実際のレーティング、最近のプレイ、エリアが見られます。スコアはそのまま残ります。",
-    "regionNote": "海外版は Aime ゲートウェイにログインして、ブラウザから値を1つ貼り付けます。日本版は SEGA ID を一度入力するだけで、暗号化して保存されます。",
     "setupLede": "アカウントができました。地域を選んで、maimai アカウントを連携してください。約1分で終わります。",
     "setupStep": "ステップ 2 / 2",
     "setupTitle": "あと<em>ひとつ</em>。",
@@ -2004,7 +1997,6 @@
   },
   "tutorial": {
     "label": "Firefox で海外版アカウントを連携する手順（最初から最後まで）",
-    "helperLabel": "Aime sign-in helper 拡張機能で海外版アカウントを連携する手順（最初から最後まで）",
     "approveLabel": "Aime sign-in helper 拡張機能で承認して海外版アカウントを連携する手順（最初から最後まで）"
   },
   "oauth": {
@@ -2019,8 +2011,10 @@
     "trust": "このアプリを信頼できる場合だけ続けてください。",
     "continue": "拡張機能で続ける",
     "waiting": "承認ウィンドウを待っています。そちらで承認または拒否してください。",
+    "openFailed": "拡張機能の承認画面を開けませんでした。ページを再読み込みしてもう一度お試しください。それでも開かない場合は、別のブラウザをお使いください。",
     "cancel": "キャンセルして {name} に戻る",
     "needHelper": "Aime sign-in helper 拡張機能が必要です。",
+    "needPhone": "iPhone と iPad では、<gear>Gear ブラウザ</gear>で最初からやり直し、そこで Firefox 版を追加してください。",
     "addChrome": "Chrome に追加",
     "addFirefox": "Firefox に追加",
     "added": "追加しました",
@@ -2073,7 +2067,7 @@
         "about": "拡張機能から、あなたのサイトにログイン情報を直接渡せます。"
       },
       "needsTitle": "プレイヤーに必要なもの",
-      "needs": "プレイヤーには <ext>Aime sign-in helper</ext> 拡張機能が必要です。パソコンの Chrome・Edge・Firefox と、Android の Firefox で動きます。Safari と iPhone では使えません。対応しているのは海外版アカウントだけです。"
+      "needs": "プレイヤーには <ext>Aime sign-in helper</ext> 拡張機能が必要です。パソコンの Chrome・Edge・Firefox、Android の Firefox、iPhone と iPad の Gear ブラウザで動きます。Safari では使えません。対応しているのは海外版アカウントだけです。"
     },
     "loading": "読み込み中…",
     "signedOutTitle": "アプリケーションを管理するにはログインしてください",

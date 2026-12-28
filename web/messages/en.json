@@ -934,7 +934,7 @@
         "c01": {
           "c01_login": {
             "name": "/login",
-            "what": "Links your maimai account. Every other command needs it, and you only do it once. You get a link to a setup page, and it takes about a minute. International accounts link on a computer: with the Aime sign-in helper extension, or by pasting one value from the Aime gateway. For a Japan account, run <code>/login region:Japan</code> and sign in with your SEGA ID. For Kamaitachi scores, run <code>/login region:Kamaitachi</code> and press the button in its reply to approve Rasmai on Kamaitachi. For Mythos, run <code>/login region:Mythos</code> and enter the access code from your Mythos card. Chinese version accounts can't be linked yet."
+            "what": "Links your maimai account. Every other command needs it, and you only do it once. You get a link to a setup page, and it takes about a minute. International accounts link with the Aime sign-in helper extension or, on a computer, by pasting one value from the Aime gateway. On an iPhone or iPad, the extension runs in Gear Browser. For a Japan account, run <code>/login region:Japan</code> and sign in with your SEGA ID. For Kamaitachi scores, run <code>/login region:Kamaitachi</code> and press the button in its reply to approve Rasmai on Kamaitachi. For Mythos, run <code>/login region:Mythos</code> and enter the access code from your Mythos card. Chinese version accounts can't be linked yet."
           },
           "c01b_accounts": {
             "name": "/accounts",
@@ -1582,9 +1582,8 @@
     "step1Title": "Get your link",
     "step1": "Run <code>/login</code> in Discord. It gives you a private link to this site.",
     "step2Title": "Sign in and link",
-    "step2": "Open your link on a computer. There are three ways to link, quickest first.",
+    "step2": "Open your link and pick one of two ways. The extension is quicker.",
     "oneBody": "Add the <b>Aime sign-in helper</b> to <chrome>Chrome</chrome> or <firefox>Firefox</firefox> and <gw>sign in at the gateway</gw> with <b>auto login</b> ticked. On your link's page, press <b>link with the extension</b> and approve.",
-    "twoBody": "Add the <b>Aime sign-in helper</b> to <chrome>Chrome</chrome> and <gw>sign in at the gateway</gw> with <b>auto login</b> ticked. On your link's page, press <b>copy my link</b>, then open the helper and paste it in.",
     "hand1": "<gw>Sign in at the gateway</gw> with <b>auto login</b> ticked.",
     "hand2": "Copy the cookie called <code>clal</code> from your browser's developer tools. The page shows where.",
     "hand3": "Paste it into the page.",
@@ -1596,19 +1595,18 @@
   },
   "extension": {
     "metaTitle": "Aime sign-in helper",
-    "metaDescription": "The browser extension that hands your maimai sign-in to Rasmai. Add it to Chrome, Edge or Firefox.",
+    "metaDescription": "The browser extension that hands your maimai sign-in to Rasmai. Add it to Chrome, Edge or Firefox, or to Gear Browser on iPhone and iPad.",
     "title": "The <em>Aime sign-in helper</em>.",
     "lede": "A browser extension that hands your maimai sign-in to Rasmai, so you never copy it by hand.",
     "chrome": "Add to Chrome",
     "chromeNote": "works in Edge too",
     "firefox": "Add to Firefox",
     "firefoxNote": "works on Android too",
-    "android": "<b>On Android?</b> Add it in Firefox, or in Lemur or another browser that runs Chrome extensions. Chrome on Android can't.",
+    "phones": "<b>On an iPhone or iPad?</b> Open this page in <gear>Gear Browser</gear> and press <b>Add to Firefox</b>. On Android, use Firefox or Lemur. Chrome and Safari on a phone can't run it.",
     "how": "Then <link>link your maimai account</link>.",
     "steps": {"add": "Add the extension", "signIn": "Sign in on the maimai site", "link": "Link your account"},
     "shotsTitle": "What it looks like",
     "shotPage": "The popup on your Rasmai link page",
-    "shotLinked": "After you paste your link into it",
     "shotApproval": "Its approval window, when Rasmai asks"
   },
   "flow": {
@@ -1662,13 +1660,11 @@
     "validUntil": "link valid until {time}",
     "waiting": "Waiting for the sign-in…",
     "titleIntl": "Link your <em>International</em> account.",
-    "ledeIntl": "Three ways, quickest first.",
+    "ledeIntl": "Use the extension, or copy one value by hand. The extension is quicker.",
     "wayOne": "Approve in the extension",
-    "wayTwo": "Paste your link into the extension",
-    "wayThree": "By hand, from the developer tools",
+    "wayThree": "By hand, on a computer",
     "oneBody": "Add the <b>Aime sign-in helper</b> to <chrome>Chrome</chrome> or <firefox>Firefox</firefox> and <gw>sign in at the gateway</gw> with <b>auto login</b> ticked.",
     "oneButton": "link with the extension",
-    "twoBody": "Add the <b>Aime sign-in helper</b> to <chrome>Chrome</chrome> and <gw>sign in at the gateway</gw> with <b>auto login</b> ticked. Then open the helper and paste your link into it.",
     "gwTitle": "Sign in at the Aime gateway",
     "gwBody": "Sign in with the account you play on and leave <b>auto login</b> ticked.",
     "gwButton": "sign in at the gateway",
@@ -1685,11 +1681,9 @@
     "linking": "checking the sign-in…",
     "refusedIntl": "maimai didn't accept that value. Sign out of the gateway, sign in again with auto login ticked, and copy the new value. Your login link still works.",
     "unreachableIntl": "Rasmai couldn't reach maimai DX NET just now. Try again in a few minutes. Your login link still works.",
-    "phones": "<b>On a phone?</b> iPhone and iPad can't link yet. On Android, use the extension in Firefox or the Lemur browser. Or open your link on a computer.",
+    "phones": "<b>On an iPhone or iPad?</b> Add the Firefox version in <gear>Gear Browser</gear> and open your link there. On Android, use Firefox or Lemur.",
     "keepsIntl": "<b>What Rasmai keeps.</b> Only your sign-in value, encrypted. <code>/delete-account</code> deletes it.",
-    "stuckIntl": "<b>Stuck?</b> If the link expired, run <code>/login</code> again. A Japan account uses <code>/login region:Japan</code>. Chinese-version accounts can't be linked yet.",
-    "helperCopy": "copy my link",
-    "helperCopied": "✓ copied"
+    "stuckIntl": "<b>Stuck?</b> If the link expired, run <code>/login</code> again. A Japan account uses <code>/login region:Japan</code>. Chinese-version accounts can't be linked yet."
   },
   "welcome": {
     "agree": "I have read the privacy policy and terms and agree to them",
@@ -1862,13 +1856,12 @@
     "providerGoogle": "Google",
     "region": "region",
     "regionIntl": "International",
-    "regionIntlHow": "Sign in at the Aime gateway and paste one value. About a minute, on a computer.",
+    "regionIntlHow": "Use the browser extension, or paste one value from the Aime gateway. About a minute.",
     "regionJp": "Japan",
     "regionJpHow": "Enter your SEGA ID once. It's stored encrypted.",
     "regionKamai": "Kamaitachi",
     "regionKamaiHow": "Connect your Kamaitachi account and approve Rasmai there. No maimai sign-in needed.",
     "kamaiUpgrade": "Your scores come from Kamaitachi. Link maimai to get your real rating, recent plays and areas. Your scores stay.",
-    "regionNote": "International: you sign in at the Aime gateway and paste one value from your browser. Japan: you type your SEGA ID once, and it's kept encrypted.",
     "setupLede": "Your account is ready. Choose your region to link your maimai account. It takes about a minute.",
     "setupStep": "Step 2 of 2",
     "setupTitle": "One more <em>step</em>.",
@@ -2004,7 +1997,6 @@
   },
   "tutorial": {
     "label": "Linking an International account in Firefox, start to finish",
-    "helperLabel": "Linking an International account with the Aime sign-in helper extension, start to finish",
     "approveLabel": "Linking an International account by approving in the Aime sign-in helper extension, start to finish"
   },
   "oauth": {
@@ -2019,8 +2011,10 @@
     "trust": "Only continue if you trust this app.",
     "continue": "Continue with extension",
     "waiting": "Waiting for the approval window. Approve or decline there.",
+    "openFailed": "The extension couldn't open its approval page. Reload this page and try again. If that doesn't help, use another browser.",
     "cancel": "Cancel and return to {name}",
     "needHelper": "This needs the Aime sign-in helper extension.",
+    "needPhone": "On an iPhone or iPad, start again in <gear>Gear Browser</gear> and add the Firefox version there.",
     "addChrome": "Add to Chrome",
     "addFirefox": "Add to Firefox",
     "added": "I've added it",
@@ -2073,7 +2067,7 @@
         "about": "Have the extension hand a sign-in straight to your own site."
       },
       "needsTitle": "What players need",
-      "needs": "Players need the <ext>Aime sign-in helper</ext>. It runs in Chrome, Edge and Firefox on a computer, and in Firefox on Android. Safari and iPhone can't run it. Only International accounts work."
+      "needs": "Players need the <ext>Aime sign-in helper</ext>. It runs in Chrome, Edge and Firefox on a computer, in Firefox on Android, and in Gear Browser on iPhone and iPad. Safari can't run it. Only International accounts work."
     },
     "loading": "Loading…",
     "signedOutTitle": "Sign in to manage your applications",

@@ -13,7 +13,6 @@ const FIREFOX_MARK =
 
 const SHOTS = [
   ["popup-page", 284, 282, "shotPage"],
-  ["popup-linked", 284, 311, "shotLinked"],
   ["approval", 420, 340, "shotApproval"],
 ] as const;
 
@@ -39,6 +38,7 @@ export default async function ExtensionPage() {
   const tags = {
     em: (c: React.ReactNode) => <em>{c}</em>,
     b: (c: React.ReactNode) => <b>{c}</b>,
+    gear: (c: React.ReactNode) => <a href="/gearbrowser" target="_blank" rel="noopener noreferrer">{c}</a>,
     link: (c: React.ReactNode) => <a href="/link/">{c}</a>,
   };
   return (
@@ -66,7 +66,7 @@ export default async function ExtensionPage() {
           </a>
         </li>
       </ul>
-      <div className="aside">{t.rich("android", tags)}</div>
+      <div className="aside">{t.rich("phones", tags)}</div>
 
       <p>{t.rich("how", tags)}</p>
 

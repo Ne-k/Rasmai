@@ -121,6 +121,11 @@ function Authorize() {
             <a className="button" href="/firefoxextension" target="_blank" rel="noopener noreferrer">{t("addFirefox")}</a>
             <button type="button" className="button ghost" onClick={() => window.location.reload()}>{t("added")}</button>
           </div>
+          <p className="hint">
+            {t.rich("needPhone", {
+              gear: (c) => <a href="/gearbrowser" target="_blank" rel="noopener noreferrer">{c}</a>,
+            })}
+          </p>
         </>
       )}
       {web(begin.cancel) && (
