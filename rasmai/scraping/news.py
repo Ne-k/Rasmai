@@ -89,6 +89,7 @@ FOLLOW_UP_MARK = chr(0x21A9) + chr(0xFE0F)      # the return arrow as an emoji, 
 
 TEXT_ROOM = 4000            # characters a message's text displays may hold between them, which Discord counts across all of them
 FOOTER_ROOM = 120           # of those, kept for the card's last line: the site's name with its mark
+NOTE_ROOM = 40              # and for the line about media the card does not show, which some channels get and others do not
 COMPONENTS_MAX = 40         # components a message may hold, the container and everything in it
 POSTS_MAX = 8               # posts one message may carry: a message holds 40 components, and each post is a section, its text, its button, a gallery and a separator
 GALLERY_MAX = 10            # pictures and videos a gallery may hold
@@ -156,7 +157,7 @@ class Post:
         out: List[str] = []
         room = TEXT_ROOM - FOOTER_ROOM
         for post in [self, *self.thread][:POSTS_MAX]:
-            if out and room < 200:
+            if out and room < 200 and len(post.text()) > room:
                 break       # shortcut: the end of a thread too long for one message is dropped; fits() keeps folds from making one, a whole Bluesky thread could
             out.append(post.text(room, self.head(), note) if post is self else post.text(room))
             room -= len(out[-1])
@@ -165,7 +166,7 @@ class Post:
     def fits(self) -> bool:
         """Whether the post and its thread go out whole in one message: eight posts, 4000 characters of text between them."""
         posts = [self, *self.thread]
-        return len(posts) <= POSTS_MAX and sum(len(post.text(head=self.head() if post is self else "")) for post in posts) <= TEXT_ROOM - FOOTER_ROOM
+        return len(posts) <= POSTS_MAX and sum(len(post.text(head=self.head() if post is self else "")) for post in posts) <= TEXT_ROOM - FOOTER_ROOM - NOTE_ROOM
 
     def view(self, names: List[str] = (), note: str = "") -> discord.ui.LayoutView:
         """The post and its thread as one card, the look of a status card: a stripe in the account's colour, each post a section with its
@@ -955,7 +956,7 @@ async def syndication_video(session: aiohttp.ClientSession, post_id: str) -> Lis
 
 def needs_english(text: str) -> bool:
     """Whether a post is translated: Japanese, and not already carrying its own English, which a translation would only say twice."""
-    return has_japanese(text) and not has_english(text)
+    return has_japanese((text or "").replace("でらっくす", "")) and not has_english(text)      # the game's own name alone is nothing to translate
 
 
 async def build_x_post(session: aiohttp.ClientSession, source: Source, item: FeedItem, avatar: str, media: bool = True, english: bool = True) -> Post:

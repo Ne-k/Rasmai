@@ -31,6 +31,7 @@ X_AT_ONCE = 4                       # X accounts read at the same time, so a dea
 SEND_AT_ONCE = 10                   # channels a post is being sent to at the same time; webhooks share Discord's ~50 a second global limit, so no more
 SEND_TIMEOUT = 30                   # seconds a send may take, Discord's own retries included, before it counts as a failure worth one more try
 UPLOAD_BUDGET = 1 << 30             # bytes a post may upload across all its channels; above it, the link draws the media instead of every channel getting a copy
+TRANSLATE_AGAIN = (120, 600, 1800, 7200)     # seconds until a post still in Japanese is tried again: past the model's and Google's own pauses, then for an outage
 GONE_CODES = (10003, 10015, 50027)  # Discord's Unknown Channel, Unknown Webhook and Invalid Webhook Token
 NO_MENTIONS = discord.AllowedMentions.none()      # on every send: whatever a post says, it cannot ping a user, a role, @everyone or @here
 GAP_HOPS = 4                        # posts followed up a thread from the account's answer, looking for one that was sent: X's timeline hides the middle of a thread
@@ -341,7 +342,7 @@ class NewsWatch:
         if carrying and not post.fits():
             return None
         await asyncio.to_thread(news_sent_save, source.key, root, covers, "", [])       # a later edit or answer of any of them finds it
-        return await self.revise(source.key, root, post)
+        return await self._rebuilt(source.key, root, post)
 
     # ------------------------------------------------------------ X
 
@@ -442,7 +443,7 @@ class NewsWatch:
             elif await self._first_copy(source, item.text):
                 post = await news.build_x_post(self.session, source, item, avatar, english=False)
                 if await self.publish(post):
-                    self.translate_behind(post)
+                    self.translate_behind(post, post.id)
                 sent += 1
             await asyncio.to_thread(news_mark_seen, source.key, [item.id])
         return sent
@@ -456,7 +457,17 @@ class NewsWatch:
             post = await news.build_x_post(self.session, source, item, avatar, media=False)
             post.tag = dict(await asyncio.to_thread(news_sent_thread, source.key, root)).get(item.id, earlier)     # its pictures' name
             post.posted_at = news.tweet_time(root) or post.posted_at       # still dated when it was first posted, as X shows it
-        return await self.revise(source.key, root, post)
+        return await self._rebuilt(source.key, root, post)
+
+    async def _rebuilt(self, source: str, root: str, post: Post) -> int:
+        """Edit a sent post's messages into the card rebuilt whole, and behind it translate what is still in Japanese and edit again any message that did not take it."""
+        pending = self._translating.pop(root, None)
+        if pending is not None:
+            pending.cancel()        # the first post's own translation must not land over the whole card
+        shown: Set[str] = set()
+        edited = await self.revise(source, root, post, shown)
+        self.translate_behind(post, root, shown)
+        return edited
 
     async def x_fold(self, source: Source, item: news.FeedItem, avatar: str, items: List[news.FeedItem]) -> bool:
         """Add the account's answer to its own sent post to the message that post became; False when it goes out as a post of its own.
@@ -481,7 +492,7 @@ class NewsWatch:
         for each, text in [(item.id, item.text), *between]:
             await asyncio.to_thread(news_sent_save, source.key, root, [each], text, [])
         await asyncio.to_thread(news_mark_seen, source.key, [each for each, _text in between])
-        await self.revise(source.key, root, post)
+        await self._rebuilt(source.key, root, post)
         return True
 
     async def _x_whole(self, source: Source, root: str, items: List[news.FeedItem], avatar: str, adding: str = "",
@@ -492,9 +503,6 @@ class NewsWatch:
         None when one of them cannot be read from anywhere, or ``adding`` would no longer fit the message. A post X edited, which
         has a new id, keeps its place in the thread and its pictures' names, both by the id it was sent under.
         """
-        pending = self._translating.pop(root, None)
-        if pending is not None:
-            pending.cancel()        # the card is rebuilt whole and translated here; the first post's own translation must not land after it
         sent = dict(await asyncio.to_thread(news_sent_thread, source.key, root))
         found = {item.id: item for item in items}
         texts = texts or {}
@@ -599,42 +607,72 @@ class NewsWatch:
                 logger.exception("news: the messages a post became could not be kept, so its edits will not follow")
         return sum(result is True for result in results)
 
-    def translate_behind(self, post: Post) -> None:
-        """Start a sent post's translation, remembered by the post: a thread or an edit that rebuilds the card meanwhile stops it, or the
-        translation of the first post alone would land over the whole thread."""
-        task = asyncio.create_task(self.translate_later(post))
-        self._translating[post.id] = task
+    def translate_behind(self, post: Post, root: str, shown: Optional[Set[str]] = None) -> None:
+        """Start a sent post's translation, remembered by the id it was sent under: a thread or an edit that rebuilds the card meanwhile
+        stops it, or the translation of the first post alone would land over the whole thread."""
+        task = asyncio.create_task(self.translate_later(post, root, shown))
+        self._translating[root] = task
         self._running.add(task)
 
         def done(finished: asyncio.Task) -> None:
             self._running.discard(finished)
-            if self._translating.get(post.id) is finished:
-                del self._translating[post.id]
+            if self._translating.get(root) is finished:
+                del self._translating[root]
         task.add_done_callback(done)
 
-    async def translate_later(self, post: Post) -> None:
-        """Put the English on a post sent as written: the post is out in seconds, and the model's time is spent behind it."""
+    async def translate_later(self, post: Post, root: str, shown: Optional[Set[str]] = None) -> None:
+        """Put the English on a post and its thread sent as written: the post is out in seconds, and the model's time is spent behind it.
+
+        Tried again after each of ``TRANSLATE_AGAIN`` while a post is still in Japanese or a message did not take the edit. ``shown`` has
+        the messages that show the post as it is given; None when all of them do.
+        """
+        # shortcut: a restart forgets the posts still waiting for another try; keep them in the database if that leaves many in Japanese
+        def waiting(each: Post) -> bool:
+            return len(each.parts) == 1 and news.needs_english(each.parts[0])
+
+        async def missing() -> bool:
+            return any(message_id not in shown for _channel, message_id, _unfurl in await asyncio.to_thread(news_sent_messages, post.source, root))
         try:
-            written = post.parts[-1] if post.parts else ""
-            if not news.needs_english(written):
-                return
-            english = await news.translate(self.session, written)
-            if english and english != written:
-                edited = await self.revise(post.source, post.id, replace(post, parts=[english, written]))
-                if not edited:
-                    logger.info("news: a sent post's translation found no message left to edit")
+            unsent = shown is not None and await missing()      # whether some message does not show the post as it now reads
+            shown = shown or set()
+            too_long: Set[int] = set()      # posts whose English would push an answer off the end of the card: they stay as written
+            for wait in (*TRANSLATE_AGAIN, 0):
+                posts = [post, *post.thread]
+                for number, each in enumerate(posts):
+                    if waiting(each) and number not in too_long:
+                        english = await news.translate(self.session, each.parts[0])
+                        if english and english != each.parts[0]:
+                            posts[number] = replace(each, parts=[english, each.parts[0]])
+                            if len(posts) > 1 and not replace(posts[0], thread=posts[1:]).fits():
+                                posts[number] = each
+                                too_long.add(number)
+                                continue
+                            unsent = True
+                            shown.clear()
+                post = replace(posts[0], thread=posts[1:])
+                if unsent:
+                    await self.revise(post.source, root, post, shown)
+                    unsent = await missing()
+                if not unsent and not any(waiting(each) for number, each in enumerate(posts) if number not in too_long):
+                    return
+                if wait:
+                    logger.info("news: a sent post is not in English everywhere yet, so it is tried again in %d minutes", wait // 60)
+                    await asyncio.sleep(wait)
+            logger.warning("news: a sent post stays in Japanese in some channels after %d tries", len(TRANSLATE_AGAIN) + 1)
         except Exception:
             logger.exception("news: translating a sent post failed")
 
-    async def revise(self, source: str, root: str, post: Post) -> int:
-        """Edit every message a sent post became to say what it says now; returns how many were edited.
+    async def revise(self, source: str, root: str, post: Post, shown: Optional[Set[str]] = None) -> int:
+        """Edit every message a sent post became to say what it says now; returns how many were edited. Those in ``shown`` already do, so
+        they are left alone, and the ones edited are added to it.
 
         The message's pictures and video stay as sent: the edit lists them to keep them, by id where the card's message gives nothing more,
         and the new card's gallery names them again.
         An answer that joined the thread since brings its own, uploaded with the edit, as the message holds only what it went out with.
         The text and embeds are cleared too, which a message sent as plain text before cards needs before it may take one.
         """
-        messages = await asyncio.to_thread(news_sent_messages, source, root)
+        shown = set() if shown is None else shown
+        messages = [message for message in await asyncio.to_thread(news_sent_messages, source, root) if message[1] not in shown]
         gate = asyncio.Semaphore(SEND_AT_ONCE)
         # fetched once for every channel; each message is given only the ones it does not have yet
         fresh = {each.tag: await self._files(replace(each, thread=[])) for each in post.thread if each.images or each.videos} if messages else {}
@@ -680,6 +718,7 @@ class NewsWatch:
                                    f" {error.status} {error.code}: {error.text}" if isinstance(error, discord.HTTPException) else "")
                 return False
         results = await asyncio.gather(*(one(*message) for message in messages), return_exceptions=True)
+        shown.update(message[1] for message, result in zip(messages, results) if result is True)
         return sum(result is True for result in results)
 
     async def history(self, channel_id: str, url: str, keys: List[str], count: int) -> int:

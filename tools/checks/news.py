@@ -3170,34 +3170,127 @@ def _folds():
             await model["wait"].wait()
             return "English"
 
-        async def fake_revise(src, root, whole):
+        async def fake_revise(src, root, whole, shown=None):
             revised.append(whole.parts)
             return 1
         kept_translate, watch.revise = news.translate, fake_revise
         news.translate = slow_translate
         try:
+            async def finished():
+                await asyncio.wait_for(asyncio.gather(*watch._running, return_exceptions=True), 10)
+                await asyncio.sleep(0)          # the tasks' own callbacks
+
             async def taken_over():
                 model["wait"] = asyncio.Event()
-                watch.translate_behind(post)
+                watch.translate_behind(post, first)
                 await asyncio.sleep(0.05)           # the translation is waiting on the model
-                await watch._x_whole(source, first, [], "")        # the thread rebuilds the card; with nothing sent under this root it stops right after the cancel
+                await watch._rebuilt(source.key, first, news.Post("maimai", first, post.url, source.label, parts=["The whole thread"]))
                 model["wait"].set()
-                await asyncio.sleep(0.05)
+                await finished()
                 return first in watch._translating
 
             async def left_alone():
                 model["wait"] = asyncio.Event()
-                watch.translate_behind(post)
+                watch.translate_behind(post, first)
                 await asyncio.sleep(0.05)
                 model["wait"].set()
-                await asyncio.sleep(0.05)
-            if asyncio.run(taken_over()) or revised:
+                await finished()
+            if asyncio.run(taken_over()) or revised != [["The whole thread"]]:
                 problems.append(f"a translation kept running after the thread took the card over: {revised}")
+            revised.clear()
             asyncio.run(left_alone())
             if revised != [["English", "新曲です"]]:
                 problems.append(f"a translation left alone did not edit the card with the English: {revised}")
         finally:
             news.translate = kept_translate
+    return problems
+
+
+@check("a sent post that could not be translated, or whose English a message did not take, is tried again until every message shows it, and then left alone")
+def _translated_again():
+    import aiohttp
+    from rasmai.bot.tasks import news as tasks
+    from rasmai.scraping import news
+    from rasmai.storage import db
+
+    problems = []
+    answers, asked = [], []
+
+    async def translate(session, text):
+        asked.append(text)
+        return (answers.pop(0) if answers else "") or text
+
+    def post(n, *parts, thread=()):
+        return news.Post("maimai", n, f"https://x.com/maimai_official/status/{n}", "maimai", parts=list(parts), thread=list(thread))
+
+    def run(whole, said, broken=lambda: None):
+        """The texts of every edit made for a post sent to two channels, when the translator says these in turn."""
+        answers[:], asked[:], _Webhook.edits = said, [], []
+        with _webhooks(lambda url, options: broken()):
+            asyncio.run(asyncio.wait_for(tasks.NewsWatch().translate_later(whole, "1"), 10))
+        return [_card(options)[0] for _url, _id, options in _Webhook.edits]
+    kept, news.translate = (news.translate, tasks.TRANSLATE_AGAIN, _Webhook.edits), translate
+    tasks.TRANSLATE_AGAIN = (0.01, 0.01, 0.01)
+    try:
+        with _scratch():
+            for n in (1, 2):
+                db.add_news_subscription("g1", f"c{n}", "maimai", URL + str(n))
+            db.news_sent_save("maimai", "1", ["1"], "新曲です", [("c1", "11", False), ("c2", "12", False)])
+            shown = run(post("1", "新曲です"), ["", "", "A new song"])
+            if len(asked) != 3 or len(shown) != 2 or any("A new song" not in texts[0] for texts in shown):
+                problems.append(f"a post that failed twice was asked for {len(asked)} times and its messages became {shown}")
+            # the English is there but Discord is down for the first round of edits
+            down = [1, 1]
+
+            def broken():
+                if down:
+                    down.pop()
+                    raise aiohttp.ClientError("Discord is down")
+            shown = run(post("1", "新曲です"), ["A new song"], broken)
+            if len(asked) != 1 or len(shown) != 2 or any("A new song" not in texts[0] for texts in shown):
+                problems.append(f"after an edit failed the post was asked for {len(asked)} times and its messages became {shown}")
+            # one of the two messages did not take the edit: only that one is edited again
+            down.append(1)
+            shown = run(post("1", "新曲です"), ["A new song"], broken)
+            if len(shown) != 2 or sorted(message for _url, message, _options in _Webhook.edits) != [11, 12]:
+                problems.append(f"after one of two edits failed, the messages edited were {[message for _url, message, _options in _Webhook.edits]}")
+            # a card rebuilt whole that one message did not take: that one is edited again behind it, though nothing is left to translate
+            down.append(1)
+            asked[:], _Webhook.edits = [], []
+
+            async def rebuilt():
+                watch = tasks.NewsWatch()
+                edited = await watch._rebuilt("maimai", "1", post("1", "A new song", "新曲です"))
+                await asyncio.wait_for(asyncio.gather(*watch._running), 10)
+                return edited
+            with _webhooks(lambda url, options: broken()):
+                edited = asyncio.run(rebuilt())
+            if edited != 1 or asked or sorted(message for _url, message, _options in _Webhook.edits) != [11, 12]:
+                problems.append(f"a rebuilt card one message did not take was edited into {[message for _url, message, _options in _Webhook.edits]}, {edited} of them at first")
+            # seven answers fit the card as written and not with all their English: none falls off it, and what stays in Japanese is not asked for again
+            shown = run(post("1", "新曲です" * 35, thread=[post(str(n), "二つ目です" * 28) for n in range(2, 9)]), ["Long " * 110] * 8)
+            if len(asked) != 8 or len(shown) != 2 or any(len([text for text in texts if "新曲" in text or "二つ目" in text]) != 8 for texts in shown):
+                problems.append(f"a long thread's English pushed answers off its card, or was asked for {len(asked)} times: {[len(texts) for texts in shown]}")
+            # a thread that fits with little room left shows its last, short post too
+            tight = post("1", ("Long " * 90).strip(), "新曲です" * 35, thread=[post(str(n), *([("Long " * 90).strip()] if n < 7 else []), "二つ目です" * 28) for n in range(2, 9)])
+            if not tight.fits() or len(tight.texts()) != 8:
+                problems.append(f"a thread of eight that fits its card (fits: {tight.fits()}) shows {len(tight.texts())} posts")
+            # and still does with the line about its media, which only some channels get
+            tight.parts[0] += "x" * (news.TEXT_ROOM - news.FOOTER_ROOM - news.NOTE_ROOM - sum(len(each.text()) for each in (tight, *tight.thread)))
+            if not tight.fits() or len(tight.texts("The pictures did not fit here")) != 8:
+                problems.append(f"the line about a card's media pushed an answer off it: {len(tight.texts('The pictures did not fit here'))} of 8, fits: {tight.fits()}")
+            # an edited post has a new id and a thread more than one text: all of it lands under the id it was first sent under
+            shown = run(post("9", "New song", "新曲です", thread=[post("10", "二つ目です")]), ["", "The second"])
+            if asked != ["二つ目です"] * 2 or len(shown) != 2 or "The second" not in shown[0][1]:
+                problems.append(f"the answer left in Japanese in a thread was asked for as {asked} and the messages became {shown}")
+            run(post("1", "新曲です"), [])
+            if len(asked) != 4 or _Webhook.edits:
+                problems.append(f"a post nothing can translate was asked for {len(asked)} times, not once and three times more, or was edited")
+            run(post("1", "Already in English", thread=[post("2", "maimaiでらっくす！")]), [])
+            if asked or _Webhook.edits:
+                problems.append("a post with nothing to translate was translated or edited")
+    finally:
+        news.translate, tasks.TRANSLATE_AGAIN, _Webhook.edits = kept
     return problems
 
 
