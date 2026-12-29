@@ -32,6 +32,9 @@ jobs:
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}      # the commit that was checked, whatever has landed since
 
+      # a checkout by commit is on no branch, and the tags step below stops without one
+      - run: git checkout -B main
+
       - uses: docker/setup-qemu-action@v4
         with:
           platforms: arm64
