@@ -91,11 +91,11 @@ def _charts_to_try(
         else:
             cutoff = best50.pool_for(pick.is_new).cutoff
             needed = accuracy_for_rating(pick.constant, cutoff + 1)
-            reason = (f"never played · {needed:.2f}% gets it into your best-50"
+            reason = (f"never played · {needed:.4f}% gets it into your best-50"
                       if needed is not None and needed <= ACHIEVEMENT_CAP else
                       f"never played · a first pass banks {pick.expected_rating}")
         found.append(ScoredCandidate(
-            title=pick.title, chart_type=pick.chart_type, difficulty_type=pick.difficulty, level=pick.level,
+            key=key, title=pick.title, chart_type=pick.chart_type, difficulty_type=pick.difficulty, level=pick.level,
             constant=pick.constant, genre=pick.genre, artist=pick.artist, cover=pick.cover, is_new=pick.is_new,
             is_unplayed=True, current_accuracy=0.0, current_rating=0,
             target_accuracy=pick.target_accuracy, target_rating=target_rating,

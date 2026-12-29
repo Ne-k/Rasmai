@@ -78,6 +78,7 @@ def _unplayed_candidates(
             score *= 1.4
 
         results.append(ScoredCandidate(
+            key=key,
             title=chart.title,
             chart_type=chart.chart_type,
             difficulty_type=chart.difficulty,

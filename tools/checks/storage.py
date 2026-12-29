@@ -740,3 +740,97 @@ def _key_beside_database_warns():
     finally:
         security._token_keys = kept
     return problems
+
+
+@check("settings saved at the same moment all survive, every challenge level /settings offers is kept, and a deleted account leaves the anonymous statistics too")
+def _settings_together():
+    import pathlib, tempfile
+    from concurrent.futures import ThreadPoolExecutor
+    from rasmai.bot.state import cohort, forget
+    from rasmai.bot.commands.choices import CHALLENGE_CHOICES
+    from rasmai.bot.state.prefs import get_prefs, update_prefs
+    from rasmai.storage.db import change_user_settings, connection as store, get_user_settings
+    was, store.DATABASE_PATH = store.DATABASE_PATH, pathlib.Path(tempfile.mkdtemp()) / "t.sqlite3"
+    store._database_ready = False
+    problems, dropped, kept = [], [], cohort.drop
+    try:
+        get_user_settings("u")
+        with ThreadPoolExecutor(8) as pool:
+            list(pool.map(lambda n: change_user_settings("u", lambda settings: settings.update({f"k{n}": n})), range(40)))
+        if len(get_user_settings("u")) != 40:
+            problems.append(f"of 40 settings saved at once {len(get_user_settings('u'))} were kept")
+        for choice in CHALLENGE_CHOICES:
+            if update_prefs("u", challenge=choice.value)["challenge"] != choice.value or get_prefs("u")["challenge"] != choice.value:
+                problems.append(f"/settings offers {choice.value} and saves {get_prefs('u')['challenge']}")
+        if get_user_settings("u").get("k7") != 7:
+            problems.append("saving a preference wiped a setting that is not one")
+        cohort.drop = dropped.append
+        forget.forget_user("u")
+        if dropped != ["u"]:
+            problems.append("a deleted account stays in the anonymous statistics until the next build")
+    finally:
+        cohort.drop = kept
+        store.DATABASE_PATH, store._database_ready = was, False
+    return problems
+
+
+@check("a stored play carries its track number to the warm-up reading, and a play count already held outlives a failed page")
+def _track_and_counts():
+    import pathlib, tempfile, types
+    from rasmai.scraping.scraper import MaimaiRatingAnalyzer
+    from rasmai.storage.db import connection as store, load_recorded_plays, record_chart_scores
+    was, store.DATABASE_PATH = store.DATABASE_PATH, pathlib.Path(tempfile.mkdtemp()) / "t.sqlite3"
+    store._database_ready = False
+    problems = []
+    try:
+        record_chart_scores("u", [("a|dx|master", "2026-10-02T13:05:00+09:00", 99.0, 1, "", "", "play", 3, 2, None)])
+        plays = load_recorded_plays("u")
+        if [(play.get("key"), play.get("track")) for play in plays] != [("a|dx|master", 2)]:
+            problems.append(f"a play on track 2 was loaded as {plays}")
+        reader = MaimaiRatingAnalyzer.__new__(MaimaiRatingAnalyzer)
+        reader.songs = [types.SimpleNamespace(stored="", name="A", chart_type="dx", difficulty_type=difficulty) for difficulty in ("master", "expert")]
+        reader.play_counts, reader._official_session = {("a", "dx", "master"): 12}, object()
+
+        def broken(*args):
+            raise ValueError("HTTP 500")
+        reader._fetch_official_html = broken
+        fetched = reader.fetch_official_play_counts([("1", "A", "dx")])
+        if ("a", "dx", "master") in fetched or ("a", "dx", "expert") not in fetched:
+            problems.append(f"a failed page replaced a known count: {fetched}")
+    finally:
+        store.DATABASE_PATH, store._database_ready = was, False
+    return problems
+
+
+@check("a file is swapped in whole: a write that fails leaves the old copy and nothing beside it")
+def _whole_files():
+    import os, pathlib, tempfile
+    from unittest import mock
+    from rasmai.util import write_whole
+    path = pathlib.Path(tempfile.mkdtemp()) / "a.bin"
+    write_whole(path, b"old")
+    try:
+        with mock.patch.object(os, "replace", side_effect=OSError("disk")):
+            write_whole(path, b"new")
+    except OSError:
+        pass
+    if path.read_bytes() != b"old" or len(list(path.parent.iterdir())) != 1:
+        return [f"after a failed write the folder holds {[(p.name, p.read_bytes()) for p in path.parent.iterdir()]}"]
+
+
+@check("the website's container is given only what the website reads, never the bot's whole .env")
+def _site_environment():
+    import re
+    from tools.checks import ROOT
+    web = (ROOT / "docker-compose.yml").read_text(encoding="utf-8").split("\n  web:\n")[1]
+    given = set(re.findall(r"^      ([A-Z_]+): ", web, re.M))
+    read = set()
+    for folder in ("lib", "app"):
+        for path in (ROOT / "web" / folder).rglob("*.ts*"):
+            read |= set(re.findall(r"process\.env\.([A-Z_]+)", path.read_text(encoding="utf-8")))
+    read -= {"NODE_ENV", "SWC_NATIVE_BINDING_CACHE", "MAIMAI_TOTP_SECRET"}     # the last is only read where no session secret is set, and compose asks for one
+    problems = [f"docker-compose.yml does not give the site {name}, which it reads" for name in sorted(read - given)]
+    problems += [f"docker-compose.yml gives the site {name}, which it never reads" for name in sorted(given - read)]
+    if "env_file" in web:
+        problems.append("the site's container still gets the bot's whole .env")
+    return problems

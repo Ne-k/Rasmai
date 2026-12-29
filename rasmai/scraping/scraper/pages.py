@@ -9,7 +9,7 @@ from rasmai.config import get_maimai_base_url
 from rasmai.scraping.otoge.search import search_song
 from rasmai.scraping.scraper.markup import attr, parse, select, select_one, text
 from rasmai.scraping.scraper.session import SessionRejected, SignedOutMidRead
-from rasmai.engine.analysis import calculate_rating, loose_title, stored_title
+from rasmai.engine.analysis import calculate_rating, stored_title, title_key
 from rasmai.storage.models import SongInfo
 
 logger = logging.getLogger(__name__)
@@ -74,7 +74,7 @@ class ScorePages:
         unplayed = 0
         for block in tree.css(f".music_{difficulty}_score_back"):
             name_element = select_one(block, ".music_name_block")
-            title = loose_title(text(name_element, " ")) if name_element else ""
+            title = title_key(text(name_element, " ") or "　") if name_element else ""      # one song's whole title is an ideographic space
             if not title:
                 continue
             parent = block.parent if block.parent else block
@@ -252,7 +252,7 @@ class ScorePages:
                     if node.is_text_node and node.text_content.strip():
                         song_name = node.text_content.strip()
                 song_name = self._normalize_official_song_name(song_name)
-            if not song_name:
+            if not basic_block:      # an empty name is the untitled song, as the score list has it
                 continue
 
             # rendered as 92<span>.6173%</span>, so the pieces must be joined without a separator
@@ -319,66 +319,6 @@ class ScorePages:
             })
 
         return recent_songs
-
-    def _parse_official_albums(self, html: str, region: str) -> List[Dict[str, Any]]:
-        tree = parse(html)
-        albums: List[Dict[str, Any]] = []
-        base_url = get_maimai_base_url(region)
-
-        for block in tree.css(".m_10.p_5.f_0"):
-            song_name_block = select_one(block, ".black_block")
-            if not song_name_block:
-                continue
-
-            diff_element = select_one(block, ".p_r")
-            diff_class_str = attr(diff_element, "class") if diff_element else ""
-            difficulty = "basic"
-            if "utage" in diff_class_str:
-                difficulty = "utage"
-            elif "remaster" in diff_class_str:
-                difficulty = "remaster"
-            elif "master" in diff_class_str:
-                difficulty = "master"
-            elif "expert" in diff_class_str:
-                difficulty = "expert"
-            elif "advanced" in diff_class_str:
-                difficulty = "advanced"
-
-            music_kind_icon = select_one(block, ".music_kind_icon")
-            music_type = "dx" if difficulty == "utage" else self._music_type_from_icon(attr(music_kind_icon, "src") if music_kind_icon else "", 0)
-
-            block_info = select_one(block, ".block_info")
-            taken_at_text = text(block_info, " ") if block_info else ""
-            taken_at_match = re.search(r"(\d{4})/(\d{2})/(\d{2})\s+(\d{2}):(\d{2})", taken_at_text)
-            if not taken_at_match:
-                continue
-            year, month, day, hour, minute = taken_at_match.groups()
-            try:
-                taken_at = datetime.fromisoformat(f"{year}-{month}-{day}T{hour}:{minute}:00+09:00")
-            except ValueError:
-                continue
-
-            image_element = select_one(block, "img.w_430")
-            image_url = ""
-            if image_element and attr(image_element, "src"):
-                image_src = attr(image_element, "src")
-                image_url = image_src if image_src.startswith("http") else f"{base_url}{image_src}"
-            if not image_url:
-                continue
-
-            venue_block = select_one(block, ".see_through_block")
-            venue = text(venue_block, " ") if venue_block else None
-
-            albums.append({
-                "songName": self._normalize_official_song_name(text(song_name_block, " ")),
-                "musicType": music_type,
-                "difficulty": difficulty,
-                "takenAt": taken_at,
-                "imageUrl": image_url,
-                "venue": venue,
-            })
-
-        return albums
 
     def _parse_hidden_official_songs(self, html: str, all_songs_data: Dict[int, List[SongInfo]]) -> List[Dict[str, Any]]:
         tree = parse(html)

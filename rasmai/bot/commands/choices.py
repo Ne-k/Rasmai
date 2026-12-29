@@ -5,7 +5,7 @@ import re
 import discord
 from discord import app_commands
 
-from rasmai.bot.builders.charts import LEVEL_PATTERN, LEVEL_SORTS
+from rasmai.bot.builders.charts import LAMPS, LEVEL_PATTERN, LEVEL_SORTS, SCORE_SORTS
 from rasmai.engine.analysis import constant_span
 from rasmai.bot.state.cache import VIEWING
 from rasmai.bot.state.prefs import SPEED_LABELS, get_prefs
@@ -32,6 +32,15 @@ DIFFICULTY_CHOICES = [
 
 
 SORT_CHOICES = [app_commands.Choice(name=label.capitalize(), value=value) for value, label in LEVEL_SORTS.items()]
+
+
+SCORE_SORT_CHOICES = [app_commands.Choice(name=label.capitalize(), value=value) for value, (label, _key) in SCORE_SORTS.items()]
+
+
+LAMP_CHOICES = [app_commands.Choice(name=label[0].upper() + label[1:], value=value) for value, (label, _test) in LAMPS.items()]
+
+
+RANK_CHOICES = [app_commands.Choice(name=name, value=name) for name in ("SSS+", "SSS", "SS+", "SS", "S+", "S", "AAA", "AA", "A", "BBB", "BB", "B", "C", "D")]
 
 
 OUTPUT_HELP = "What to send: the image and the text, or just one of them (default: your /settings layout)"

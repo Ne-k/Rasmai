@@ -31,7 +31,7 @@ from rasmai.storage.db.history import (
     load_rating_history, since_last_look,
 )
 from rasmai.storage.db.settings import (
-    get_user_settings, set_user_settings, accounts_with_setting, get_guild_settings, set_guild_settings,
+    change_user_settings, get_user_settings, set_user_settings, accounts_with_setting, get_guild_settings, set_guild_settings,
     notified_rating, set_notified_rating,
 )
 from rasmai.storage.db.feedback import (VERDICTS, add_form_feedback, beta_feedback, beta_feedback_for,  # noqa: F401

@@ -125,6 +125,4 @@ class RecentView(PagedLayout):
                 await play_failed(interaction, self.owner_id, error, "playlog detail failed")
                 return
             await cards.edit(interaction, files, view)
-            if view is not None:
-                view.message = self.message
         return callback

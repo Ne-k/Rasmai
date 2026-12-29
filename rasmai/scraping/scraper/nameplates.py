@@ -4,10 +4,10 @@ from urllib.parse import urlparse
 import hashlib
 import logging
 import re
-import threading
 
 from rasmai.config import DATABASE_PATH, MAIMAI_BASE_URLS
 from rasmai.scraping.scraper.session import _image_suffix, fetch_maimai_image
+from rasmai.util import write_whole
 
 logger = logging.getLogger(__name__)
 
@@ -25,8 +25,7 @@ _MAX_BYTES = 1024 * 1024
 _HOSTS = {urlparse(base).hostname for base in MAIMAI_BASE_URLS.values()}
 
 
-# one lock for every plate and failures remembered until restart; plates are fetched once each
-_lock = threading.Lock()
+# failures are remembered until restart
 _failed: Set[str] = set()
 
 
@@ -74,21 +73,21 @@ def cache_nameplate(image_url: str, cookies: str = "") -> str:
     key = nameplate_key(image_url)
     if not key:
         return ""
-    with _lock:
-        if nameplate_path(key) is not None:
-            return key
-        if key in _failed and not cookies:
-            return ""
-        for attempt in ("", cookies) if cookies else ("",):
-            body = fetch_maimai_image(image_url, attempt, max_bytes=_MAX_BYTES, timeout=15)
-            if body:
-                try:
-                    NAMEPLATE_DIR.mkdir(parents=True, exist_ok=True)
-                    (NAMEPLATE_DIR / f"{key}{_image_suffix(body)}").write_bytes(body)
-                except OSError as error:
-                    logger.info(f"Name plate could not be saved: {error}")
-                    break
-                _failed.discard(key)
-                return key
-        _failed.add(key)
+    if nameplate_path(key) is not None:
+        return key
+    if key in _failed and not cookies:
         return ""
+    # no lock: two reads after the same new plate fetch it twice, where one slow download used to hold up every other read
+    for attempt in ("", cookies) if cookies else ("",):
+        body = fetch_maimai_image(image_url, attempt, max_bytes=_MAX_BYTES, timeout=15)
+        if body:
+            try:
+                NAMEPLATE_DIR.mkdir(parents=True, exist_ok=True)
+                write_whole(NAMEPLATE_DIR / f"{key}{_image_suffix(body)}", body)
+            except OSError as error:
+                logger.info(f"Name plate could not be saved: {error}")
+                break
+            _failed.discard(key)
+            return key
+    _failed.add(key)
+    return ""

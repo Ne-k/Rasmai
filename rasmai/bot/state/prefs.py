@@ -1,7 +1,7 @@
 from typing import Dict, Any, Optional
 import re
 
-from rasmai.storage.db import get_user_settings, set_user_settings
+from rasmai.storage.db import change_user_settings, get_user_settings
 
 
 DEFAULTS: Dict[str, Any] = {
@@ -52,7 +52,7 @@ COLOUR = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 LAYOUTS = ("both", "embed", "image")
 NEW_DIFFICULTIES = ("any", "master", "remaster", "expert", "advanced", "basic")
-CHALLENGES = ("easy", "balanced", "hard")
+CHALLENGES = ("easy", "balanced", "hard", "extreme")
 
 # the game's option IDs (web/lib/chart/rules.mjs NOTE_SPEED / TOUCH_SPEED, which both renderers index), shown
 # in the game as 1.00 to 10.00 in quarter steps and then Sonic
@@ -63,8 +63,12 @@ SPEED_LABELS = tuple(f"{1 + i * 0.25:.2f}" for i in range(len(NOTE_SPEEDS) - 1))
 
 
 def get_prefs(user_id: str) -> Dict[str, Any]:
+    return _prefs_in(get_user_settings(user_id))
+
+
+def _prefs_in(settings: Dict[str, Any]) -> Dict[str, Any]:
     prefs = dict(DEFAULTS)
-    for key, value in (get_user_settings(user_id) or {}).items():
+    for key, value in settings.items():
         if key in prefs:
             prefs[key] = value
     if prefs["layout"] not in LAYOUTS:
@@ -144,11 +148,8 @@ def clean_visual(value: Any, fallback: str = "curve") -> str:
 
 
 def update_prefs(user_id: str, **changes: Any) -> Dict[str, Any]:
-    prefs = get_prefs(user_id)
-    for key, value in changes.items():
-        if value is not None and key in prefs:
-            prefs[key] = value
-    # keys that are not preferences (the beta switches, the cohort opt-out) are the settings' own, and writing
-    # only the preferences back used to wipe them every time somebody changed a switch on the Sharing tab
-    set_user_settings(user_id, {**(get_user_settings(user_id) or {}), **prefs})
-    return prefs
+    def change(settings: Dict[str, Any]) -> None:
+        # keys that are not preferences (the beta switches, the cohort opt-out) are the settings' own and stay as they are
+        settings.update(_prefs_in(settings))
+        settings.update({key: value for key, value in changes.items() if value is not None and key in DEFAULTS})
+    return _prefs_in(change_user_settings(user_id, change))

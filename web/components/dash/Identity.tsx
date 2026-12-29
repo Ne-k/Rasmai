@@ -6,7 +6,7 @@ import { useLocale } from "@/components/I18n";
 import { ProviderIcon } from "@/components/ProviderIcon";
 import { isWebId } from "@/lib/ids";
 import { postJSON, type Overview } from "./api";
-import { Label } from "./bits";
+import { ErrorText, Label } from "./bits";
 import { LinkKamaitachi } from "./Kamaitachi";
 import "./identity.css";
 
@@ -107,17 +107,26 @@ export function DeleteAccount() {
   const t = useTranslations("account");
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
   const remove = () => {
     setBusy(true);
+    setError("");
     postJSON("/api/me/unlink")
-      .then(() => postJSON("/auth/logout"))
-      .finally(() => window.location.assign("/"));
+      .then(() => {
+        // the account is gone by now, so a sign-out that fails changes nothing
+        postJSON("/auth/logout").catch(() => undefined).finally(() => window.location.assign("/"));
+      })
+      .catch((e: Error) => {
+        setError(e.message);
+        setBusy(false);
+      });
   };
   return (
     <section className="acct-delete" aria-label={t("deleteTitle")}>
       {confirm ? (
         <div className="delete-confirm">
           <p className="hint">{t("deleteHint")}</p>
+          {error && <p className="hint" role="alert"><ErrorText message={error} /></p>}
           <div className="btn-row">
             <button type="button" className="button danger" onClick={remove} disabled={busy}>
               {t("deleteYes")}

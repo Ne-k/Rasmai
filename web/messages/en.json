@@ -124,6 +124,7 @@
       "best50": "Best 50",
       "chart": "Look up",
       "charts": "All charts",
+      "friends": "Friends",
       "new": "New charts",
       "overview": "Overview",
       "picks": "What to play",
@@ -380,7 +381,15 @@
     "best50": "best 50",
     "estimatedTitle": "Not in the chart database yet, so the constant and rating are guessed from its level.",
     "estimated": "new song · constant estimated",
-    "more": "show {n} more"
+    "more": "show {n} more",
+    "lamps": {
+      "all": "any lamp",
+      "fc": "FC or better",
+      "ap": "AP or better",
+      "fdx": "FDX or better",
+      "nofc": "no FC yet"
+    },
+    "allLevels": "all levels"
   },
   "recentTab": {
     "judgements": "judgements",
@@ -532,6 +541,41 @@
     "chanceInfo": "Your chance of {label} next time you play it, from your scores at each level",
     "chanceTitle": "Your chance of {label} next time you play it",
     "noLamp": "no {label}"
+  },
+  "friendsTab": {
+    "title": "friends on DX NET",
+    "intro": "See a friend's scores beside your own, by level or difficulty. Rasmai reads them from DX NET when you press a button, shows them only to you and doesn't keep them.",
+    "none": "DX NET shows no friends on this account. Add them on maimai DX NET first, then try again.",
+    "list": "show my friends",
+    "reading": "reading…",
+    "friend": "Friend",
+    "anyLevel": "any level",
+    "anyDiff": "any difficulty",
+    "show": "show scores",
+    "search": "title, level 13+ or constant 13.8",
+    "compare": "Who leads",
+    "sort": "Sort",
+    "who": {
+      "all": "every chart they played",
+      "they": "they lead",
+      "you": "you lead",
+      "unplayed": "you haven't played"
+    },
+    "sorts": {
+      "rating": "their rating, high first",
+      "theirs": "their score, high first",
+      "constant": "constant, high first",
+      "behind": "their biggest leads",
+      "ahead": "your biggest leads"
+    },
+    "info": "Charts your friend has a score on. Lead is your score minus theirs. The rating is what their score is worth on that chart.",
+    "count": "{name}: {shown} of {all} charts",
+    "notKept": "read from DX NET just now and not kept",
+    "noMatch": "Nothing matches those filters.",
+    "theirs": "Theirs",
+    "yours": "Yours",
+    "lead": "Lead",
+    "more": "show {n} more"
   },
   "areasTab": {
     "km": "{n} km",
@@ -848,7 +892,8 @@
       "traits": "Traits",
       "recent": "Recent",
       "areas": "Areas"
-    }
+    },
+    "thisProfile": "this profile"
   },
   "traitNames": {
     "fast_slides": "fast slides",
@@ -996,12 +1041,17 @@
           "c02_chart": {
             "name": "/chart",
             "args": "'<'title'>' [difficulty]",
-            "what": "One chart in detail. It shows your score, your predicted score, what each rank is worth, the chart's patterns, how to unlock it and a video. You can search in Japanese, romaji or English."
+            "what": "One chart in detail. It shows your score, your predicted score, what each rank is worth, the chart's patterns, how to unlock it and a video. You can search in Japanese, romaji or English. The Rival scores button shows what your DX NET friends scored on it, only to you."
           },
           "c03_charts": {
             "name": "/charts",
             "args": "[pattern] [level] [difficulty]",
             "what": "Browse charts by pattern or level, with your scores next to each one."
+          },
+          "c03b_scores": {
+            "name": "/scores",
+            "args": "[level] [difficulty] [rank] [lamp] [song] [sort] [server]",
+            "what": "Find your own scores. Narrow them by level or constant (13+, 13.8 or 13.0-13.4), difficulty, rank, FC or AP mark or song, then choose the order. <code>server</code> shows a private server like Mythos or Missless instead."
           },
           "c04_recent": {
             "name": "/recent",
@@ -1048,6 +1098,11 @@
             "name": "/compare",
             "args": "@user",
             "what": "Compare your scores with another player who has sharing turned on."
+          },
+          "c01b_friends": {
+            "name": "/friends",
+            "args": "[friend] [level] [difficulty] [song]",
+            "what": "Your DX NET friends' scores beside your own. Pick a friend, then narrow it to a level like 13+, a constant like 13.8, a difficulty or a song. Only you see the reply."
           },
           "c02_leaderboard": {
             "name": "/leaderboard",
@@ -1192,7 +1247,7 @@
       "whoElse": {
         "title": "Who else sees it",
         "u01": {
-          "i01": "<b>SEGA (maimai DX NET).</b> Rasmai uses your session key, or for a Japan account your SEGA ID, to load your score pages from the official site, the same pages you see when you sign in yourself.",
+          "i01": "<b>SEGA (maimai DX NET).</b> Rasmai uses your session key, or for a Japan account your SEGA ID, to load your score pages from the official site, the same pages you see when you sign in yourself. If you use <code>/friends</code>, the dashboard's Friends tab or the friends button on a chart, it also loads your friend list and your friends' scores on the charts you ask about. Only you see them, and Rasmai doesn't keep them.",
           "i02": "<b>Discord.</b> Rasmai posts its replies, including the images it makes from your scores, in the Discord channel where you ran the command, and they are subject to <discord>Discord's privacy policy</discord>. Use commands in a private channel if you would rather other members did not see your results.",
           "i02b": "<b>Google</b>, if you sign in with it. Google sees that you signed in to Rasmai, under <google>Google's privacy policy</google>. Rasmai sends it nothing else about you.",
           "i03": "<b>Cloudflare</b>, as the network in front of the website and the provider of the human check and the page counts, as described above.",
@@ -1604,7 +1659,11 @@
     "firefoxNote": "works on Android too",
     "phones": "<b>On an iPhone or iPad?</b> Open this page in <gear>Gear Browser</gear> and press <b>Add to Firefox</b>. On Android, use Firefox or Lemur. Chrome and Safari on a phone can't run it.",
     "how": "Then <link>link your maimai account</link>.",
-    "steps": {"add": "Add the extension", "signIn": "Sign in on the maimai site", "link": "Link your account"},
+    "steps": {
+      "add": "Add the extension",
+      "signIn": "Sign in on the maimai site",
+      "link": "Link your account"
+    },
     "shotsTitle": "What it looks like",
     "shotPage": "The popup on your Rasmai link page",
     "shotApproval": "Its approval window, when Rasmai asks"
@@ -2000,7 +2059,11 @@
     "approveLabel": "Linking an International account by approving in the Aime sign-in helper extension, start to finish"
   },
   "oauth": {
-    "steps": {"check": "Check the app", "approve": "Approve in the extension", "return": "Back to the app"},
+    "steps": {
+      "check": "Check the app",
+      "approve": "Approve in the extension",
+      "return": "Back to the app"
+    },
     "title": "{name} wants to use your maimai sign-in",
     "by": "By {by} · sends you to {host}",
     "for": "For {who}",
@@ -2166,5 +2229,23 @@
       "offline": "Couldn't reach Rasmai. Try again in a moment.",
       "other": "That didn't work. Try again in a moment."
     }
+  },
+  "chartFriends": {
+    "title": "friends on this chart",
+    "info": "Your friends on DX NET who have a score on this chart, with you among them. The gap is their score minus yours. A star marks a favorite friend.",
+    "intro": "See what your friends on DX NET scored here. Rasmai reads it when you press the button, shows it only to you and doesn't keep it.",
+    "show": "show friends' scores",
+    "reading": "reading…",
+    "more": "read {n} more friends",
+    "read": "{read} of {all} friends read",
+    "player": "Player",
+    "you": "You",
+    "gap": "Gap",
+    "tied": "tied",
+    "favorite": "favorite friend",
+    "without": "No score here: {who}",
+    "sep": ", ",
+    "noScores": "None of the friends read so far has a score on this chart.",
+    "noFriends": "DX NET shows no friends on this account. Add them on maimai DX NET first, then try again."
   }
 }

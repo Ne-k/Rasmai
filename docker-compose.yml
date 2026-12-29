@@ -56,8 +56,21 @@ services:
       target: web
       pull: true          # always build on the newest base image, so a Node, Python or Debian security fix is never left in the cache
     container_name: rasmai-web
-    env_file: .env
+    # named one by one, so the part that faces the internet never holds the bot's token, the encryption key or anything else it has no use for
     environment:
+      MAIMAI_PUBLIC_URL: ${MAIMAI_PUBLIC_URL:-https://rasmai.lol}
+      MAIMAI_BEHIND_CLOUDFLARE: ${MAIMAI_BEHIND_CLOUDFLARE:-}
+      # signs the session cookies; unset, every restart would sign everyone out, so compose refuses to start without it
+      RASMAI_SESSION_SECRET: ${RASMAI_SESSION_SECRET:?set RASMAI_SESSION_SECRET in .env (openssl rand -hex 32)}
+      DISCORD_CLIENT_ID: ${DISCORD_CLIENT_ID:-}
+      DISCORD_CLIENT_SECRET: ${DISCORD_CLIENT_SECRET:-}
+      DISCORD_BOT_INVITE: ${DISCORD_BOT_INVITE:-}
+      DISCORD_SUPPORT_INVITE: ${DISCORD_SUPPORT_INVITE:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      CF_KEY: ${CF_KEY:-}
+      CF_SECRET: ${CF_SECRET:-}
+      STATUSPAGE_TOKEN: ${STATUSPAGE_TOKEN:-}
       MAIMAI_INTERNAL_URL: http://bot:8765
       # must match the bot's; the same required check, so neither half starts with it unset
       RASMAI_INTERNAL_SECRET: ${RASMAI_INTERNAL_SECRET:?set RASMAI_INTERNAL_SECRET in .env (openssl rand -hex 32)}

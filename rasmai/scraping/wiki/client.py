@@ -199,13 +199,11 @@ _titles_memo: Tuple[float, Dict[str, str]] = (0.0, {})
 
 
 def cached_titles() -> Dict[str, str]:
-    """The stored page-to-song-title map, never crawling; re-read at most every five minutes."""
+    """The stored page-to-song-title map, never crawling; re-read every hour, or every five minutes while there is none."""
     global _titles_memo
     checked, titles = _titles_memo
-    if titles:
-        return titles
-    if time.monotonic() - checked < 300:
-        return _fresh_fallback()
+    if time.monotonic() - checked < (3600 if titles else 300):
+        return titles or _fresh_fallback()
     state = source_state_get(TITLES_SOURCE)
     found: Dict[str, str] = {}
     if state and state.get("payload"):

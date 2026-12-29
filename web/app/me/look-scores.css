@@ -21,7 +21,7 @@
 .tbl .c-n, .tbl .c-time { font-weight: 900; }
 .tbl .c-jacket { width: 54px; min-width: 54px; }
 .tbl.compact .c-jacket { width: 46px; min-width: 46px; }
-.tbl tr.in-b50 td, .tbl.ladder tr.reach td { background: color-mix(in srgb, var(--gold) 12%, transparent); }
+.tbl tr.in-b50 td, .tbl tr.reach td { background: color-mix(in srgb, var(--gold) 12%, transparent); }
 .tbl tr.pb td { background: color-mix(in srgb, var(--pink) 12%, transparent); }
 .title-link:hover { text-decoration-color: var(--gold-edge); }
 .tag-b50 { font-family: var(--font-body), sans-serif; letter-spacing: 0; text-transform: none; padding: 0 7px 1px; border: 0; border-radius: 6px; background: var(--gold); color: var(--on-bright); font-size: 11px; font-weight: 900; }

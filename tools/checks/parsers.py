@@ -106,15 +106,6 @@ PAGES = {
         '<img src="/maimai-mobile/img/NamePlate/9b1f0c6a2d3e4f50.png?a=1&amp;b=2" class="w_396 m_r_10"></div></div>'
         f'<div class="see_through_block m_15 p_10"><form><img src="{B}/img/NamePlate/000000000000aaaa.png" class="w_396 m_r_10"></form></div>'
     ) + PAGE_FOOT,
-    "albums": PAGE_HEAD + "".join(
-        f'<div class="m_10 p_5 f_0"><div class="p_r {diff} t_l"><img src="{B}/img/music_{kind}.png" class="music_kind_icon f_r">'
-        f'<div class="block_info p_3 f_11 white">{when}</div><div class="black_block w_430 m_3 m_b_5 p_5 t_l f_15 break">{title}</div>'
-        f'{image}{venue}</div></div>\n'
-        for diff, kind, when, title, image, venue in (
-            ("album_master_block", "dx", "2026/10/24 13:38", "蒼穹舞楽 &amp; ♪", f'<img src="{B}/img/photo/a.jpg" class="w_430">', '<div class="see_through_block">SEGA&nbsp;Akiba</div>'),
-            ("album_utage_block", "standard", "2026/10/23 01:02", "Ｕｔａｇｅ", '<img src="/maimai-mobile/img/photo/b.jpg" class="w_430">', ""),
-            ("album_remaster_block", "standard", "no date", "No Date", '<img src="/c.jpg" class="w_430">', ""),
-            ("album_expert_block", "dx", "2026/10/22 01:02", "No Picture", '<img class="w_430">', ""))) + PAGE_FOOT,
     "areas": PAGE_HEAD + "".join([
         _area("スカイストリート &amp; 1", "1,234 Km", '<div class="f_11 t_r">NEXT REWARD <span class="f_14">56 Km</span></div>'),
         _area("Done Area", "999Km", '<div class="f_11">NEXT REWARD <span class="f_14">--</span></div>', "Map/Body/bb22.png"),
@@ -136,18 +127,17 @@ PAGES = {
 
 # digests from the last known-good run
 EXPECTED = {
-    "albums / albums": "8316efc269", "albums / areas": "4d1628e91a", "albums / player": "c923fa9b31", "albums / playlog": "1c3df03cae",
     "areas / areas": "5dcf209e1c", "areas / player": "59c60faa6c", "areas / playlog": "1c3df03cae", "collection / areas": "4d1628e91a",
-    "collection / name plate": "7e12311e72", "collection / player": "2ffba136df", "collection / playlog": "1c3df03cae",
+    "collection / name plate": "7e12311e72", "collection / player": "30fe18ea64", "collection / playlog": "1c3df03cae",
     "ended events / areas": "4d1628e91a", "ended events / ended events": "9e1ce2c9ec", "ended events / player": "59c60faa6c",
     "ended events / playlog": "1c3df03cae", "error / areas": "4d1628e91a", "error / player": "59c60faa6c", "error / playlog": "1c3df03cae",
     "music detail / areas": "4d1628e91a", "music detail / play counts": "1f568cadcf", "music detail / player": "59c60faa6c",
     "music detail / playlog": "1c3df03cae", "nothing / areas": "4d1628e91a", "nothing / player": "59c60faa6c", "nothing / playlog": "1c3df03cae",
-    "player / areas": "4d1628e91a", "player / player": "fde67e9c10", "player / playlog": "1c3df03cae", "playlog / areas": "4d1628e91a",
+    "player / areas": "4d1628e91a", "player / player": "67412d95a3", "player / playlog": "1c3df03cae", "playlog / areas": "4d1628e91a",
     "playlog / player": "59c60faa6c", "playlog / playlog": "4c22db8fe3", "recent / areas": "4d1628e91a", "recent / player": "59c60faa6c",
-    "recent / playlog": "ffeaa2cdae", "recent / recent": "08ec6556bc", "scores / areas": "4d1628e91a", "scores / listed 2": "0b23a25a55",
-    "scores / listed 3": "2a40799451", "scores / listed 4": "22878015bc", "scores / player": "59c60faa6c", "scores / playlog": "1c3df03cae",
-    "scores / scores 10": "bbed9f0ebf", "scores / scores 2": "eda21eb6fe", "scores / scores 3": "a7d307b1e8", "scores / scores 4": "fc5937da8f",
+    "recent / playlog": "ffeaa2cdae", "recent / recent": "4bea93e112", "scores / areas": "4d1628e91a", "scores / listed 2": "0b23a25a55",
+    "scores / listed 3": "c0b27270cc", "scores / listed 4": "22878015bc", "scores / player": "59c60faa6c", "scores / playlog": "1c3df03cae",
+    "scores / scores 10": "cfe6c740f6", "scores / scores 2": "48858a3659", "scores / scores 3": "70fb47cf00", "scores / scores 4": "8fd0cb66c3",
 }
 
 
@@ -179,7 +169,6 @@ def read_pages():
         **{f"listed {number}": (lambda page, number=number: reader._listed_official_charts(page, number)) for number in (2, 3, 4, 10)},
         "rating targets": lambda page: reader._parse_hidden_official_songs(page, {}),
         "recent": lambda page: reader._parse_official_recent_songs(page, "intl"),
-        "albums": lambda page: reader._parse_official_albums(page, "intl"),
         "playlog": reader._parse_playlog_detail,
         "play counts": reader._parse_official_music_detail,
         "player": lambda page: reader._parse_official_player_info(page, "intl")[0],

@@ -205,12 +205,11 @@ def choose_official(user_id: str, official: Iterable[str]) -> int:
     :returns: How many stored scores changed sides.
     :rtype: int
     """
-    from rasmai.storage.db.settings import get_user_settings, set_user_settings
+    from rasmai.storage.db.settings import change_user_settings
     picked = set(official)
     # only what they changed: a server left as Rasmai sorted it is sorted again when a maimai sign-in says more
     chosen = {row["server"]: row["server"] in picked for row in score_servers(user_id) if not row["fixed"] and (row["server"] in picked) != row["official"]}
-    settings = get_user_settings(user_id) or {}
-    set_user_settings(user_id, {**settings, "sources": {**(settings.get("sources") or {}), **chosen}})
+    change_user_settings(user_id, lambda settings: settings.update(sources={**(settings.get("sources") or {}), **chosen}))
     return sort_servers(user_id, {name: not is_official for name, is_official in chosen.items()})
 
 

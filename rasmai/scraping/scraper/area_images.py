@@ -9,6 +9,7 @@ import logging
 
 from rasmai.config import DATABASE_PATH
 from rasmai.scraping.scraper.session import _image_suffix, fetch_maimai_image
+from rasmai.util import write_whole
 
 logger = logging.getLogger(__name__)
 
@@ -167,7 +168,7 @@ def _fetch_area_image(image_url: str, key: str, cookies: str) -> str:
             try:
                 AREA_IMAGE_DIR.mkdir(parents=True, exist_ok=True)
                 target = AREA_IMAGE_DIR / f"{key}{_image_suffix(content)}"
-                target.write_bytes(content)
+                write_whole(target, content)
             except OSError as error:
                 logger.info(f"Area image could not be saved: {error}")
                 return ""

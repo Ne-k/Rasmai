@@ -94,6 +94,18 @@ async def build_dxscore(cached: CachedAnalysis, owner_id: Optional[int] = None, 
     return None, files, paged_card(box, owner_id, page, pages, from_cache(owner_id, lambda c, p: build_dxscore(c, owner_id, p)))
 
 
+def score_entry(cached: CachedAnalysis, key: Tuple[str, str, str], song: Any, rating: int) -> Dict[str, Any]:
+    """One of the player's scores as the images and lists take it."""
+    ref = cached.analyzer.chart_index.get(key, song.level)
+    return {
+        "title": song.name, "difficulty": key[2], "chart_type": key[1], "level": song.level,
+        "constant": float(song.difficulty or 0), "accuracy": float(song.accuracy or 0),
+        "rank": song.current_rank or rank_for(float(song.accuracy or 0)), "rating": rating,
+        "fc": song.fc_status, "fs": song.fs_status, "cover": song.cover_url or (ref.cover if ref else ""),
+        "dx": int(song.dx_score or 0), "max_dx": ref.notes * 3 if ref and ref.notes > 0 else 0,
+    }
+
+
 def best50_entries(cached: CachedAnalysis) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
     a = cached.analyzer
     by_key = songs_by_key(cached)
@@ -102,16 +114,8 @@ def best50_entries(cached: CachedAnalysis) -> Tuple[List[Dict[str, Any]], List[D
         out: List[Dict[str, Any]] = []
         for key, rating in pool.ranked[:pool.size]:
             song = by_key.get(key)
-            ref = a.chart_index.get(key)
-            if song is None:
-                continue
-            out.append({
-                "title": song.name, "difficulty": key[2], "chart_type": key[1], "level": song.level,
-                "constant": float(song.difficulty or 0), "accuracy": float(song.accuracy or 0),
-                "rank": song.current_rank or rank_for(float(song.accuracy or 0)), "rating": int(rating),
-                "fc": song.fc_status, "fs": song.fs_status, "cover": song.cover_url or (ref.cover if ref else ""),
-                "dx": int(song.dx_score or 0), "max_dx": ref.notes * 3 if ref and ref.notes > 0 else 0,
-            })
+            if song is not None:
+                out.append(score_entry(cached, key, song, int(rating)))
         return out
 
     if a.best50 is None:

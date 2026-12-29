@@ -97,7 +97,7 @@ def _warm_up():
         for i in range(count):
             track = 1 if i % 4 == 0 else (i % 4) + 1
             shift = first_offset if track == 1 else 0.0
-            out.append({"chart_key": "a song|dx|master", "track": track,
+            out.append({"key": "a song|dx|master", "track": track,
                         "achievement": 99.0 + shift + rng.gauss(0, 0.4)})
         return out
 

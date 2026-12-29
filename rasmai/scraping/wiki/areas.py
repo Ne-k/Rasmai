@@ -211,13 +211,13 @@ _areas_memo: Tuple[float, Dict[str, Dict[str, Any]]] = (0.0, {})
 
 
 def cached_areas() -> Dict[str, Dict[str, Any]]:
-    """The wiki's areas keyed by `area_key`, if a crawl has stored them; never crawls. Re-read at most every five minutes.
+    """The wiki's areas keyed by `area_key`, if a crawl has stored them; never crawls. Re-read every hour, or every five minutes while there are none.
 
     :rtype: Dict[str, Dict[str, Any]]
     """
     global _areas_memo
     checked, areas = _areas_memo
-    if areas or time.monotonic() - checked < 300:
+    if time.monotonic() - checked < (3600 if areas else 300):
         return areas
     state = source_state_get(AREAS_SOURCE)
     found: Dict[str, Dict[str, Any]] = {}

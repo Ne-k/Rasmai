@@ -128,7 +128,7 @@ def _sign_in(cached: CachedAnalysis) -> None:
     except SessionRejected:
         # for someone who only uses the website this is the first live read of the visit,
         # so it is where a dead sign-in surfaces; flagging it here covers /lastplay too
-        mark_session_expired(cached.user_id)
+        mark_session_expired(cached.user_id, token=str(account["token"]))
         raise
 
 
@@ -244,8 +244,6 @@ class LastPlayView(OwnerOnlyLayout):
                 await interaction.followup.send(f"Couldn't open that chart: {public_reason(error)}", ephemeral=True)
                 return
             await cards.edit(interaction, files, view)
-            if view is not None:
-                view.message = self.message
         return callback
 
     def _mover(self, delta: int):
@@ -261,6 +259,4 @@ class LastPlayView(OwnerOnlyLayout):
                 await play_failed(interaction, self.owner_id, error, "playlog detail failed")
                 return
             await cards.edit(interaction, files, view)
-            if view is not None:
-                view.message = self.message
         return callback

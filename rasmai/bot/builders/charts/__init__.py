@@ -11,4 +11,5 @@ from rasmai.bot.builders.charts.song_history import _history_points, build_song_
 from rasmai.bot.builders.charts.level import LEVEL_SORTS, build_level
 from rasmai.bot.builders.charts.pick import build_random
 from rasmai.bot.builders.charts.scores import build_dxscore, build_b50
+from rasmai.bot.builders.charts.search import LAMPS, SCORE_SORTS, build_search, valid_level
 from rasmai.bot.builders.charts.patterns import build_patterns, pattern_autocomplete, pattern_rows

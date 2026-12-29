@@ -303,6 +303,9 @@ html[data-theme="dark"] .tbl.judge-profile tr[data-kind="touch"] td.kind { color
   .filters .search { flex-basis: 100%; }
   .filters select { flex: 1 1 calc(50% - 4px); }
   .row-between .filters { width: 100%; }
+  .tbl.rivals :is(td, th) { padding-inline: 4px; }
+  .tbl.rivals .c-who { white-space: nowrap; }
+  .tbl.rivals .c-rank { display: none; }        /* the score says it already, and the names need the width */
 
   .tbl:not(.keep), .tbl:not(.keep) tbody, .tbl:not(.keep) tr, .tbl:not(.keep) td { display: block; }
   .tbl:not(.keep) thead { display: none; }

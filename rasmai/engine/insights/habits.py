@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 import statistics
 
-from rasmai.engine.analysis import ChartIndex, calculate_rating, loose_title, song_key
+from rasmai.engine.analysis import ChartIndex, calculate_rating, song_key, title_key
 
 YEAR = 365.25
 
@@ -93,7 +93,7 @@ def rerate_effect(songs: Sequence[Any], chart_index: ChartIndex, best50: Any) ->
         chart = chart_index.get(key)
         if chart is None:
             continue
-        history = revised.get(f"{loose_title(chart.title)}|{chart.chart_type}|{chart.difficulty}")
+        history = revised.get(f"{title_key(chart.title)}|{chart.chart_type}|{chart.difficulty}")
         if not history:
             continue
         dated = [version for version in history if version in order]
@@ -165,7 +165,7 @@ def warm_up(recorded_plays: Sequence[Dict[str, Any]], chart_index: ChartIndex, p
     later: List[float] = []
     for play in recorded_plays or []:
         track = int(play.get("track") or 0)
-        raw = str(play.get("chart_key") or "")
+        raw = str(play.get("key") or "")
         parts = raw.split("|")
         if not track or len(parts) != 3:
             continue

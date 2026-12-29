@@ -16,7 +16,7 @@ from PIL import Image, ImageOps
 
 from rasmai.config import get_public_base_url
 from rasmai.security import _hash_code, decode_opaque_user_id, decrypt_token, encrypt_token, get_master_secret
-from rasmai.storage.db import (login_code_name, login_code_verified, peek_login_code, oauth_app_add, oauth_app_delete, oauth_app_get, oauth_app_set, oauth_apps, oauth_code_add, oauth_code_get,
+from rasmai.storage.db import (account_exists, is_discord_id, login_code_name, login_code_verified, peek_login_code, oauth_app_add, oauth_app_delete, oauth_app_get, oauth_app_set, oauth_apps, oauth_code_add, oauth_code_get,
                                oauth_code_spend, oauth_code_waiting, oauth_icon_get, oauth_icon_set, oauth_purge, oauth_ticket_add, oauth_ticket_get, oauth_token_get,
                                oauth_tokens_drop)
 from rasmai.web.grants import OAUTH_PREFIX, clean_origin, signed
@@ -283,6 +283,9 @@ def app_write(path: str, user: Dict[str, Any], payload: Dict[str, Any]) -> Answe
         name, app_id = _name(payload.get("name")), secrets.token_urlsafe(18)
         if not name:
             return 400, {"ok": False, "error": "bad_app"}
+        if not (is_discord_id(user["id"]) or account_exists(user["id"])):
+            # a site account's session that outlived its deletion must not store anything under that id again
+            return 404, {"ok": False, "error": "not_found"}
         if not oauth_app_add(app_id, user["id"], by, name, MAX_APPS):
             return 409, {"ok": False, "error": "too_many"}
         return 200, {"ok": True, "app": _shown(oauth_app_get(app_id))}

@@ -9,8 +9,8 @@ def forget_user(user_id: str) -> None:
 
     The database delete takes what is on disk; these are the copies held while the bot runs: the
     analysis and its pictures, a dashboard build waiting or just finished, a score read in progress,
-    the map data of the last light check, when Mythos last failed them, the minute they were last seen, and their Discord name
-    and avatar on the developer page. Each is dropped on its own, so one that is missing (a module
+    the map data of the last light check, when Mythos last failed them, the minute they were last seen, their Discord name
+    and avatar on the developer page, and their row in the anonymous statistics. Each is dropped on its own, so one that is missing (a module
     never loaded in this process) does not keep the rest.
 
     :param user_id: The Discord user id.
@@ -53,14 +53,36 @@ def forget_user(user_id: str) -> None:
         from rasmai.web.dashboard import admin
         admin._PEOPLE.pop(uid, None)
 
+    def statistics() -> None:
+        from rasmai.bot.state import cohort
+        cohort.drop(uid)
+
     steps: List[Callable[[], None]] = [analysis, dashboard_builds, score_read, read_slot, light_check,
-                                       mythos_pause, last_seen, developer_page]
+                                       mythos_pause, last_seen, developer_page, statistics]
     for step in steps:
         try:
             step()
         except Exception as error:
             # a step that fails leaves a deleted account's data in memory: worth knowing about, not a shrug
             logger.exception("forgetting %s: %s failed (%s)", uid, step.__name__, error)
+
+
+class Relinked(Exception):
+    """The player linked again while maimai was being read, so what was read may be another maimai account's."""
+
+
+def stop_if_relinked(user_id: str, token: str) -> None:
+    """Raise `Relinked` when the stored sign-in is no longer the one a read began with. Asked before the read stores anything.
+
+    :param user_id: The Discord user id.
+    :type user_id: str
+    :param token: The sign-in the read used.
+    :type token: str
+    """
+    from rasmai.storage.db import get_connected_account
+    now = str((get_connected_account(user_id, False) or {}).get("token") or "")
+    if now and now != token:
+        raise Relinked()
 
 
 def swept_if_deleted(user_id: str) -> bool:

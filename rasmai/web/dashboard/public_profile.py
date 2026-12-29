@@ -9,9 +9,10 @@ from rasmai.bot.state.prefs import (CARD_COLOURS, CARD_FIELDS, CARD_VISUALS, EMB
 from rasmai.bot.state.snapshots import snapshot_charts
 from rasmai.config import get_public_base_url
 from rasmai.engine.analysis import build_play_profile, rank_for
-from rasmai.storage.db import (account_by_share_slug, get_user_settings, load_play_history, load_rating_history,
-                               load_recorded_plays, scores_elsewhere, set_share_slug, set_user_settings)
+from rasmai.storage.db import (account_by_share_slug, change_user_settings, get_user_settings, load_play_history, load_rating_history,
+                               load_recorded_plays, scores_elsewhere, set_share_slug)
 from rasmai.util import _json_safe
+from rasmai.web.dashboard.analysis import StillBuilding
 
 logger = logging.getLogger(__name__)
 
@@ -124,9 +125,7 @@ def set_sharing(user_id: str, on: Optional[bool], sections: Optional[Dict[str, A
     if changes:
         update_prefs(user_id, **changes)
     if cohort is not None:
-        settings = get_user_settings(user_id)
-        settings["cohort"] = bool(cohort)
-        set_user_settings(user_id, settings)
+        change_user_settings(user_id, lambda settings: settings.update(cohort=bool(cohort)))
         if not cohort:
             from rasmai.bot.state import cohort as counted      # their scores leave the statistics now, not at the next hourly build
             counted.drop(user_id)
@@ -201,7 +200,11 @@ def public_payload(slug: str) -> Optional[Dict[str, Any]]:
                            "cover": chart.cover if chart else ""})
         payload["recent"] = recent
     if shows["traits"]:
-        payload["traits"], payload["traitAxes"], payload["traitFamilies"] = _traits_on_show(user_id, account)
+        try:
+            payload["traits"], payload["traitAxes"], payload["traitFamilies"] = _traits_on_show(user_id, account)
+        except StillBuilding as wait:
+            # the page asks again by itself: left out without a word, a profile looked as though it shared no traits
+            payload["retryIn"] = wait.seconds
     if shows["areas"]:
         payload["areas"] = _areas_on_show(user_id)
     payload["history"] = [
@@ -313,6 +316,8 @@ def _traits_on_show(user_id: str, account: Dict[str, Any]) -> Tuple[List[Dict[st
                      "verified": bool(f.get("verified"))}
                     for f in insights.family_axes(axes)]
         return [shape(t) for t in insights.notable(axes)], [shape(a) for a in axes], families
+    except StillBuilding:
+        raise
     except Exception:
         logger.exception("could not build traits for a public profile")
         return [], [], []

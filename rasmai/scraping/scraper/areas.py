@@ -18,81 +18,47 @@ class AreaPages:
         tree = parse(html)
         base_url = get_maimai_base_url(region)
 
-        area_events: List[Dict[str, Any]] = []
-        for block in tree.css(".m_10.m_t_0.f_0"):
-            name_element = select_one(block, ".map_name_block_inner")
-            basic_block = select_one(block, ".basic_block")
-            image_element = select_one(block, "img.w_180")
-            if not name_element or not basic_block or not image_element:
-                continue
+        def read(blocks: Any) -> List[Dict[str, Any]]:
+            events: List[Dict[str, Any]] = []
+            for block in blocks:
+                name_element = select_one(block, ".map_name_block_inner")
+                basic_block = select_one(block, ".basic_block")
+                image_element = select_one(block, "img.w_180")
+                if not name_element or not basic_block or not image_element:
+                    continue
 
-            image_src = attr(image_element, "src")
-            image_url = image_src if image_src.startswith("http") else f"{base_url}{image_src}"
-            # the small line under the distance: "NEXT REWARD <n> Km" while travelling, "--" once every reward is
-            # taken, a first-play gift note before the first play, and nothing at all on the area being travelled
-            # when the site shows its running total instead
-            note_element = select_one(block, ".f_11")
-            reward_element = select_one(note_element, ".f_14") if note_element else None
-            reward_text = text(reward_element, " ") if reward_element else ""
-            state = "in_progress"
-            next_reward_distance: Optional[int] = None
-            if note_element is not None and reward_element is None:
-                state = "not_started"
-            elif reward_text == "--":
-                state = "completed"
-            elif reward_element is not None:
-                digits = re.sub(r"[^\d]", "", reward_text)
-                next_reward_distance = int(digits) if digits else None    # 0 means a reward is waiting at this distance
+                image_src = attr(image_element, "src")
+                # the small line under the distance: "NEXT REWARD <n> Km" while travelling, "--" once every reward is
+                # taken, a first-play gift note before the first play, and nothing at all on the area being travelled
+                # when the site shows its running total instead
+                note_element = select_one(block, ".f_11")
+                reward_element = select_one(note_element, ".f_14") if note_element else None
+                reward_text = text(reward_element, " ") if reward_element else ""
+                state = "in_progress"
+                next_reward_distance: Optional[int] = None
+                if note_element is not None and reward_element is None:
+                    state = "not_started"
+                elif reward_text == "--":
+                    state = "completed"
+                elif reward_element is not None:
+                    digits = re.sub(r"[^\d]", "", reward_text)
+                    next_reward_distance = int(digits) if digits else None    # 0 means a reward is waiting at this distance
 
-            area_events.append({
-                "name": text(name_element, " "),
-                "currentDistance": int(re.sub(r"[^\d]", "", text(basic_block, " ")) or "0"),
-                "nextRewardDistance": next_reward_distance,
-                "state": state,
-                "imageUrl": image_url,
-            })
+                events.append({
+                    "name": text(name_element, " "),
+                    "currentDistance": int(re.sub(r"[^\d]", "", text(basic_block, " ")) or "0"),
+                    "nextRewardDistance": next_reward_distance,
+                    "state": state,
+                    "imageUrl": image_src if image_src.startswith("http") else f"{base_url}{image_src}",
+                })
+                if "eventmap_container" in attr(block, "class").split():
+                    period_element = select_one(block, ".t_r.f_11.white")
+                    # the label reads "Event period：" on the international site and differently on Japan's; the
+                    # dates themselves are written the same way on both, so only they are matched
+                    events[-1]["eventPeriod"] = _period_bounds(text(period_element, " ")) if period_element else None
+            return events
 
-        event_area_events: List[Dict[str, Any]] = []
-        for block in tree.css(".eventmap_container"):
-            name_element = select_one(block, ".map_name_block_inner")
-            basic_block = select_one(block, ".basic_block")
-            image_element = select_one(block, "img.w_180")
-            if not name_element or not basic_block or not image_element:
-                continue
-
-            image_src = attr(image_element, "src")
-            image_url = image_src if image_src.startswith("http") else f"{base_url}{image_src}"
-            # the small line under the distance: "NEXT REWARD <n> Km" while travelling, "--" once every reward is
-            # taken, a first-play gift note before the first play, and nothing at all on the area being travelled
-            # when the site shows its running total instead
-            note_element = select_one(block, ".f_11")
-            reward_element = select_one(note_element, ".f_14") if note_element else None
-            reward_text = text(reward_element, " ") if reward_element else ""
-            state = "in_progress"
-            next_reward_distance: Optional[int] = None
-            if note_element is not None and reward_element is None:
-                state = "not_started"
-            elif reward_text == "--":
-                state = "completed"
-            elif reward_element is not None:
-                digits = re.sub(r"[^\d]", "", reward_text)
-                next_reward_distance = int(digits) if digits else None    # 0 means a reward is waiting at this distance
-
-            period_element = select_one(block, ".t_r.f_11.white")
-            # the label reads "Event period：" on the international site and differently on Japan's; the
-            # dates themselves are written the same way on both, so only they are matched
-            event_period = _period_bounds(text(period_element, " ")) if period_element else None
-
-            event_area_events.append({
-                "name": text(name_element, " "),
-                "currentDistance": int(re.sub(r"[^\d]", "", text(basic_block, " ")) or "0"),
-                "nextRewardDistance": next_reward_distance,
-                "state": state,
-                "imageUrl": image_url,
-                "eventPeriod": event_period,
-            })
-
-        return {"areaEvents": area_events, "eventAreaEvents": event_area_events}
+        return {"areaEvents": read(tree.css(".m_10.m_t_0.f_0")), "eventAreaEvents": read(tree.css(".eventmap_container"))}
 
     def _parse_official_ended_events(self, html: str, region: str) -> List[Dict[str, Any]]:
         """The Event Area Ended page: each past event's name, its dates and its banner; the site keeps no distance for them.

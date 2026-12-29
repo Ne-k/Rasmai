@@ -4,10 +4,22 @@ from pathlib import Path
 from typing import Dict, Any
 import base64
 import json
+import os
+import threading
 
 from rasmai.config import DEBUG_EXPORT_DIR
 
 DEBUG_EXPORTS_KEPT = 40
+
+
+def write_whole(path: Path, body: bytes) -> None:
+    """Write a file so that nobody ever reads half of it: beside it first, then swapped in."""
+    part = path.with_name(f"{path.name}.{os.getpid()}-{threading.get_ident()}.part")
+    try:
+        part.write_bytes(body)
+        os.replace(part, path)
+    finally:
+        part.unlink(missing_ok=True)
 
 
 def instant(text: Any) -> float:

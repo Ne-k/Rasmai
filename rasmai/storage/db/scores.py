@@ -327,7 +327,7 @@ def load_recorded_plays(user_id: str, official: bool = False) -> List[Dict[str, 
     connection = get_database_connection()
     try:
         rows = connection.execute(
-            "SELECT chart_key, played_at, achievement, source FROM chart_scores WHERE user_id = ? AND third_party <= ? ORDER BY chart_key, played_at",
+            "SELECT chart_key, played_at, achievement, source, track FROM chart_scores WHERE user_id = ? AND third_party <= ? ORDER BY chart_key, played_at",
             (user_id, 0 if official else 1),
         ).fetchall()
     finally:
@@ -339,7 +339,7 @@ def load_recorded_plays(user_id: str, official: bool = False) -> List[Dict[str, 
         key = str(row["chart_key"])
         achievement = float(row["achievement"])
         if row["source"] == "play":
-            out.append({"key": key, "played_at": row["played_at"], "achievement": achievement,
+            out.append({"key": key, "played_at": row["played_at"], "achievement": achievement, "track": int(row["track"] or 0),
                         "best_before": best_so_far.get(key, 0.0)})
         best_so_far[key] = max(best_so_far.get(key, 0.0), achievement)
     return out

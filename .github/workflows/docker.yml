@@ -1,9 +1,11 @@
 name: Build images
 
 on:
-  push:
+  # after the checks on main, and only when they passed: the server pulls whatever is published here
+  workflow_run:
+    workflows: [Checks]
+    types: [completed]
     branches: [main]
-    paths-ignore: ["**.md", "brand/**"]
   workflow_dispatch:
 
 concurrency:
@@ -12,6 +14,7 @@ concurrency:
 
 jobs:
   build:
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -26,6 +29,8 @@ jobs:
             image: ghcr.io/${{ github.repository_owner }}/rasmai-web
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}      # the commit that was checked, whatever has landed since
 
       - uses: docker/setup-qemu-action@v4
         with:
@@ -43,6 +48,7 @@ jobs:
         uses: docker/metadata-action@v6
         with:
           images: ${{ matrix.image }}
+          context: git      # tags the commit checked out rather than the newest on main
           tags: |
             type=raw,value=latest
             type=sha,format=short

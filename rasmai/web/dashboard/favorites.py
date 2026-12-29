@@ -22,6 +22,30 @@ def _refused(status: int, code: str, message: str, **more: Any) -> Tuple[int, Di
     return status, {"ok": False, "error": code, "message": message, **more}
 
 
+def read_failed(error: Exception, what: str, user_id: str) -> Tuple[int, Dict[str, Any]]:
+    """The answer for a press DX NET did not carry out: link again, try again, or what went wrong. Called while the error is handled.
+
+    :param error: What the read or the save raised.
+    :type error: Exception
+    :param what: What was asked for, ``"favorites"`` or ``"friends"``.
+    :type what: str
+    :param user_id: The signed-in person's id.
+    :type user_id: str
+    :rtype: Tuple[int, Dict[str, Any]]
+    """
+    from rasmai.errors import expected, report
+    if isinstance(error, SessionRejected):
+        logger.info("%s failed: SessionRejected", what)
+        return _refused(409, "relink", "maimai DX NET no longer takes your saved sign-in. Link your maimai account again, then try once more.")
+    if isinstance(error, (SignedOutMidRead, favorites.SaveInFlight)):
+        logger.info("%s failed: %s", what, type(error).__name__)
+        return _refused(409, "try_again", public_reason(error))
+    if expected(error):
+        logger.info("%s failed: %s", what, type(error).__name__)
+        return _refused(502, "failed", f"Couldn't reach your {what}: {public_reason(error)}")
+    return _refused(502, "failed", f"Couldn't reach your {what}.", errorId=report(error, f"{what} failed", {"User": user_id}))
+
+
 def favorites_change(user_id: str, body: Dict[str, Any]) -> Tuple[int, Dict[str, Any]]:
     """One press of a favorites button on the dashboard: read the player's favorites on DX NET, or change them the way the
     Discord buttons do. Nothing calls this but a press, and nothing it reads is kept.
@@ -68,21 +92,11 @@ def favorites_change(user_id: str, body: Dict[str, Any]) -> Tuple[int, Dict[str,
     except FavoritesUnconfirmed as error:
         logger.info("favorites failed: unconfirmed after %s", type(error.__cause__).__name__)
         return _refused(409, "unconfirmed", str(error), before=error.before)
-    except SessionRejected:
-        logger.info("favorites failed: SessionRejected")
-        return _refused(409, "relink", "maimai DX NET no longer takes your saved sign-in. Link your maimai account again, then try once more.")
-    except (SignedOutMidRead, favorites.SaveInFlight) as error:
-        logger.info("favorites failed: %s", type(error).__name__)
-        return _refused(409, "try_again", public_reason(error))
     except FavoritesPageChanged as error:
         logger.info("favorites failed: FavoritesPageChanged")
         return _refused(409, "page_changed", str(error))
     except Exception as error:
-        from rasmai.errors import expected, report
-        if expected(error):
-            logger.info("favorites failed: %s", type(error).__name__)
-            return _refused(502, "failed", f"Couldn't reach your favorites: {public_reason(error)}")
-        return _refused(502, "failed", "Couldn't reach your favorites.", errorId=report(error, "favorites failed", {"User": user_id}))
+        return read_failed(error, "favorites", user_id)
     ticked = [song for song in done.page if song.checked]
     added = set(favorites_added(user_id))
     if action == "toggle":

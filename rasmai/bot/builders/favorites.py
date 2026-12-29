@@ -10,6 +10,7 @@ import discord
 
 from rasmai.bot.core import try_render
 from rasmai.bot.state.cache import cache_get
+from rasmai.bot.state.reads import running
 from rasmai.bot.state.snapshots import snapshot_charts
 from rasmai.bot.ui import cards, palette
 from rasmai.bot.ui.formatting import TIER_SHORT, today
@@ -53,34 +54,41 @@ _locks: Dict[str, threading.Lock] = {}
 
 
 class SaveInFlight(ValueError):
-    """A save for this player is still running, so this one was refused before anything was read or sent."""
+    """A save or a full read for this player is still running, so this press was refused before anything was read or sent."""
+
+
+def sign_in(user_id: str, pages: Any, what: str) -> Tuple[Any, str]:
+    """Sign `pages` in to DX NET with the player's saved sign-in, and say which region it is for. ``what`` is the feature asking."""
+    account = get_connected_account(user_id, False)
+    if not account or not account.get("token"):
+        raise ValueError(f"{what} need a maimai DX NET sign-in. Run `/login` to link one.")
+    if running(user_id) is not None:
+        # an international account holds one sign-in at a time, so this one would sign that read out part way
+        raise SaveInFlight("Rasmai is reading your scores right now. Try again once that's done.")
+    region = str(account.get("region") or "intl")
+    try:
+        pages.fetch_official_player_profile(str(account["token"]), region)
+    except SessionRejected:
+        mark_session_expired(user_id, token=str(account["token"]))
+        raise
+    return pages, region
 
 
 def _open(user_id: str) -> Tuple[FavoritePages, str]:
     """Sign in to DX NET for a player who agreed to the favorites feature. Nobody else's sign-in is used for it."""
     if not favorites_agreed(user_id):
         raise ValueError("Favorites are off for this account.")
-    account = get_connected_account(user_id, False)
-    if not account or not account.get("token"):
-        raise ValueError("Favorites need a maimai DX NET sign-in. Run `/login` to link one.")
-    region = str(account.get("region") or "intl")
-    pages = FavoritePages()
-    try:
-        pages.fetch_official_player_profile(str(account["token"]), region)
-    except SessionRejected:
-        mark_session_expired(user_id)
-        raise
-    return pages, region
+    return sign_in(user_id, FavoritePages(), "Favorites")
 
 
-def _signed_in(user_id: str, work: Callable[[FavoritePages, str], FavoriteChange]) -> FavoriteChange:
+def signed_in(opened: Callable[[], Tuple[Any, str]], work: Callable[[Any, str], Any]) -> Any:
     """Run `work` on a fresh sign-in, and once more on another when DX NET signs the first out before anything was sent."""
-    pages, region = _open(user_id)
+    pages, region = opened()
     try:
         return work(pages, region)
     except (SessionRejected, SignedOutMidRead):
         pass
-    pages, region = _open(user_id)
+    pages, region = opened()
     try:
         return work(pages, region)
     except SessionRejected as error:
@@ -95,7 +103,7 @@ def save(user_id: str, choose: Choose) -> FavoriteChange:
     if not lock.acquire(blocking=False):
         raise SaveInFlight("Rasmai is still saving your last favorites change. Try again in a moment.")
     try:
-        change = _signed_in(user_id, lambda pages, region: pages.change_favorites(region, choose))
+        change = signed_in(lambda: _open(user_id), lambda pages, region: pages.change_favorites(region, choose))
         favorites_keep(user_id, [song.song for song in change.page if song.checked], change.added)
     finally:
         lock.release()
@@ -351,7 +359,7 @@ async def _show(interaction: discord.Interaction, owner_id: int, choose=lambda p
         box = cards.image(cards.add(cards.card(palette.PLAYER, "Favorites on DX NET", read_note(len(board.songs))), discord.ui.Separator(), lost),
                           *files)
     view = FavoritesView(owner_id, board.added, box)
-    view.message = await cards.edit(interaction, files, view)
+    await cards.edit(interaction, files, view)
 
 
 class FavoritesAgreeView(OwnerOnlyLayout):
@@ -444,7 +452,7 @@ async def open_favorites(interaction: discord.Interaction) -> None:
     if not await asyncio.to_thread(favorites_agreed, user_id):
         again = await asyncio.to_thread(favorites_agreement, user_id)
         view = FavoritesAgreeView(interaction.user.id, bool(again))
-        view.message = await cards.edit(interaction, [], view)
+        await cards.edit(interaction, [], view)
         return
     await _show(interaction, interaction.user.id)
 

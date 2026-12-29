@@ -434,7 +434,6 @@ html[data-standalone] .masthead-nav a.tag[href="/invite"] { display: none; }
 
 /* whatever the site has been told to say: one band above everything, on every page, until it is closed */
 .movebar { --band: var(--pink); --band-edge: var(--pink-edge); position: relative; display: flex; gap: 10px; align-items: center; justify-content: center; padding: 9px 42px; border-bottom: 2px solid var(--band-edge); background: color-mix(in srgb, var(--band) 16%, var(--paper)); color: var(--ink); font-size: 14px; line-height: 1.4; }
-.movebar.tone-info { --band: var(--cyan); --band-edge: color-mix(in srgb, var(--cyan) 72%, #000); }
 .movebar.tone-warning { --band: var(--gold); --band-edge: var(--gold-edge); }
 .movebar-lamp { position: absolute; left: 16px; top: 50%; transform: translateY(-50%); width: 10px; height: 10px; border-radius: 50%; background: var(--band); border: 2px solid var(--band-edge); animation: throb 1.6s ease-in-out infinite; }
 .movebar-text a { color: var(--ink); font-weight: 700; }

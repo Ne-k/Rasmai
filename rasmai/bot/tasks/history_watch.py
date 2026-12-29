@@ -1,14 +1,15 @@
 from datetime import datetime, timedelta
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 import asyncio
 import logging
+import math
 
 import discord
 from rasmai.bot.ui import cards, palette
 
 from rasmai.bot.tasks.presence import maintenance_at
 from rasmai.bot.state.cache import forget_analysis
-from rasmai.bot.state.forget import swept_if_deleted
+from rasmai.bot.state.forget import Relinked, stop_if_relinked, swept_if_deleted
 from rasmai.bot.state.prefs import get_prefs
 from rasmai.bot.state.snapshots import collect_judgements, play_rows, split_shared_titles, store_recent, store_scores
 from rasmai.bot.ui.formatting import chart_link, stamp
@@ -25,7 +26,8 @@ logger = logging.getLogger(__name__)
 
 TICK = 15 * 60                    # seconds between looks at the due list
 READ_EVERY = timedelta(hours=20)  # one quiet read per opted-in account per day
-PER_TICK = 4                      # accounts read per tick, so a big user base spreads over the day
+PER_TICK = 4                      # accounts read per tick at least, so a small user base spreads over the day
+CLEAR_IN = 8                      # and with many waiting, enough that all of them are read within this many ticks
 PAUSE_BETWEEN = 20                # seconds between two quiet reads
 
 
@@ -51,6 +53,7 @@ class HistoryWatch:
         analyzer = MaimaiRatingAnalyzer()
         analyzer.stored_details = judgement_pages(user_id)
         player, plays = analyzer.fetch_official_check(str(account["token"]), region, with_areas=False)
+        stop_if_relinked(user_id, str(account["token"]))
         mark_session_working(user_id)
         rows = play_rows(analyzer, plays)
         split_shared_titles(user_id, analyzer)
@@ -110,7 +113,8 @@ class HistoryWatch:
             region = str(account.get("region") or "intl")
             return not maintenance_at(region=region).active and (reachable or region != PRESENCE_REGION)
 
-        due: List[Dict[str, Any]] = [account for account in quiet_reads_due(READ_EVERY) if readable(account)][:PER_TICK]
+        waiting = [account for account in await asyncio.to_thread(quiet_reads_due, READ_EVERY) if readable(account)]
+        due: List[Dict[str, Any]] = waiting[:max(PER_TICK, math.ceil(len(waiting) / CLEAR_IN))]
         if not due:
             return
         for account in due:
@@ -127,12 +131,17 @@ class HistoryWatch:
                     forget_analysis(user_id)     # the cached one predates these plays
                 logger.info("history: quiet read for %s added %d play(s)", user_id, found["added"])
                 await self._note(user_id, found)
+            except Relinked:
+                logger.info("history: %s linked again during the quiet read; the new account is read next time", user_id)
             except SessionRejected as error:
                 if await asyncio.to_thread(swept_if_deleted, user_id):
                     continue
+                linked = await asyncio.to_thread(get_connected_account, user_id, False)
+                if linked and linked.get("token") != account.get("token"):
+                    continue        # the sign-in refused is no longer the one stored
                 previous = quiet_read_status(user_id)
                 quiet_read_done(user_id, 0, public_reason(error))
-                mark_session_expired(user_id)
+                mark_session_expired(user_id, token=str(account["token"]))
                 logger.info("history: %s needs /login again (%s)", user_id, public_reason(error))
                 # the first failure after a run of good reads gets a card; a link that stays dead is not nagged about daily
                 if not (previous or {}).get("error"):
@@ -184,17 +193,20 @@ def describe_quiet_read(row: Optional[Dict[str, Any]]) -> str:
     return f"last read {when}, {int(row.get('plays_added') or 0)} new play(s)"
 
 
-_titles: Dict[str, str] = {}
+_titles: Tuple[Any, Dict[str, str]] = (None, {})
 
 
 def _title_lookup() -> Dict[str, str]:
     """Database titles by their casefolded name, to print a chart key's song the way the game spells it."""
-    if not _titles:
-        try:
-            from rasmai.bot.builders.charts.index import shared_index
-            index = shared_index()
+    global _titles
+    try:
+        from rasmai.bot.builders.charts.index import shared_index
+        index = shared_index()
+        if _titles[0] != index.stamp:      # the daily update brings new songs in a new index
+            found: Dict[str, str] = {}
             for chart in index.values():
-                _titles.setdefault(index.own_name(chart) or str(chart.title).casefold(), str(chart.title))
-        except Exception:
-            logger.exception("title lookup failed")
-    return _titles
+                found.setdefault(index.own_name(chart) or str(chart.title).casefold(), str(chart.title))
+            _titles = (index.stamp, found)
+    except Exception:
+        logger.exception("title lookup failed")
+    return _titles[1]

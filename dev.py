@@ -1,6 +1,7 @@
 from pathlib import Path
 import argparse
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -57,7 +58,7 @@ def setup(args) -> None:
     env_file = ROOT / ".env"
     if not env_file.exists():
         sample = (ROOT / ".env.example").read_text(encoding="utf-8")
-        sample = sample.replace("MAIMAI_PUBLIC_URL=", "MAIMAI_PUBLIC_URL=http://localhost:3000")
+        sample = re.sub(r"(?m)^MAIMAI_PUBLIC_URL=.*$", "MAIMAI_PUBLIC_URL=http://localhost:3000", sample)
         env_file.write_text(sample + "\nMAIMAI_DEBUG=true\nMAIMAI_DEBUG_EXPORT_JSON=true\n", encoding="utf-8")
         print("Wrote .env from .env.example. Put your DISCORD_TOKEN in it before running the bot.")
 

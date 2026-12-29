@@ -27,3 +27,6 @@ from rasmai.images.pages.plates import (  # noqa: F401
 from rasmai.images.pages.favorites import (  # noqa: F401
     favorites_image_html,
 )
+from rasmai.images.pages.friends import (  # noqa: F401
+    chart_friends_image_html, found_scores_image_html,
+)

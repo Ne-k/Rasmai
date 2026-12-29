@@ -278,6 +278,9 @@ async def edit(interaction: discord.Interaction, files: Optional[Sequence[discor
     # a mention in a card's text pings, which one in an embed never did
     message = await interaction.edit_original_response(content=None, embed=None, attachments=list(files or []), view=view,
                                                        allowed_mentions=discord.AllowedMentions.none())
+    if view is not None:
+        # the newest press's copy of the message: an edit through an older one stops working fifteen minutes after its own press
+        view.message = message
     pressed = PRESSED.get()
     # a view whose card was replaced is stopped, or its timeout would draw its old card back over the new one
     if pressed is not None and pressed is not view and interaction.message is not None and message.id == interaction.message.id:

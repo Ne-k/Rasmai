@@ -564,7 +564,7 @@ def _seam_addresses():
             problems.append(f"the site proxies {target} and the bot dispatches no such path")
 
     # writes are allow-listed on both sides, and a list that drifts is a form that stops working
-    allowed = re.search(r"\[((?:\"[a-z/-]+\",?\s*)+)\]\.includes\(path\)", web)
+    allowed = re.search(r"const WRITES: Record<string, number> = \{(.*?)\n\};", web, re.S)
     # what handle_post lets through its gate, not every path its source mentions: beta feedback had a
     # branch of its own and was still turned away as not found, because the gate never listed it
     from rasmai.web.dashboard import routes as route_table
@@ -572,7 +572,7 @@ def _seam_addresses():
     if not allowed:
         problems.append("the site no longer allow-lists which writes under /api/me it will forward")
     else:
-        site_posts = set(re.findall(r'"([a-z/-]+)"', allowed.group(1)))
+        site_posts = set(re.findall(r'^\s*"?([a-z/-]+)"?: ', allowed.group(1), re.M))
         # a site route can post to the bot directly, as /auth/kamaitachi does
         direct = set(re.findall(r'internal\(\s*[`"]/internal/me/([a-z/-]+)', web))
         for name in sorted(site_posts - posts):
@@ -2899,7 +2899,7 @@ def _favorites_page():
         problems.append("the dashboard's favorites section does not link the privacy page, or does not send back the wording's version it was given")
     used = set(re.findall(r'\bt(?:\.rich)?\("(\w+)"', section))
     route = (web / "app" / "api" / "me" / "[...rest]" / "route.ts").read_text(encoding="utf-8")
-    if '"favorites", "favorites/change",' not in route or 'path === "favorites/change" ||' not in route:
+    if '"favorites/change": 8192,' not in route:
         problems.append("the site does not forward /api/me/favorites/change, or drops its body")
     callers = [path.name for path in (web / "components").rglob("*.ts*") if "/api/me/favorites/change" in path.read_text(encoding="utf-8")]
     # every read and save goes through `press`, which only a button's onClick calls
@@ -2994,9 +2994,9 @@ def _site_request_bodies():
             if re.search(r"\b(request|req)\.(text|json|formData|arrayBuffer|blob)\(\)", path.read_text(encoding="utf-8")):
                 problems.append(f"{path.relative_to(web).as_posix()} reads a request body without a byte limit")
     me = (web / "app" / "api" / "me" / "[...rest]" / "route.ts").read_text(encoding="utf-8")
-    if "Infinity" in me or me.count("await readText(request, ") != 2:
+    if "Infinity" in me or me.count("await readText(request, WRITES[path])") != 1 or me.count("readText(request") != 1:
         problems.append("an /api/me path reads its body with no finite limit")
-    if me.count('!body || typeof body !== "object" || Array.isArray(body)') != 2:
+    if me.count('!body || typeof body !== "object" || Array.isArray(body)') != 1:
         problems.append("/api/me forwards a JSON body that is not an object")
     login = (web / "app" / "api" / "login" / "route.ts").read_text(encoding="utf-8")
     if not 0 < login.find("apiLimiter.allow(client)") < login.find("await parseBody(request)"):

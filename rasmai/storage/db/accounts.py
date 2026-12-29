@@ -451,7 +451,7 @@ def account_by_share_slug(slug: str) -> Optional[Dict[str, Any]]:
     return get_connected_account(str(row["user_id"])) if row else None
 
 
-def mark_session_expired(user_id: str, when: str = "") -> None:
+def mark_session_expired(user_id: str, when: str = "", token: str = "") -> None:
     """Record that maimai DX NET refused the saved sign-in, so the site can say so before the next read.
 
     The next successful ``/login`` clears it, because the upsert writes the column back to empty.
@@ -460,10 +460,17 @@ def mark_session_expired(user_id: str, when: str = "") -> None:
     :type user_id: str
     :param when: When it was refused, ISO 8601; now by default.
     :type when: str
+    :param token: The sign-in that was refused; a newer one stored since is left alone. "" marks whichever is stored.
+    :type token: str
     """
     connection = get_database_connection()
     try:
         with connection:
+            connection.execute("BEGIN IMMEDIATE")
+            if token:
+                row = connection.execute("SELECT token FROM connected_accounts WHERE user_id = ?", (user_id,)).fetchone()
+                if row is None or decrypt_token(str(row["token"] or ""), user_id) != token:
+                    return
             connection.execute(
                 "UPDATE connected_accounts SET session_expired = ? WHERE user_id = ? AND session_expired = ''",
                 (when or datetime.now().isoformat(timespec="seconds"), user_id),
@@ -524,6 +531,7 @@ def _erase(connection: Any, user_id: str, keep_if: Optional[Any] = None, keep: T
     """
     connection.execute("PRAGMA secure_delete = ON")
     with connection:
+        connection.execute("BEGIN IMMEDIATE")
         if keep_if is not None and keep_if(connection):
             return False
         deleted = _delete_account_rows(connection, user_id, keep)

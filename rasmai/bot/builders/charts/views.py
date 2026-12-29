@@ -69,8 +69,6 @@ class SongDetailsView(OwnerOnlyLayout):
                 await interaction.followup.send(f"Couldn't open that chart: {public_reason(error)}", ephemeral=True)
                 return
             await cards.edit(interaction, files, view)
-            if view is not None:
-                view.message = self.message
         return callback
 
 
@@ -106,7 +104,9 @@ class SongView(OwnerOnlyLayout):
         toggle.callback = self._toggle
         overview = discord.ui.Button(label="Song", style=discord.ButtonStyle.secondary)
         overview.callback = self._overview
-        self.actions: List[discord.ui.Item] = [toggle, overview]
+        friends = discord.ui.Button(label="Rival scores", style=discord.ButtonStyle.secondary)
+        friends.callback = self._friends(refs[page])
+        self.actions: List[discord.ui.Item] = [toggle, overview, friends]
         if last_play:
             # the chart's newest run on the recent list: judgements, timing, what each note type cost
             recent = discord.ui.Button(label="Last play", style=discord.ButtonStyle.secondary)
@@ -120,7 +120,7 @@ class SongView(OwnerOnlyLayout):
         # full_video = full_video_button(refs[page])
         # if full_video is not None:
         #     self.actions.append(full_video)
-        # the video and the favorite open from one menu, the least pressed of the row, which leaves it a place for Preview
+        # the video and the favorite open from one menu, the least pressed of the row
         self.more = OverflowMenu(MenuAction.of(video_button(refs[page], self.videos, both_types)),
                                  MenuAction.of(favorite_button(owner_id, region, title, refs[page].genre)))
         self.actions.append(self.more)
@@ -148,8 +148,6 @@ class SongView(OwnerOnlyLayout):
             await interaction.followup.send(f"Couldn't open the song: {public_reason(error)}", ephemeral=True)
             return
         await cards.edit(interaction, files, view)
-        if view is not None:
-            view.message = self.message
 
     async def _show(self, interaction: discord.Interaction, page: int, history: bool) -> None:
         from rasmai.bot.state.cache import cache_get
@@ -165,8 +163,6 @@ class SongView(OwnerOnlyLayout):
             await interaction.followup.send(f"Couldn't open that chart: {public_reason(error)}", ephemeral=True)
             return
         await cards.edit(interaction, files, view)
-        if view is not None:
-            view.message = self.message
 
     def _switcher(self, page: int):
         async def callback(interaction: discord.Interaction) -> None:
@@ -189,8 +185,14 @@ class SongView(OwnerOnlyLayout):
                 await play_failed(interaction, self.owner_id, error, "last play button failed")
                 return
             await cards.edit(interaction, files, view)
-            if view is not None:
-                view.message = self.message
+        return callback
+
+    def _friends(self, ref: ChartRef):
+        async def callback(interaction: discord.Interaction) -> None:
+            from rasmai.bot.builders.friends import show_chart_friends
+            # friends' scores are the player's alone to see, so they come as a new private message, not on this one
+            await interaction.response.defer(ephemeral=True, thinking=True)
+            await show_chart_friends(interaction, self.owner_id, self.title, ref)
         return callback
 
     async def _toggle(self, interaction: discord.Interaction) -> None:

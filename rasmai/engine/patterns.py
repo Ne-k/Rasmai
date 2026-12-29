@@ -77,7 +77,8 @@ def catalogue(index: Any) -> List[Dict[str, Any]]:
             "read": bool(meta[key].get("read"))}
            for key, n in counts.items()]
     out.sort(key=lambda item: (not item["community"], -item["charts"], item["tag"]))
-    _catalogue_memo.clear()          # one index at a time; a rebuilt database gets a fresh count
+    while len(_catalogue_memo) >= 8:          # the shared index and a few players' own; the oldest goes first
+        _catalogue_memo.pop(next(iter(_catalogue_memo)), None)
     _catalogue_memo[stamp] = out
     return out
 
@@ -141,11 +142,11 @@ def charts_with(index: Any, tag: str, level: Optional[str] = None, difficulty: O
     for chart in index.values():
         if chart.difficulty not in DIFFICULTY_ORDER or not index.playable(chart):
             continue
-        if not any(item["key"] == tag for item in tags_for(chart)):
-            continue
         if span and not (span[0] - 1e-9 <= chart.constant <= span[1] + 1e-9):
             continue
         if difficulty and chart.difficulty != difficulty:
+            continue
+        if not any(item["key"] == tag for item in tags_for(chart)):      # the dear test, so last
             continue
         out.append(chart)
     out.sort(key=lambda c: (-c.constant, c.title.casefold()))

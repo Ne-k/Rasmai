@@ -964,7 +964,7 @@ async def build_x_post(session: aiohttp.ClientSession, source: Source, item: Fee
     and ``media`` is asked for."""
     images = [url for url in media_urls(item.description) if trusted(url)]
     videos: List[bytes] = []
-    wanted_video = any("amplify_video_thumb" in url or "/tweet_video_thumb/" in url for url in images)
+    wanted_video = any(re.search(r"(amplify|ext_tw|/tweet)_video_thumb", url) for url in images)
     if wanted_video and media:
         mp4 = await syndication_video(session, item.id)
         data = await video_bytes(mp4[0]) if mp4 else None

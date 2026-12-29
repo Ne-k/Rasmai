@@ -101,7 +101,7 @@ def generate_poster_html(recommendations: List[Recommendation], player_name: str
     picks = ""
     for position, rec in enumerate(featured, 1):
         label, ink = tier(rec.difficulty_type)
-        now = "never played" if rec.is_unplayed else f"now {rec.current_accuracy:.2f}% {rank_mark(rec.current_rank)}"
+        now = "never played" if rec.is_unplayed else f"now {rec.current_accuracy:.4f}% {rank_mark(rec.current_rank)}"
         picks += f"""
         <div class="track an-big" style="--tier:{ink};">
           {stub(position, rec.difficulty_type, rec.difficulty, rec.potential_gain)}
@@ -207,7 +207,7 @@ def generate_poster_html(recommendations: List[Recommendation], player_name: str
     if near:
         items = "".join(
             f'<div class="track an-near" style="--tier:{tier(r.difficulty_type)[1]}"><div class="track-stub">{tier_mark(r.difficulty_type)}</div>'
-            f'<div class="an-near-body"><b>{_esc(r.song)}</b><span>{"" if top else "reach "}<em>{r.required_accuracy:.2f}%</em></span></div></div>'
+            f'<div class="an-near-body"><b>{_esc(r.song)}</b><span>{"" if top else "reach "}<em>{r.required_accuracy:.4f}%</em></span></div></div>'
             for r in near)
         # beside the picks the near list sits two across in their height, leaving the rows below to the board
         outside = panel("purple run" + (" an-outside" if top else ""), "Just outside your best 50",
@@ -261,7 +261,11 @@ async def _get_browser():
             return browser
         await _drop_browser()
         playwright = await async_playwright().start()
-        browser = await _launch(playwright)
+        try:
+            browser = await _launch(playwright)
+        except BaseException:
+            await playwright.stop()      # its driver process would otherwise stay behind for every failed launch
+            raise
         _browser_state["playwright"], _browser_state["browser"] = playwright, browser
         return browser
 

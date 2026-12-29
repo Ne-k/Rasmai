@@ -451,6 +451,27 @@
   .sc-rung small { font-size: 15px; font-weight: 700; color: var(--ink); }
   .track.sc-near:has(> .track-body > .track-jacket) .track-score small { font-size: 17px; }
   .sc-near .sc-next { display: grid; gap: 3px; }
+  /* /friends and /scores say more in words on a tile, so its text is larger, to be read in Discord's small preview */
+  .track.fr-tile:has(> .track-body > .track-jacket) .track-name b { font-size: 20px; }
+  .track.fr-tile:has(> .track-body > .track-jacket) .track-score > b { font-size: 30px; }
+  .track.fr-tile:has(> .track-body > .track-jacket) .track-score small { font-size: 19px; color: var(--ink); }
+  .track.fr-tile:has(> .track-body > .track-jacket) .track-stub > strong { font-size: 38px; }
+  .track.fr-tile:has(> .track-body > .track-jacket) .track-stub > small { font-size: 20px; }
+  /* friends on one chart: the jacket beside a row for each player */
+  .fb { display: flex; gap: 32px; align-items: flex-start; }
+  .fb-chart { flex: 0 0 400px; }
+  .fb-chart .fb-jacket { display: block; width: 400px; height: 400px; object-fit: cover; border: 6px solid var(--tier); }
+  .fb-chart p { display: flex; align-items: center; gap: 14px; margin: 14px 0 0; font-size: 40px; }
+  .fb ol { flex: 1; min-width: 0; margin: 0; padding: 0; list-style: none; }
+  .fb li { display: flex; align-items: center; gap: 22px; padding: 12px 18px; border-bottom: 2px solid var(--ink); }
+  .fb li:last-child { border-bottom: 0; }
+  .fb li.you { background: var(--gold); color: var(--on-bright); }
+  .fb li > b { flex: 0 0 48px; font-size: 34px; }
+  .fb-name { flex: 1; min-width: 0; font-size: 32px; font-weight: 800; overflow-wrap: anywhere; }
+  .fb-marks { display: flex; gap: 8px; align-items: center; font-size: 26px; }
+  .fb-score { flex: 0 0 300px; text-align: right; }
+  .fb-score strong { display: block; font-size: 40px; line-height: 1.1; }
+  .fb-score small { font-size: 22px; font-weight: 700; }
   .sc-near .stars { font-size: 15px; line-height: 1; }
   /* the game's stars are one picture each, so now and next stand side by side */
   .sc-near .sc-next:has(.mk) { display: flex; align-items: center; gap: 6px; }

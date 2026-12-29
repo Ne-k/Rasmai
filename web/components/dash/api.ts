@@ -35,6 +35,31 @@ export type FavoritesAnswer = {
   lost?: string[];
 };
 
+/** A friend on maimai DX NET, by the number DX NET gives them. */
+export type Friend = { idx: string; name: string; rating: number; favorite: boolean };
+
+/** A friend's score on one chart; `mine` is null where the player has none, and `constant` 0 for a chart the database lacks. */
+export type FriendScore = {
+  title: string;
+  chart_type: string;
+  difficulty: string;
+  level: string;
+  constant: number;
+  cover: string;
+  theirs: number;
+  mine: number | null;
+  rank: string;
+  rating: number;
+  fc: string;
+  fs: string;
+};
+
+/** One player's score on a chart, beside their friends'. */
+export type FriendStanding = { name: string; favorite: boolean; you: boolean; score: number; rank: string; fc: string; fs: string };
+
+/** Friends' scores on one chart: `without` names the friends read who have none, and `read` of the `friends` were asked about so far. */
+export type ChartFriends = { rows: FriendStanding[]; without: string[]; read: number; friends: number };
+
 export type Sharing = {
   on: boolean;
   url: string;

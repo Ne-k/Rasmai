@@ -135,4 +135,4 @@ async def send_accounts_card(interaction: discord.Interaction) -> None:
     """
     await interaction.response.defer(ephemeral=True)
     view = AccountsCard(interaction.user.id, await asyncio.to_thread(accounts_held, str(interaction.user.id)))
-    view.message = await cards.edit(interaction, [], view)
+    await cards.edit(interaction, [], view)

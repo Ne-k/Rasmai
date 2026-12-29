@@ -92,6 +92,9 @@ function Judgements({ detail, achievement }: { detail: PlayDetail; achievement: 
   );
 }
 
+/** A day as local noon, so no time zone moves its label onto the day before. */
+const noon = (day: string) => new Date(`${day}T12:00:00`);
+
 export function Recent({ plays, total, onOpen }: { plays: RecentPlay[] | null; total: number; onOpen?: OpenChart }) {
   const t = useTranslations("recentTab");
   const c = useTranslations("cols");
@@ -123,13 +126,13 @@ export function Recent({ plays, total, onOpen }: { plays: RecentPlay[] | null; t
   return (
     <>
       <p className="hint">
-        {t("saved", { n: num(total), since: oldest ? new Date(oldest.day).toLocaleDateString(activeTag(), { day: "numeric", month: "short", year: "numeric" }) : t("linking") })}
+        {t("saved", { n: num(total), since: oldest ? noon(oldest.day).toLocaleDateString(activeTag(), { day: "numeric", month: "short", year: "numeric" }) : t("linking") })}
         {total > plays.length ? t("latest", { n: num(plays.length) }) : ""}{t("stay")}
       </p>
       {days.map(([d, group]) => (
         <section className="ledger" key={d}>
           <div className="ledger-head">
-            <Label>{new Date(d).toLocaleDateString(activeTag(), { weekday: "short", day: "numeric", month: "short", year: "numeric" })}</Label>
+            <Label>{noon(d).toLocaleDateString(activeTag(), { weekday: "short", day: "numeric", month: "short", year: "numeric" })}</Label>
             <span className="mono hint">
               {t("day", { n: group.length, bests: group.filter((p) => p.pb).length })}
             </span>

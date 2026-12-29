@@ -21,15 +21,8 @@ class SongInfo:
     is_value_chart: bool = False
     value_chart_reason: str = ""
     level: str = ""
-    s_rating: int = 0
-    s_plus_rating: int = 0
-    ss_rating: int = 0
-    ss_plus_rating: int = 0
-    sss_rating: int = 0
-    sss_plus_rating: int = 0
     cover_url: str = ""
     artist: str = ""
-    chart_constants: Dict = field(default_factory=dict)
     difficulty_type: str = ""
     chart_type: str = ""
     dx_score: int = 0
@@ -51,18 +44,10 @@ class PlayerInfo:
     fc_plus: int = 0
     clears: int = 0
     ap: int = 0
-    ap_plus: int = 0
     version_play_count: int = 0
-    new_songs_total: int = 0
-    new_songs_avg: int = 0
-    old_songs_total: int = 0
-    old_songs_avg: int = 0
     icon_url: str = ""
     avatar_base64: str = ""
-    player_id: str = ""
-    trophy: str = ""
     region: str = ""
-    game_version: str = ""
     stars: int = 0
     total_play_count: int = 0
     course_rank_url: str = ""

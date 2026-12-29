@@ -91,11 +91,12 @@ def generate_recommendations(
             if reach_gap > 2.0 * max(0.5, profile.consistency):
                 continue
             category = "near"
-            reason = f"needs {needed:.2f}% to enter your best-50"
+            reason = f"needs {needed:.4f}% to enter your best-50"
             # Ranked below every real gain, closest first.
             score = affinity * freshness / (1.0 + max(0.0, reach_gap))
 
         candidates.append(ScoredCandidate(
+            key=key,
             title=song.name,
             chart_type=chart_type,
             difficulty_type=difficulty_type,
@@ -169,8 +170,7 @@ def summarise(
     simulated = Best50(best50.new_pool.clone(), best50.old_pool.clone())
     reachable = 0
     for c in sorted(rating_moves, key=lambda c: -c.rating_gain):
-        key = (c.title.casefold(), c.chart_type, c.difficulty_type)
-        reachable += simulated.pool_for(c.is_new).apply(key, c.target_rating)
+        reachable += simulated.pool_for(c.is_new).apply(c.key, c.target_rating)
     quick_wins = [c for c in rating_moves if c.feasibility >= 0.5][:10]
     stretch = [c for c in rating_moves if c.feasibility < 0.5][:10]
     unplayed = [c for c in candidates if c.category == "unplayed"][:10]
@@ -191,7 +191,7 @@ def summarise(
         "ratingMoves": len(rating_moves),
         "playCountsKnown": sum(1 for v in profile.play_counts.values() if v >= 0),
         "nearMisses": [
-            {"title": c.title, "needs": round(c.required_accuracy, 2), "level": c.level}
+            {"title": c.title, "needs": round(c.required_accuracy, 4), "level": c.level}
             for c in near_misses
         ],
         # the chart itself, not only its title, so whatever shows these can say which difficulty and link to it

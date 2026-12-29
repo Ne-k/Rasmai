@@ -35,7 +35,7 @@ def entry_note(cached: CachedAnalysis, ref: ChartRef, song: Any) -> str:
         return "can't enter your best 50"
     if song is not None and float(song.accuracy or 0) >= need:
         return IN_BEST
-    return f"{need:.2f}% for best 50"
+    return f"{need:.4f}% for best 50"
 
 
 def _version_label(cached: Optional[CachedAnalysis], ref: Optional[ChartRef]) -> str:
@@ -113,8 +113,8 @@ def format_ladder(ladder: List[Dict[str, Any]]) -> str:
 
     :rtype: str
     """
-    lines = [f"{'RANK':<5} {'NEED':>7}  {'RATING':>6} {'GAIN':>5} {'ODDS':>5}"]
+    lines = [f"{'RANK':<5} {'NEED':>9}  {'RATING':>6} {'GAIN':>5} {'ODDS':>5}"]
     for step in ladder:
         gain = f"+{step['gain']}" if step["gain"] > 0 else "-"
-        lines.append(f"{step['rank']:<5} {step['need']:>6.2f}%  {step['rating']:>6} {gain:>5} {step['odds'] * 100:>4.0f}%")
+        lines.append(f"{step['rank']:<5} {step['need']:>8.4f}%  {step['rating']:>6} {gain:>5} {step['odds'] * 100:>4.0f}%")
     return "```\n" + "\n".join(lines) + "\n```"

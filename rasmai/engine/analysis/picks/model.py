@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from typing import Tuple
 
 MAX_UNPLAYED_PICKS = 6     # unplayed charts allowed among the picks; the New charts view is where the rest belong
 
@@ -41,3 +42,4 @@ class ScoredCandidate:
     reach_gap: float = 0.0           # how far that is beyond a realistic score
     plays: int = 0                   # how often the player has played this chart
     expected: float = 0.0            # what they score here when they try
+    key: Tuple[str, str, str] = ("", "", "")      # what the best 50 knows the chart by, which a shared title alone does not give

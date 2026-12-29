@@ -82,8 +82,6 @@ class RandomView(OwnerOnlyLayout):
         cached = cache_get(str(self.owner_id))
         _, files, view = await build_song(cached, self.title, self.page, self.owner_id)
         await cards.edit(interaction, files, view)
-        if view is not None:
-            view.message = self.message
 
     async def _again(self, interaction: discord.Interaction) -> None:
         from rasmai.bot.state.cache import cache_get
@@ -94,5 +92,3 @@ class RandomView(OwnerOnlyLayout):
             return
         _, files, view = await build_random(cached, self.owner_id, self.level, self.difficulty, self.unplayed)
         await cards.edit(interaction, files, view)
-        if view is not None:
-            view.message = self.message

@@ -148,7 +148,7 @@ def _song_refs(index: Any, title: str, cover: str = "") -> Tuple[str, List[Any]]
     return title, refs
 
 
-def chart_ref(title: str, chart_type: str, difficulty: str) -> Optional[Any]:
+def chart_ref(title: str, chart_type: str, difficulty: str, cached: Optional[CachedAnalysis] = None) -> Optional[Any]:
     """The one chart of a song with this type and tier, or None.
 
     :param title: The song title.
@@ -157,10 +157,12 @@ def chart_ref(title: str, chart_type: str, difficulty: str) -> Optional[Any]:
     :type chart_type: str
     :param difficulty: The difficulty tier, such as ``"master"``.
     :type difficulty: str
+    :param cached: The player's analysis, for the charts of their own region.
+    :type cached: Optional[CachedAnalysis]
     :rtype: Optional[Any]
     """
     from rasmai.bot.builders.charts import page_index
-    _title, refs = _song_refs(_lookup_index(None), title)
+    _title, refs = _song_refs(_lookup_index(cached), title)
     at = page_index(refs, chart_type, difficulty)
     return refs[at] if at is not None else None
 

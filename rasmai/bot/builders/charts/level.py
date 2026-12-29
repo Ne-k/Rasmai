@@ -139,4 +139,3 @@ class LevelView(PagedLayout):
             return
         _, files, view = await build_level(cached, self.owner_id, self.level, self.sort_menu.values[0], 0)
         await cards.edit(interaction, files, view)
-        view.message = self.message

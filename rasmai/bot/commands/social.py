@@ -8,10 +8,11 @@ from discord import app_commands
 from rasmai.bot.core import bot, heavy_cooldown, light_cooldown
 from rasmai.bot.state.prefs import NOTE_SPEEDS, TOUCH_SPEEDS, clean_speed, get_prefs, update_prefs
 from rasmai.bot.builders.results import run_simple_command
+from rasmai.bot.builders.charts import song_autocomplete
 from rasmai.bot.builders.social import build_compare, build_export, build_kamaitachi_export, build_leaderboard, settings_card
 from rasmai.security import public_reason
 from rasmai.storage.db import get_guild_settings, set_guild_settings
-from rasmai.bot.commands.choices import CHALLENGE_CHOICES, DIFFICULTY_CHOICES, EXPORT_CHOICES, LAYOUT_CHOICES, speed_autocomplete
+from rasmai.bot.commands.choices import CHALLENGE_CHOICES, DIFFICULTY_CHOICES, EXPORT_CHOICES, LAYOUT_CHOICES, level_autocomplete, speed_autocomplete
 
 logger = logging.getLogger(__name__)
 
@@ -21,6 +22,27 @@ logger = logging.getLogger(__name__)
 @app_commands.describe(user="Who to compare with")
 async def compare(interaction: discord.Interaction, user: discord.User):
     await run_simple_command(interaction, "Something went wrong comparing.", lambda cached: build_compare(cached, user))
+
+
+@bot.tree.command(name="friends", description="Your DX NET friends' scores beside yours, by level, difficulty or song")
+@heavy_cooldown
+@app_commands.describe(friend="Their name on DX NET, or part of it (leave empty to pick from your list)",
+                       level="Level like 13 or 13+, or a constant like 13.8", difficulty="Only this difficulty (default: Master, or all of a level)",
+                       song="Only songs matching this title")
+@app_commands.autocomplete(level=level_autocomplete, song=song_autocomplete)
+@app_commands.choices(difficulty=DIFFICULTY_CHOICES[:5])
+async def friends(interaction: discord.Interaction, friend: Optional[str] = None, level: Optional[str] = None,
+                  difficulty: Optional[app_commands.Choice[str]] = None, song: Optional[str] = None):
+    from rasmai.bot.builders.friends import open_friends, split_level
+    from rasmai.bot.builders.results.view import ensure_linked
+    chosen_level = (level or "").strip()
+    if split_level(chosen_level) is None:
+        await interaction.response.send_message(f"`{chosen_level[:12]}` is not a maimai level. Try one like `13` or `13+`, or a constant like `13.8`.", ephemeral=True)
+        return
+    # a friend shared their scores with the player and not with the channel, so only the player sees the reply
+    await interaction.response.defer(ephemeral=True)
+    if await ensure_linked(interaction):
+        await open_friends(interaction, friend or "", chosen_level, difficulty.value if difficulty else "", (song or "").strip())
 
 
 @bot.tree.command(name="leaderboard", description="Rating leaderboard for players in this server who opted in")
@@ -47,11 +69,6 @@ async def leaderboard(interaction: discord.Interaction):
         await cards.edit(interaction, [], cards.notice("", "Couldn't build the leaderboard.", f"-# Details: {public_reason(error)}"))
         return
     await cards.edit(interaction, files, view)
-    if hasattr(view, "message"):
-        try:
-            view.message = await interaction.original_response()
-        except discord.HTTPException:
-            pass
 
 
 @bot.tree.command(name="settings", description="Your defaults and who can see your scores")

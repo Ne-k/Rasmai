@@ -68,5 +68,19 @@ jobs:
 
       - run: npm ci --no-audit --no-fund
 
+      - name: Sign-in tests
+        run: npm test
+
       - name: Build
         run: npm run build
+
+  renderer:
+    name: Image renderer
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: rust/blitz
+    steps:
+      - uses: actions/checkout@v7
+
+      - run: cargo test --locked

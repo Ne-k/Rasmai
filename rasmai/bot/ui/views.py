@@ -141,8 +141,6 @@ class PagedLayout(OwnerOnlyLayout):
                 await interaction.followup.send(f"Couldn't turn the page: {public_reason(error)}", ephemeral=True)
                 return
             await cards.edit(interaction, files, view)
-            if view is not None:
-                view.message = self.message
         return callback
 
 
@@ -283,10 +281,12 @@ class DeleteAccountView(OwnerOnlyLayout):
                 pass
 
     async def _confirm(self, interaction: discord.Interaction) -> None:
-        delete_connected_account(str(self.owner_id))
-        forget_user(str(self.owner_id))
+        # the delete also rewrites the backup, which can outlast Discord's three seconds, and must not hold up the loop
+        await interaction.response.defer()
+        await asyncio.to_thread(delete_connected_account, str(self.owner_id))
+        await asyncio.to_thread(forget_user, str(self.owner_id))
         self._close("Disconnected. Your session key and cached data are gone.")
-        await interaction.response.edit_message(view=self)
+        await interaction.edit_original_response(view=self)
 
     async def _cancel(self, interaction: discord.Interaction) -> None:
         self._close("Kept. Nothing changed.")

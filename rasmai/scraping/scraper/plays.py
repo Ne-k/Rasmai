@@ -236,7 +236,9 @@ class PlaylogPages:
                 # A single bad idx (hidden rating-target songs use a different one)
                 # is remembered as a miss; a run of them means the session is gone.
                 for difficulty in scored.get((name.casefold(), chart_type), ()):
-                    results.setdefault((name.casefold(), chart_type, difficulty), PLAY_COUNT_UNKNOWN)
+                    key = (name.casefold(), chart_type, difficulty)
+                    if self.play_counts.get(key, PLAY_COUNT_UNKNOWN) < 0:      # a count already held outlives one failed page
+                        results.setdefault(key, PLAY_COUNT_UNKNOWN)
                 if consecutive_failures >= 3:
                     logger.warning(f"Play count fetch stopped at {name}: {error}")
                     break
@@ -250,7 +252,7 @@ class PlaylogPages:
                 results[(name.casefold(), chart_type, difficulty)] = plays
             for difficulty in scored.get((name.casefold(), chart_type), ()):
                 key = (name.casefold(), chart_type, difficulty)
-                if key not in results:
+                if key not in results and self.play_counts.get(key, PLAY_COUNT_UNKNOWN) < 0:
                     results[key] = PLAY_COUNT_UNKNOWN
                     misses += 1
             time.sleep(0.4)

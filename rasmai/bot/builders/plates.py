@@ -156,7 +156,6 @@ class PlatesView(OwnerOnlyLayout):
             return
         _, files, view = await build_plates(cached, self.owner_id, plate, goal, order or self.order)
         await cards.edit(interaction, files, view)
-        view.message = self.message
 
     def _picker(self, select: discord.ui.Select, plate: bool):
         async def callback(interaction: discord.Interaction) -> None:

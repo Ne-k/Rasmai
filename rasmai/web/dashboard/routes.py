@@ -13,7 +13,6 @@ from rasmai.storage.db import (
     account_exists, consume_kamaitachi_state, delete_connected_account, delete_form_feedback, get_connected_account, is_discord_id, is_web_id,
     issue_kamaitachi_state, score_servers, unfollow_kamaitachi,
 )
-from rasmai.bot.state import cohort
 from rasmai.bot.state.prefs import set_speeds
 from rasmai.bot.state.cache import cache_get, forget_analysis
 from rasmai.bot.state.forget import forget_user
@@ -49,7 +48,8 @@ WRITES = ("/internal/me/refresh", "/internal/me/unlink", "/internal/me/import", 
           "/internal/me/beta", "/internal/me/beta/feedback", "/internal/me/admin/update", "/internal/me/admin/delete-feedback",
           "/internal/me/kamaitachi/connect", "/internal/me/kamaitachi/unfollow", "/internal/me/kamaitachi/sources", "/internal/me/settings",
           "/internal/me/apps", "/internal/me/apps/update", "/internal/me/apps/secret", "/internal/me/apps/review", "/internal/me/apps/delete", "/internal/me/apps/icon",
-          "/internal/me/admin/control", "/internal/me/favorites", "/internal/me/favorites/change")
+          "/internal/me/admin/control", "/internal/me/favorites", "/internal/me/favorites/change",
+          "/internal/me/friends")
 
 
 def handle_get(handler: Any, path: str, query: Dict[str, List[str]], user: Dict[str, Any]) -> bool:
@@ -323,7 +323,6 @@ def handle_post(handler: Any, path: str, user: Dict[str, Any], payload: Optional
         # The Account tab's unlink asks for the maimai side only, and a developer's applications stay
         delete_connected_account(user["id"], maimai_only=(payload or {}).get("maimaiOnly") is True)
         forget_user(user["id"])
-        cohort.drop(user["id"])
         handler._send_json(200, {"ok": True})
         return True
     if path == "/internal/me/kamaitachi/connect":
@@ -390,6 +389,10 @@ def handle_post(handler: Any, path: str, user: Dict[str, Any], payload: Optional
     if path == "/internal/me/favorites/change":
         from rasmai.web.dashboard.favorites import favorites_change
         handler._send_json(*favorites_change(user["id"], payload))
+        return True
+    if path == "/internal/me/friends":
+        from rasmai.web.dashboard.friends import friends_answer
+        handler._send_json(*friends_answer(user["id"], payload))
         return True
     if path == "/internal/me/sharing":
         body = payload or {}

@@ -22,6 +22,7 @@ from rasmai.engine.analysis.charts import (  # noqa: F401
     constant_span,
     describe_span,
     loose_title,
+    title_key,
     stored_title,
 )
 from rasmai.engine.analysis.profile import (  # noqa: F401

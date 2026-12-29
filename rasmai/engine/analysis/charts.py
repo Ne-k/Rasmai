@@ -65,6 +65,17 @@ def loose_title(title: str) -> str:
     folded = unicodedata.normalize("NFKC", str(title or "")).casefold()
     return re.sub(r"[^0-9a-z぀-ヿ一-鿿가-힯]+", "", folded)
 
+
+def title_key(title: str) -> str:
+    """`loose_title`, or the title itself where folding leaves nothing ("∀", "+♂", the untitled "　"), so those songs stay apart.
+
+    :param title: The song title.
+    :type title: str
+    :rtype: str
+    """
+    return loose_title(title) or title
+
+
 @functools.lru_cache(maxsize=16384)
 def stored_title(title: str) -> str:
     """A title as scores are stored under it: maimai DX NET's, less its spaces and the symbols it writes in more than one way.
@@ -115,7 +126,7 @@ class ChartIndex:
         if chart.deleted or (self.newest and chart.version > self.newest):
             return False
         if self.listed is not None or self.unlisted or self.also_here:
-            key = (loose_title(chart.title), chart.chart_type, chart.difficulty)
+            key = (title_key(chart.title), chart.chart_type, chart.difficulty)
             if self.listed is not None:
                 return key in self.listed
             if key in self.unlisted:
@@ -135,7 +146,7 @@ class ChartIndex:
         """
         if self.listed is None:
             return sorted("|".join(key) for key in (self.unlisted if released else self.also_here))
-        return sorted({"|".join(key) for key in ((loose_title(c.title), c.chart_type, c.difficulty) for c in self._charts()
+        return sorted({"|".join(key) for key in ((title_key(c.title), c.chart_type, c.difficulty) for c in self._charts()
                                                  if c.difficulty != "utage" and not c.deleted and self.released_here(c) == released)
                        if (key not in self.listed) == released})
 
@@ -322,7 +333,7 @@ def build_chart_index(songs_data: Dict[str, Dict[str, Any]], region: Optional[st
         cover = str(record.get("cover", ""))
         version = version_major(record.get("version"))
         edition = str(record.get("version") or "")[:3]
-        folded = loose_title(title)
+        folded = title_key(title)
         bpm_match = re.search(r"\d+(?:\.\d+)?", str(record.get("bpm", "") or ""))
         bpm = float(bpm_match.group(0)) if bpm_match else 0.0
         for (chart_type, difficulty), (const_key, level_key, notes_key) in _LEVEL_KEYS.items():

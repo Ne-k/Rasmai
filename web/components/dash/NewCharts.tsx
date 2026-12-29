@@ -53,7 +53,7 @@ export function NewCharts({ initialChallenge, initialDifficulty, onOpen, favorit
     getJSON<NewData>(`/api/me/new?${query}`)
       .then((d) => setData((prev) => ({ ...prev, [key]: d })))
       .catch((e: Error) => setError(e.message));
-  }, [key, challenge, difficulty, level, focus, data]);
+  }, [key, challenge, difficulty, level, focus, data, error]);
 
   const mode = { label: ch(`label.${challenge}` as never), note: ch(`newNote.${challenge}` as never) };
   return (

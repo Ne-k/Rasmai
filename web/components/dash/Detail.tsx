@@ -4,6 +4,7 @@ import { useLocale } from "@/components/I18n";
 import { activeTag } from "@/lib/i18n/active";
 import { noteKind, traitName } from "@/lib/i18n/traits";
 import { getJSON, type ChartDetail, type SongLookup, type UnlockArea } from "./api";
+import { ChartFriends } from "./ChartFriends";
 import { Chip, Empty, GameMark, Jacket, Label, Lamp, Rank, num, pct } from "./bits";
 import { Observed } from "./Cohort";
 import { FavoriteButton } from "./Favorites";
@@ -81,7 +82,7 @@ function Where({ regions, intl }: { regions?: string[]; intl?: boolean }) {
 
 export const RANK_LINES: [string, number][] = [["S", 97], ["S+", 98], ["SS", 99], ["SS+", 99.5], ["SSS", 100], ["SSS+", 100.5]];
 
-export function Detail({ song, chart, selected, onSelect, onTrait, favorites }: { song: SongLookup; chart: ChartDetail; selected: number; onSelect: (i: number) => void; onTrait?: (key: string) => void; favorites?: boolean }) {
+export function Detail({ song, chart, selected, onSelect, onTrait, favorites, friends }: { song: SongLookup; chart: ChartDetail; selected: number; onSelect: (i: number) => void; onTrait?: (key: string) => void; favorites?: boolean; friends?: boolean }) {
   const t = useTranslations("detail");
   const c = useTranslations("cols");
   const locale = useLocale();
@@ -215,6 +216,11 @@ export function Detail({ song, chart, selected, onSelect, onTrait, favorites }: 
         )}
       </div>
 
+      {/* DX NET lists no friends on Utage charts */}
+      {friends && chart.difficulty !== "utage" && (
+        <ChartFriends key={`${song.title}|${chart.chart_type}|${chart.difficulty}`} title={song.title} type={chart.chart_type} difficulty={chart.difficulty} />
+      )}
+
       {chart.ladder.length > 0 && (
         <section className="ledger">
           <div className="ledger-head">
@@ -235,7 +241,7 @@ export function Detail({ song, chart, selected, onSelect, onTrait, favorites }: 
               {chart.ladder.map((step) => (
                 <tr key={step.rank} className={step.odds >= 0.25 && step.gain > 0 ? "reach" : ""}>
                   <td className="mono strong">{step.rank}</td>
-                  <td className="c-num mono">{step.need.toFixed(2)}%</td>
+                  <td className="c-num mono">{step.need.toFixed(4)}%</td>
                   <td className="c-num mono">{step.rating}</td>
                   <td className={`c-num mono ${step.gain > 0 ? "gain" : "dim"}`}>{step.gain > 0 ? `+${step.gain}` : "—"}</td>
                   <td className="odds mono">

@@ -11,6 +11,7 @@ import { Areas } from "./Areas";
 import { Plates } from "./Plates";
 import { JudgementProfile, Traits } from "./traits";
 import { Charts } from "./Charts";
+import { Friends } from "./Friends";
 import { NewCharts } from "./NewCharts";
 import { Picks } from "./Picks";
 import { Account } from "./Account";
@@ -262,8 +263,8 @@ export function Dash() {
   }
 
   // an account that follows a Kamaitachi profile alone has never had its map read, and may hold no dated plays: a tab with
-  // nothing in it is left out, and an address that names one opens the overview
-  const hidden: Tab[] = me.maimai === false ? [...(me.playHistory ? [] : ["recent" as Tab]), ...(me.hasAreas ? [] : ["areas" as Tab])] : [];
+  // nothing in it is left out, and an address that names one opens the overview. Friends are read with the maimai sign-in
+  const hidden: Tab[] = me.maimai === false ? ["friends", ...(me.playHistory ? [] : ["recent" as Tab]), ...(me.hasAreas ? [] : ["areas" as Tab])] : [];
   const open = hidden.includes(tab) ? "overview" : tab;
   const p = me.profile!;
   const s = me.snapshot!;
@@ -332,12 +333,13 @@ export function Dash() {
         </div>
         {visited.has("picks") && (
           <div hidden={open !== "picks"}>
-            <Picks initial={String(me.settings?.challenge ?? "balanced")} onOpen={openChart} favorites={me.favorites?.on} />
+            <Picks key={me.profile?.updatedAt ?? ""} initial={String(me.settings?.challenge ?? "balanced")} onOpen={openChart} favorites={me.favorites?.on} />
           </div>
         )}
         {visited.has("new") && (
           <div hidden={open !== "new"}>
             <NewCharts
+              key={me.profile?.updatedAt ?? ""}
               initialChallenge={String(me.settings?.challenge ?? "balanced")}
               initialDifficulty={String(me.settings?.new_difficulty ?? "any")}
               onOpen={openChart}
@@ -357,7 +359,7 @@ export function Dash() {
         )}
         {visited.has("chart") && (
           <div hidden={open !== "chart"}>
-            <Lookup target={lookup} settings={me.settings} favorites={me.favorites?.on} />
+            <Lookup target={lookup} settings={me.settings} favorites={me.favorites?.on} friends={me.maimai !== false} />
           </div>
         )}
         {visited.has("recent") && (
@@ -381,6 +383,11 @@ export function Dash() {
         {visited.has("plates") && (
           <div hidden={open !== "plates"}>
             <Plates key={me.profile?.updatedAt ?? ""} onOpen={openChart} />
+          </div>
+        )}
+        {visited.has("friends") && (
+          <div hidden={open !== "friends"}>
+            <Friends onOpen={openChart} />
           </div>
         )}
         {visited.has("areas") && (

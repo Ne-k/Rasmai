@@ -5,8 +5,8 @@ import threading
 import time
 
 from rasmai.bot.state import reads
-from rasmai.bot.state.cache import CachedAnalysis, cache_get
-from rasmai.bot.state.forget import swept_if_deleted
+from rasmai.bot.state.cache import CachedAnalysis, cache_get, forget_analysis
+from rasmai.bot.state.forget import Relinked, stop_if_relinked, swept_if_deleted
 from rasmai.bot.state.snapshots import collect_judgements, persist_progress
 from rasmai.bot.tasks.chart_db import resolve_unknown
 from rasmai.config import MAIMAI_BASE_URLS, MAX_CONCURRENT_SCRAPES
@@ -16,7 +16,7 @@ from rasmai.scraping.scraper import MaimaiRatingAnalyzer, SessionRejected
 from rasmai.errors import expected
 from rasmai.security import public_reason
 from rasmai.storage.db import (
-    judgement_pages, load_judgements, load_play_counts, load_recorded_plays,
+    get_connected_account, judgement_pages, load_judgements, load_play_counts, load_recorded_plays,
     mark_session_expired, save_play_counts,
 )
 
@@ -129,6 +129,7 @@ class RefreshJobs:
                 job.update({"running": False, "stage": "failed", "error": public_reason(error)})
 
     def _read(self, user_id: str, account: Dict[str, Any], job: Dict[str, Any], tell: Any) -> None:
+        token = str(account["token"])
         try:
             with self._slots:
                 region = account.get("region", "intl")
@@ -136,7 +137,11 @@ class RefreshJobs:
                     region = "intl"
                 analyzer = MaimaiRatingAnalyzer()
                 analyzer.stored_details = judgement_pages(user_id)
-                snapshot = analyzer.fetch_official_maimai_snapshot(str(account["token"]), region, tell)
+                try:
+                    snapshot = analyzer.fetch_official_maimai_snapshot(token, region, tell)
+                except SessionRejected:
+                    stop_if_relinked(user_id, token)        # the refusal is the old sign-in's, and the one linked since is still to be read
+                    raise
                 analyzer.player = snapshot["player"]
                 analyzer.songs = snapshot["songs"]
                 analyzer.recent_songs = snapshot.get("recentSongsData", [])
@@ -152,13 +157,16 @@ class RefreshJobs:
                 if wanted:
                     fetched = analyzer.fetch_official_play_counts(wanted, region, tell)
                     if fetched:
+                        stop_if_relinked(user_id, token)
                         save_play_counts(user_id, fetched)
                         analyzer.play_counts.update(fetched)
                         recommendations, value_charts = analyzer.generate_recommendations()
+                stop_if_relinked(user_id, token)
                 persist_progress(user_id, analyzer)
                 from rasmai.bot.state.cache import cache_put
                 cache_put(CachedAnalysis(user_id=user_id, region=region, analyzer=analyzer,
                                          recommendations=recommendations, value_charts=value_charts))
+                stop_if_relinked(user_id, token)        # asked again after the writes, for a link that landed during them
             if swept_if_deleted(user_id):
                 return
             with self._lock:
@@ -169,10 +177,14 @@ class RefreshJobs:
             # the judgement pages of the plays just read, after the page has been told the read is done
             collect_judgements(user_id, analyzer, analyzer.recent_songs, region)
             swept_if_deleted(user_id)
+        except Relinked:
+            # linked again during the read: what was read is dropped, and the account linked now is read for the same button press
+            forget_analysis(user_id)
+            self._read(user_id, get_connected_account(user_id) or account, job, tell)
         except Exception as error:
             if isinstance(error, SessionRejected):
                 # the player's sign-in ended, not a bug: the relink band tells them, so it stays out of the error channel
-                mark_session_expired(user_id)
+                mark_session_expired(user_id, token=token)
                 logger.info("Dashboard refresh stopped, the session was signed out: %s", public_reason(error))
             elif expected(error):
                 # maimai DX NET answering with an error page, or not at all, is theirs to fix: the person is told, and it is no bug to report

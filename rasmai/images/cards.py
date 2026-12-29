@@ -121,7 +121,7 @@ def song_card_html(title: str, artist: str, genre: str, version_label: str, cove
         for step in reversed(ladder):
             gain = f'+{step["gain"]}' if step["gain"] > 0 else "&mdash;"
             steps += (f'<div class="track cd-step"><div class="track-stub">{rank_mark(step["rank"])}<strong>{gain}</strong></div>'
-                      f'<dl class="cd-step-figs"><div><dt>Needs</dt><dd>{step["need"]:.2f}%</dd></div>'
+                      f'<dl class="cd-step-figs"><div><dt>Needs</dt><dd>{step["need"]:.4f}%</dd></div>'
                       f'<div><dt>Rating</dt><dd>{step["rating"]}</dd></div>'
                       f'<div><dt>Your chance</dt><dd>{step["odds"] * 100:.0f}% odds</dd></div>'
                       f'<span class="cd-odds"><i style="width:{min(100.0, step["odds"] * 100):.1f}%"></i></span></dl></div>')

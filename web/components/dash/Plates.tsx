@@ -93,7 +93,7 @@ function Missing({ plate, goal, onOpen }: { plate: string; goal: string; onOpen?
   // what a chart still lacks: its score for Clear and SSS, its lamp for the others
   const need = (c: PlateChart) => {
     if (!c.played) return t("unplayed");
-    if (goal === "覇者" || goal === "将") return `${(c.accuracy ?? 0).toFixed(2)}% → ${data.label}`;
+    if (goal === "覇者" || goal === "将") return `${(c.accuracy ?? 0).toFixed(4)}% → ${data.label}`;
     const lamp = (goal === "舞舞" ? c.fs : c.fc).toUpperCase();
     return !lamp || lamp === "NONE" || lamp === "SYNC" ? t("noLamp", { label: data.label }) : `${lamp} → ${data.label}`;
   };

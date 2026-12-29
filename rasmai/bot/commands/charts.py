@@ -6,7 +6,8 @@ from discord import app_commands
 
 from rasmai.bot.state.cache import VIEWING, cache_get
 from rasmai.bot.builders.charts import (
-    LEVEL_PATTERN, build_b50, build_dxscore, build_level, build_patterns, build_random, build_song, pattern_autocomplete, song_autocomplete,
+    LEVEL_PATTERN, build_b50, build_dxscore, build_level, build_patterns, build_random, build_search, build_song, pattern_autocomplete, song_autocomplete,
+    valid_level,
 )
 from rasmai.bot.builders.charts.level import is_constant
 from rasmai.bot.core import bot, heavy_cooldown, light_cooldown, private_only
@@ -17,7 +18,8 @@ from rasmai.bot.builders.history import build_lastplay, build_progress, build_re
 from rasmai.bot.builders.results import load_analysis, run_simple_command
 from rasmai.bot.builders.results.view import build_in_time, failure_reply
 from rasmai.storage.db import home_view
-from rasmai.bot.commands.choices import DIFFICULTY_CHOICES, SERVER_HELP, SORT_CHOICES, Server, level_autocomplete
+from rasmai.bot.commands.choices import (DIFFICULTY_CHOICES, LAMP_CHOICES, RANK_CHOICES, SCORE_SORT_CHOICES, SERVER_HELP, SORT_CHOICES, Server, constant_autocomplete,
+                                         level_autocomplete)
 
 
 
@@ -43,9 +45,7 @@ async def _lookup(interaction: discord.Interaction, what: str, build) -> None:
         if built is None:
             return
         _, files, view = built
-        message = await cards.edit(interaction, files, view)
-        if view is not None:
-            view.message = message
+        await cards.edit(interaction, files, view)
     except Exception as error:
         await cards.edit(interaction, [], (await failure_reply(interaction, "Couldn't look that up.", error))["view"])
 
@@ -84,6 +84,33 @@ async def charts_command(interaction: discord.Interaction, pattern: Optional[str
         return
     await run_simple_command(interaction, "Something went wrong listing that level.",
                              lambda cached: build_level(cached, owner, chosen_level, sort.value if sort else "weakest", 0))
+
+
+@bot.tree.command(name="scores", description="Find your own scores by level, difficulty, rank, lamp or song")
+@heavy_cooldown
+@app_commands.describe(
+    level="Level like 13+, a constant like 13.8, or a range like 13.0-13.4",
+    difficulty="Only this difficulty",
+    rank="Only scores with this rank",
+    lamp="Only scores with this mark",
+    song="Part of a song title",
+    sort="Order of the scores (default: highest rating first)",
+    server=SERVER_HELP,
+)
+@app_commands.autocomplete(level=constant_autocomplete)
+@app_commands.choices(difficulty=DIFFICULTY_CHOICES[:5], rank=RANK_CHOICES, lamp=LAMP_CHOICES, sort=SCORE_SORT_CHOICES)
+async def scores_command(interaction: discord.Interaction, level: Optional[str] = None, difficulty: Optional[app_commands.Choice[str]] = None,
+                         rank: Optional[app_commands.Choice[str]] = None, lamp: Optional[app_commands.Choice[str]] = None,
+                         song: Optional[app_commands.Range[str, 1, 80]] = None, sort: Optional[app_commands.Choice[str]] = None,
+                         server: Optional[Server] = None):
+    owner = interaction.user.id
+    asked = {"level": (level or "").strip(), "song": (song or "").strip()}
+    if asked["level"] and not valid_level(asked["level"]):
+        await interaction.response.send_message(
+            f"`{asked['level'][:12]}` is not a maimai level. Try `13+`, a constant like `13.8`, or a range like `13.0-13.4`.", ephemeral=True)
+        return
+    asked.update({name: choice.value for name, choice in (("difficulty", difficulty), ("rank", rank), ("lamp", lamp), ("sort", sort)) if choice})
+    await run_simple_command(interaction, "Something went wrong finding your scores.", lambda cached: build_search(cached, owner, asked))
 
 
 @bot.tree.command(name="random", description="Pick a random chart to play")

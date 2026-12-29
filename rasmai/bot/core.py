@@ -485,7 +485,12 @@ def _chart_db_upkeep() -> None:
 
 @tasks.loop(hours=24)
 async def _chart_db_daily() -> None:
-    await asyncio.get_running_loop().run_in_executor(None, _chart_db_upkeep)
+    loop = asyncio.get_running_loop()
+    if WIKI_VIDEOS:
+        # the wiki's song list gives every Japanese song its English name for search. Asked daily and crawled weekly, off the loop
+        loop.run_in_executor(None, _crawl_wiki_titles)
+        loop.run_in_executor(None, _crawl_wiki_areas)
+    await loop.run_in_executor(None, _chart_db_upkeep)
 
 
 def _status_sample() -> None:
@@ -630,9 +635,6 @@ async def on_ready():
     asyncio.get_running_loop().run_in_executor(None, _read_mai_notes_then_simai)
     asyncio.get_running_loop().run_in_executor(None, _warm_game_icons)
     if WIKI_VIDEOS:
-        # the wiki's song list gives every Japanese song its English name for search; one crawl a week, off the loop
-        asyncio.get_running_loop().run_in_executor(None, _crawl_wiki_titles)
-        asyncio.get_running_loop().run_in_executor(None, _crawl_wiki_areas)
         asyncio.get_running_loop().run_in_executor(None, _warm_area_pictures)
 
 

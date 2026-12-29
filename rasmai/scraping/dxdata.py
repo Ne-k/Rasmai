@@ -11,7 +11,7 @@ import time
 import requests
 
 from rasmai.config import USER_AGENT
-from rasmai.engine.analysis import loose_title
+from rasmai.engine.analysis import title_key
 from rasmai.storage.db import source_state_get, source_state_set
 
 logger = logging.getLogger(__name__)
@@ -64,7 +64,7 @@ def distil(payload: Dict[str, Any]) -> Dict[str, Any]:
     utage: Dict[str, List[str]] = {}
     for song in payload.get("songs") or []:
         title = str(song.get("title") or "")
-        folded = loose_title(title) or title      # "∀" and "+♂" fold to nothing
+        folded = title_key(title)
         if not folded:
             continue
         locked = bool(song.get("isLocked"))
@@ -255,7 +255,7 @@ def chart_facts(title: str, chart_type: str, difficulty: str) -> Dict[str, Any]:
     :type difficulty: str
     :rtype: Dict[str, Any]
     """
-    folded = loose_title(title)
+    folded = title_key(title)
     return (cached().get("sheets") or {}).get(f"{folded}|{chart_type}|{difficulty}", {}) if folded else {}
 
 
@@ -285,7 +285,7 @@ def aliases_for(title: str) -> List[str]:
     :type title: str
     :rtype: List[str]
     """
-    folded = loose_title(title)
+    folded = title_key(title)
     return list((cached().get("aliases") or {}).get(folded, [])) if folded else []
 
 
@@ -305,7 +305,7 @@ def constant_at(title: str, chart_type: str, difficulty: str, when: datetime, re
     :rtype: Optional[float]
     """
     data = cached()
-    history = (data.get("constants") or {}).get(f"{loose_title(title)}|{chart_type}|{difficulty}")
+    history = (data.get("constants") or {}).get(f"{title_key(title)}|{chart_type}|{difficulty}")
     if not history:
         return None
     day = (when.replace(tzinfo=None) - (INTL_LAG if region != "jp" else timedelta())).date().isoformat()

@@ -34,11 +34,12 @@ Any play opens what it actually cost, note by note:
 - `/b50` or `/top` the 50 charts that make your rating
 - `/chart <title> [difficulty]` your score, the prediction, what each rank is worth, what the chart asks of you, unlock info, video; a Song button opens the whole song
 - `/charts [pattern] [level] [difficulty]` browse by pattern tag (streams, hand swaps, slow rotations, in Japanese or English) or by level, your scores beside each chart
+- `/scores [level] [difficulty] [rank] [lamp] [song] [sort]` find your own scores
 - `/random [level] [difficulty] [unplayed]` pick something
 - `/profile` how you play and how well the model predicts you; the Traits button shows what your own scores confirm
 - `/progress` rating over time and when the next thousand lands
-- `/recent [play]`, `/dxscore`, `/area`, `/compare @user`, `/leaderboard`
-- `/refresh` force a full read, `/settings`, `/export [json|csv]`, `/logout` (deletes everything stored about you)
+- `/recent [play]`, `/dxscore`, `/area`, `/compare @user`, `/friends`, `/leaderboard`
+- `/refresh` force a full read, `/settings`, `/export [json|csv]`, `/delete-account` (deletes everything stored about you)
 - `/server` (Manage Server) turn `/leaderboard` off or on for a server
 
 Works in servers, DMs and group DMs, and as a user install so the commands follow you anywhere. Turn on both install contexts in the Developer Portal (`bot` + `applications.commands` for guilds, `applications.commands` for users).
@@ -155,7 +156,7 @@ To start the machine when you log in, save this as `~/Library/LaunchAgents/lol.r
 Then:
 
 ```bash
-cp .env.example .env            # DISCORD_TOKEN, MAIMAI_PUBLIC_URL, RASMAI_INTERNAL_SECRET
+cp .env.example .env            # DISCORD_TOKEN, MAIMAI_PUBLIC_URL, RASMAI_INTERNAL_SECRET, RASMAI_SESSION_SECRET
 podman compose up -d --build
 ```
 
@@ -192,7 +193,7 @@ Everything is in `.env`, see `.env.example` for the full list. The ones that mat
 | `MAIMAI_PUBLIC_URL` | The https address people reach the site at. |
 | `MAIMAI_TUNNEL` | `quick`, or the name of a Cloudflare tunnel. |
 | `RASMAI_INTERNAL_SECRET` | Shared secret between the site and the bot. Any long random string. |
-| `RASMAI_SESSION_SECRET` | Signs the dashboard's session cookies. |
+| `RASMAI_SESSION_SECRET` | Signs the dashboard's session cookies. Docker Compose won't start without it. |
 | `DISCORD_CLIENT_ID` / `DISCORD_CLIENT_SECRET` | Dashboard sign-in. Add `<MAIMAI_PUBLIC_URL>/auth/callback` as a redirect in the portal. |
 | `CF_KEY` / `CF_SECRET` | Cloudflare Turnstile on both sign-ins. Off when empty. |
 | `MAIMAI_GUILD_ID` | Your server id, so new commands show up instantly instead of in an hour. |
@@ -234,7 +235,7 @@ All local, in `data/`:
 - your scores, play history, rating history, area readings and play counts
 - your `/settings`, including the compare and leaderboard opt-ins (off by default)
 
-`/logout` deletes all of it. Your data goes only to SEGA's maimai DX NET sites and, for accounts linked through it, Kamaitachi. Privacy policy and terms are at `/privacy/` and `/terms/`.
+`/delete-account` deletes all of it. Your data goes only to SEGA's maimai DX NET sites and, for accounts linked through it, Kamaitachi. Privacy policy and terms are at `/privacy/` and `/terms/`.
 
 ## Code layout
 

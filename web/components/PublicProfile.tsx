@@ -5,7 +5,7 @@ import { Ring } from "@/components/Ring";
 import { ThemeToggle } from "@/components/Theme";
 import { useTranslations } from "next-intl";
 import { LangToggle } from "@/components/I18n";
-import { Chip, Empty, Jacket, Label, num, pct, when } from "./dash/bits";
+import { Chip, Empty, Jacket, Label, LoadError, num, pct, when } from "./dash/bits";
 import { RatingPlate } from "./dash/RatingPlate";
 import { List, Radar, radarAxes, twoSides } from "./dash/traits";
 
@@ -21,6 +21,8 @@ type SharedTrait = {
 type Shared = {
   name: string; title: string; dan: string; region: string; rating: number; plays: number; charts: number;
   updatedAt: string;
+  // the traits are still being worked out: ask again in this many seconds
+  retryIn?: number;
   nameplate?: string;
   shows: { best50: boolean; traits: boolean; recent: boolean; areas: boolean };
   best50?: { new: Chart[]; old: Chart[] };
@@ -124,14 +126,22 @@ export function PublicProfile({ slug }: { slug: string }) {
   const [gone, setGone] = useState(false);
   const [panel, setPanel] = useState<Panel>("overview");
 
+  const [error, setError] = useState("");
+  const [asked, setAsked] = useState(0);
+
   useEffect(() => {
+    let timer = 0;
     fetch(`/api/public/${encodeURIComponent(slug)}`)
       .then(async (r) => {
+        if (r.status === 404) return setGone(true);
         if (!r.ok) throw new Error(String(r.status));
-        setData((await r.json()) as Shared);
+        const shared = (await r.json()) as Shared;
+        setData(shared);
+        if (shared.retryIn && asked < 10) timer = window.setTimeout(() => setAsked(asked + 1), shared.retryIn * 1000);
       })
-      .catch(() => setGone(true));
-  }, [slug]);
+      .catch((e: Error) => setError(e.message));
+    return () => window.clearTimeout(timer);
+  }, [slug, asked]);
 
   const panels = useMemo(() => {
     if (!data) return [];
@@ -157,10 +167,14 @@ export function PublicProfile({ slug }: { slug: string }) {
     );
   }
   if (!data) {
+    const again = () => {
+      setError("");
+      setAsked(asked + 1);
+    };
     return (
       <Shell>
         <div className="gate">
-          <p className="hint">{dash("loading")}</p>
+          {error ? <LoadError what={t("thisProfile")} message={error} onRetry={again} /> : <p className="hint">{dash("loading")}</p>}
         </div>
       </Shell>
     );

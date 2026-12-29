@@ -1921,7 +1921,7 @@ def _scale():
                 published = []
 
                 async def build(session, src, record, uri):
-                    await asyncio.sleep(0.3 if uri.endswith("v") else 0)
+                    await asyncio.sleep(0.9 if uri.endswith("v") else 0)
                     return news.Post(src.key, uri, "https://bsky.app/x", src.label, parts=[record["text"]]), [uri]
                 news.build_bluesky_post, news.THREAD_WAIT_SECONDS = build, 0
                 watch = tasks.NewsWatch()
@@ -1933,7 +1933,7 @@ def _scale():
 
                 async def arrive():
                     async def later():
-                        await asyncio.sleep(0.1)
+                        await asyncio.sleep(0.4)      # long enough that a busy machine still has the video first at the lock
                         await watch.bluesky_post(bsky, {"text": "maimai text"}, f"at://{bsky.did}/app.bsky.feed.post/t")
                     await asyncio.gather(watch.bluesky_post(bsky, {"text": "maimai video"}, f"at://{bsky.did}/app.bsky.feed.post/v"), later())
                 asyncio.run(arrive())

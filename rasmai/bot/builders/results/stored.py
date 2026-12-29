@@ -5,7 +5,7 @@ import discord
 import logging
 
 from rasmai.bot.state.cache import ANALYSIS_TTL, CachedAnalysis, cache_put
-from rasmai.bot.state.forget import swept_if_deleted
+from rasmai.bot.state.forget import Relinked, stop_if_relinked, swept_if_deleted
 from rasmai.errors import expected
 from rasmai.bot.core import relink_notice, relink_told, watch
 from rasmai.bot.tasks.chart_db import resolve_unknown_later
@@ -86,7 +86,7 @@ async def _stale_analysis(interaction: discord.Interaction, user_id: str, accoun
     """
     if isinstance(error, SessionRejected):
         # both command paths land here, so this is where the site learns the sign-in has to be redone
-        await asyncio.to_thread(mark_session_expired, user_id)
+        await asyncio.to_thread(mark_session_expired, user_id, token=str(account.get("token") or ""))
     cached = await _analysis_from_store(user_id, account)
     if cached is None:
         return None
@@ -152,6 +152,7 @@ async def _light_check(user_id: str, account: Dict[str, Any], token: str, region
     probe = await asyncio.to_thread(MaimaiRatingAnalyzer)
     probe.stored_details = await asyncio.to_thread(judgement_pages, user_id)
     player, plays = await asyncio.to_thread(probe.fetch_official_check, token, region, with_areas)
+    await asyncio.to_thread(stop_if_relinked, user_id, token)
     await asyncio.to_thread(mark_session_working, user_id)
     added = await asyncio.to_thread(record_plays, user_id, probe, plays)
     # the judgement pages of new plays are read behind the command, not in front of it
@@ -159,7 +160,6 @@ async def _light_check(user_id: str, account: Dict[str, Any], token: str, region
     if probe.events_read_at is not None:
         # every reading of the map, paired with the play count, sharpens the plays-to-next-reward estimate
         await asyncio.to_thread(record_area_progress, user_id, probe.events_data, int(player.total_play_count or 0))
-        _fresh_areas[user_id] = (probe.events_data, probe.events_read_at)
     # asked after the writes above, as the full read asks after its own
     if await asyncio.to_thread(swept_if_deleted, user_id):
         raise Deleted()
@@ -173,6 +173,8 @@ async def _light_check(user_id: str, account: Dict[str, Any], token: str, region
         raise Changed(f"play count {stored_plays} -> {player.total_play_count}")
     if player.rating and stored_rating and int(player.rating) != stored_rating:
         raise Changed(f"rating {stored_rating} -> {player.rating}")
+    if probe.events_read_at is not None:
+        _fresh_areas[user_id] = (probe.events_data, probe.events_read_at)      # last, so a check that sends the command to a full read leaves none behind
     return player, plays
 
 
@@ -205,12 +207,12 @@ async def _still_current(user_id: str, cached: CachedAnalysis) -> bool:
     except Changed as why:
         logger.info("memory copy for %s is out of date: %s", user_id, why)
         return False
-    except Deleted:
-        return False        # the memory copy went with the account; the read that follows finds none and says so
+    except (Deleted, Relinked):
+        return False        # the memory copy went with the account; the read that follows says so, or reads the one linked since
     except Exception as error:
         if isinstance(error, SessionRejected):
             # the memory copy still answers; recording the refusal is what makes the reminder after the command ask for a relink
-            await asyncio.to_thread(mark_session_expired, user_id)
+            await asyncio.to_thread(mark_session_expired, user_id, token=token)
         (logger.info if expected(error) else logger.exception)("light check for %s failed, keeping the memory copy: %s", user_id, public_reason(error))
         cached.checked = datetime.now()
         return True
@@ -251,9 +253,10 @@ async def _stored_analysis(interaction: discord.Interaction, user_id: str, accou
     except Changed as why:
         logger.info("stored read for %s is out of date: %s", user_id, why)
         return None
-    except Deleted:
-        raise               # not a fault of maimai's to fall back from: the command is told there is no account
+    except (Deleted, Relinked):
+        raise               # not a fault of maimai's to fall back from: the command is told there is no account, or reads the new one
     except SessionRejected as error:
+        await asyncio.to_thread(stop_if_relinked, user_id, token)
         return await _stale_analysis(interaction, user_id, account, error)
     except Exception as error:
         (logger.info if expected(error) else logger.exception)("light check for %s failed: %s", user_id, public_reason(error))

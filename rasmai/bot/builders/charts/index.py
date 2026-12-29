@@ -6,7 +6,7 @@ import discord
 from discord import app_commands
 
 from rasmai.engine import analysis
-from rasmai.engine.analysis import DIFFICULTY_ORDER, ChartIndex, ChartRef, loose_title
+from rasmai.engine.analysis import DIFFICULTY_ORDER, ChartIndex, ChartRef, loose_title, title_key
 from rasmai.romaji import loanword, skeleton
 from rasmai.bot.state.cache import CachedAnalysis
 from rasmai.bot.state.snapshots import chart_key
@@ -332,7 +332,7 @@ def loose_key(title: str, chart_type: str, difficulty: str) -> Tuple[str, str, s
     :type difficulty: str
     :rtype: Tuple[str, str, str]
     """
-    return (loose_title(title), (chart_type or "std").lower(), (difficulty or "").lower())
+    return (title_key(title), (chart_type or "std").lower(), (difficulty or "").lower())
 
 
 def songs_by_loose_key(cached: CachedAnalysis) -> Dict[Tuple[str, str, str, str], Any]:

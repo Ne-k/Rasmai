@@ -1,7 +1,7 @@
 from typing import Any, Dict
 import logging
 
-from rasmai.storage.db import get_user_settings, set_user_settings
+from rasmai.storage.db import change_user_settings, get_user_settings
 
 logger = logging.getLogger(__name__)
 
@@ -83,13 +83,8 @@ def set_beta(user_id: str, wanted: Dict[str, Any]) -> Dict[str, Any]:
     :type wanted: Dict[str, Any]
     :rtype: Dict[str, Any]
     """
-    settings = get_user_settings(user_id)
-    on = dict(settings.get("beta") or {})
-    for key, value in (wanted.items() if isinstance(wanted, dict) else ()):      # anything else is nothing to change
-        if key in FEATURES:
-            on[key] = bool(value)
-    settings["beta"] = on
-    set_user_settings(user_id, settings)
+    chosen = {key: bool(value) for key, value in (wanted.items() if isinstance(wanted, dict) else ()) if key in FEATURES}      # anything else is nothing to change
+    change_user_settings(user_id, lambda settings: settings.update(beta={**(settings.get("beta") or {}), **chosen}))
     return beta_state(user_id)
 
 

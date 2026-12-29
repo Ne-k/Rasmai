@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import logging
 
+from rasmai.util import write_whole
 from rasmai.scraping.otoge import changes
 from rasmai.scraping.otoge.loader import load_songs_from_repo
 
@@ -80,8 +81,7 @@ class CachedOtogeDB:
 
     def _save_cache(self):
         try:
-            with open(self.cache_file, 'wb') as f:
-                pickle.dump({'songs': self.songs_data, 'songs_intl': self.songs_data_intl}, f)
+            write_whole(self.cache_file, pickle.dumps({'songs': self.songs_data, 'songs_intl': self.songs_data_intl}))
             logger.debug(f"Saved {len(self.songs_data)} songs to cache")
         except Exception as e:
             logger.error(f"Error saving cache: {e}")

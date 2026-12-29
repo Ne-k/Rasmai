@@ -113,7 +113,7 @@ class MaimaiRatingAnalyzer(ScorePages, AreaPages, PlaylogPages, ProfilePages):
                 for hidden_song in hidden_songs:
                     all_songs_data.setdefault(hidden_song["difficultyNumber"], []).append(hidden_song["song"])
                     song = hidden_song["song"]
-                    listed.add((analysis.loose_title(song.name), (song.chart_type or "std").lower(), (song.difficulty_type or "").lower()))
+                    listed.add((analysis.title_key(song.name or "　"), (song.chart_type or "std").lower(), (song.difficulty_type or "").lower()))
             except Exception as error:
                 logger.warning(f"Failed to fetch hidden songs data: {error}")
 
@@ -128,16 +128,6 @@ class MaimaiRatingAnalyzer(ScorePages, AreaPages, PlaylogPages, ProfilePages):
         self.enrich_recent_play_judgements(recent_songs_data, region)
         tell("recent", 1, 1, detail=f"{len(recent_songs_data)} recent plays")
         tell("extras", 0, 1)
-
-        # the photo album is a nicety: a page the site will not show must not cost the whole read
-        try:
-            album_html = self._fetch_official_html(session, f"{base_url}/maimai-mobile/playerData/photo/", referer)
-            album_data = self._parse_official_albums(album_html, region)
-        except SessionRejected:
-            raise
-        except Exception as error:
-            logger.warning(f"Photo album not read: {error}")
-            album_data = []
 
         events_data: Dict[str, Any] = {"areaEvents": [], "eventAreaEvents": []}
         try:
@@ -154,7 +144,6 @@ class MaimaiRatingAnalyzer(ScorePages, AreaPages, PlaylogPages, ProfilePages):
             "player": player,
             "allSongsData": all_songs_data,
             "recentSongsData": recent_songs_data,
-            "albumData": album_data,
             "eventsData": events_data,
             "songs": flattened_songs,
             "region": region,

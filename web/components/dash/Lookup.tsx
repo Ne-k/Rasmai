@@ -33,7 +33,7 @@ import { PatternBrowser } from "./PatternBrowser";
 // }
 
 /** The Look up tab: find any song, then one chart the way /chart shows it. */
-export function Lookup({ target, settings, favorites }: { target: LookupTarget | null; settings?: Overview["settings"]; favorites?: boolean }) {
+export function Lookup({ target, settings, favorites, friends }: { target: LookupTarget | null; settings?: Overview["settings"]; favorites?: boolean; friends?: boolean }) {
   const t = useTranslations("lookupTab");
   const list = useTranslations("list");
   const [query, setQuery] = useState(target?.title ?? "");
@@ -45,7 +45,6 @@ export function Lookup({ target, settings, favorites }: { target: LookupTarget |
   const [browseOpen, setBrowseOpen] = useState(false);
   const [browseTag, setBrowseTag] = useState("");
   const timer = useRef<number | null>(null);
-  const opened = useRef<string>("");
   const opening = useRef(0);      // a lookup that a newer search or lookup has overtaken must not land on the page
 
   // a trait on a chart page opens the browser on that trait, so "what else asks this of me" is one click
@@ -96,11 +95,7 @@ export function Lookup({ target, settings, favorites }: { target: LookupTarget |
 
   // a title handed over from another tab, or from the address bar
   useEffect(() => {
-    if (!target) return;
-    const stamp = `${target.title}|${target.cover ?? ""}|${target.type ?? ""}|${target.difficulty ?? ""}`;
-    if (opened.current === stamp && song) return;     // the same chart again while it is on show; once it is left, a repeat opens it
-    opened.current = stamp;
-    open(target.title, target.type, target.difficulty, target.cover);
+    if (target) open(target.title, target.type, target.difficulty, target.cover);
   }, [target]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const [searchError, setSearchError] = useState("");
@@ -118,12 +113,15 @@ export function Lookup({ target, settings, favorites }: { target: LookupTarget |
     }
     timer.current = window.setTimeout(() => {
       timer.current = null;
+      const mine = opening.current;
       searchNow(wanted)
         .then((d) => {
+          if (mine !== opening.current) return;
           setSearchError("");
           setHits(d.songs);
         })
         .catch((e: Error) => {
+          if (mine !== opening.current) return;
           setSearchError(e.message);
           setHits([]);
         });
@@ -142,18 +140,16 @@ export function Lookup({ target, settings, favorites }: { target: LookupTarget |
           value={query}
           onChange={(e) => search(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key !== "Enter" || !query.trim()) return;
+            // an Enter that picks a word in a Japanese keyboard's list is not the end of the search
+            if (e.key !== "Enter" || e.nativeEvent.isComposing || !query.trim()) return;
             const wanted = query.trim();
-            if (timer.current) {
-              // typed and entered inside the debounce: the hits on hand belong to an earlier query
-              window.clearTimeout(timer.current);
-              timer.current = null;
-              searchNow(wanted)
-                .then((d) => open(d.songs[0]?.title ?? wanted))
-                .catch(() => open(wanted));
-              return;
-            }
-            open(hits?.[0]?.title ?? wanted);
+            if (timer.current) window.clearTimeout(timer.current);
+            timer.current = null;
+            const mine = ++opening.current;
+            // asked again rather than taken from the hits on hand, which may belong to an earlier query
+            searchNow(wanted)
+              .then((d) => mine === opening.current && open(d.songs[0]?.title ?? wanted))
+              .catch(() => mine === opening.current && open(wanted));
           }}
           aria-label={t("label")}
           autoComplete="off"
@@ -207,7 +203,7 @@ export function Lookup({ target, settings, favorites }: { target: LookupTarget |
           setTag={setBrowseTag}
         />
       )}
-      {song && chart && !busy && <Detail song={song} chart={chart} selected={selected} onSelect={setSelected} onTrait={browseTrait} favorites={favorites} />}
+      {song && chart && !busy && <Detail song={song} chart={chart} selected={selected} onSelect={setSelected} onTrait={browseTrait} favorites={favorites} friends={friends} />}
       {/* {song && chart && !busy && chart.viewer && <Watch key={`${song.title}|${chart.chart_type}|${chart.difficulty}`} song={song} chart={chart} settings={settings} />} */}
     </div>
   );

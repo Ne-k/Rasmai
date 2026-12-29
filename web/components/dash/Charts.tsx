@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { getJSON, type ChartRow } from "./api";
 import { Chip, Empty, Jacket, Label, Lamp, Rank, num, pct } from "./bits";
@@ -6,6 +6,15 @@ import { TitleLink, type OpenChart } from "./bits";
 
 const DIFFS = ["all", "remaster", "master", "expert", "advanced", "basic"];
 const RANKS = ["all", "SSS+", "SSS", "SS+", "SS", "S+", "S", "AAA", "AA", "A", "below A"];
+const LEVELS = ["15", "14+", "14", "13+", "13", "12+", "12", "11+", "11", "10+", "10", "9+", "9", "8+", "8", "7+", "7", "6", "5", "4", "3", "2", "1"];
+// the marks a score can be narrowed to, and what each asks of it; a score with none carries "" or "NONE"
+const LAMPS: Record<string, (row: ChartRow) => boolean> = {
+  all: () => true,
+  fc: (row) => /^(FC|AP)/.test(row.fc),
+  ap: (row) => row.fc.startsWith("AP"),
+  fdx: (row) => row.fs.startsWith("FDX"),
+  nofc: (row) => !/^(FC|AP)/.test(row.fc),
+};
 type SortKey = "rating" | "constant" | "accuracy" | "title" | "plays" | "dx" | "bestMatch";
 // the words for each are in the translation files, under the same key and direction
 const SORTS: { key: SortKey; desc: boolean }[] = [
@@ -25,7 +34,9 @@ export function Charts({ rows, onOpen }: { rows: ChartRow[]; onOpen?: OpenChart 
   const c = useTranslations("cols");
   const n = useTranslations("newTab");
   const [query, setQuery] = useState("");
+  const [chosenLevel, setChosenLevel] = useState("all");
   const [diff, setDiff] = useState("all");
+  const [lamp, setLamp] = useState("all");
   const [type, setType] = useState("all");
   const [rank, setRank] = useState("all");
   const [pool, setPool] = useState("all");
@@ -33,31 +44,23 @@ export function Charts({ rows, onOpen }: { rows: ChartRow[]; onOpen?: OpenChart 
   const [desc, setDesc] = useState(true);
   const [shown, setShown] = useState(100);
   const [titles, setTitles] = useState<string[] | null>(null);
-  const timerId = useRef<number | null>(null);
 
-  function executeTitleSearch(query: string): void {
-    query = query.trim();
-    if (!query) {
-      setTitles(null);
-      return;
-    }
-    getJSON<{ titles: string[] }>(`/api/me/titles?q=${encodeURIComponent(query)}`)
-      .then((found) => setTitles(found.titles))
-      .catch(console.error);
-  }
-
-  function searchTitles(query: string) {
-    query = query.trim();
-    if (timerId.current) window.clearTimeout(timerId.current);
-    if (!query) {
-      setTitles(null);
-      return;
-    }
-    timerId.current = window.setTimeout(() => {
-      timerId.current = null;
-      executeTitleSearch(query);
+  // the bot's title search knows romaji and English names, which the titles on the page do not
+  useEffect(() => {
+    const wanted = query.trim();
+    setTitles(null);
+    if (!wanted) return;
+    let stale = false;
+    const timer = window.setTimeout(() => {
+      getJSON<{ titles: string[] }>(`/api/me/titles?q=${encodeURIComponent(wanted)}`)
+        .then((found) => !stale && setTitles(found.titles))
+        .catch(console.error);
     }, 220);
-  }
+    return () => {
+      stale = true;
+      window.clearTimeout(timer);
+    };
+  }, [query]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -65,7 +68,9 @@ export function Charts({ rows, onOpen }: { rows: ChartRow[]; onOpen?: OpenChart 
     const constant = /^\d{1,2}\.\d$/.test(q) ? Number(q) : null;
     const level = /^\d{1,2}\+?$/.test(q) ? q : null;
     const out = rows.filter((r) => {
+      if (chosenLevel !== "all" && r.level !== chosenLevel) return false;
       if (diff !== "all" && r.difficulty !== diff) return false;
+      if (!LAMPS[lamp](r)) return false;
       if (type !== "all" && r.type !== type) return false;
       if (pool === "new" && !r.new) return false;
       if (pool === "old" && r.new) return false;
@@ -79,10 +84,7 @@ export function Charts({ rows, onOpen }: { rows: ChartRow[]; onOpen?: OpenChart 
       if (level !== null) return r.level === level;
       // "13." half-typed lands here too and is searched as a title. A chart the title search missed
       // (it stops at 100 hits) still shows when its title or artist contains the query
-      if (titles && !titles.includes(r.title)) {
-        if (q && !r.title.toLowerCase().includes(q) && !r.artist.toLowerCase().includes(q)) return false;
-      }
-      return true;
+      return !q || Boolean(titles?.includes(r.title)) || r.title.toLowerCase().includes(q) || r.artist.toLowerCase().includes(q);
     });
     const dir = desc ? -1 : 1;
     out.sort((a, b) => {
@@ -104,7 +106,7 @@ export function Charts({ rows, onOpen }: { rows: ChartRow[]; onOpen?: OpenChart 
       return dir * (av - bv);
     });
     return out;
-  }, [rows, query, diff, type, rank, pool, sort, desc, titles]);
+  }, [rows, query, chosenLevel, diff, lamp, type, rank, pool, sort, desc, titles]);
 
   const header = (key: SortKey, label: string, cls = "", span = 1) => (
     <th className={`${cls} sortable ${sort === key ? "on" : ""}`} colSpan={span} aria-sort={sort === key ? (desc ? "descending" : "ascending") : "none"}>
@@ -135,23 +137,15 @@ export function Charts({ rows, onOpen }: { rows: ChartRow[]; onOpen?: OpenChart 
           role="searchbox"
           placeholder={t("search")}
           value={query}
-          onChange={(e) => {
-            setQuery(e.target.value);
-            searchTitles(e.target.value);
-          }}
-          onKeyDown={(e) => {
-            // Enter searches now rather than opening the top row: sorted by rating, that row can be a poor title match
-            const wanted = query.trim();
-            if (e.key !== "Enter" || wanted.length < 1) return;
-            if (timerId.current) {
-              // typed and entered inside the debounce: the hits on hand belong to an earlier query
-              window.clearTimeout(timerId.current);
-              timerId.current = null;
-              return;
-            }
-            executeTitleSearch(wanted);
-          }}
+          aria-label={t("search")}
+          onChange={(e) => setQuery(e.target.value)}
         />
+        <select value={chosenLevel} onChange={(e) => setChosenLevel(e.target.value)} aria-label={n("level")}>
+          <option value="all">{t("allLevels")}</option>
+          {LEVELS.map((l) => (
+            <option key={l} value={l}>{l}</option>
+          ))}
+        </select>
         <select value={diff} onChange={(e) => setDiff(e.target.value)} aria-label={n("difficulty")}>
           {DIFFS.map((d) => (
             <option key={d} value={d}>
@@ -169,6 +163,11 @@ export function Charts({ rows, onOpen }: { rows: ChartRow[]; onOpen?: OpenChart 
             <option key={r} value={r}>
               {r === "all" ? t("anyRank") : r === "below A" ? t("belowA") : r}
             </option>
+          ))}
+        </select>
+        <select value={lamp} onChange={(e) => setLamp(e.target.value)} aria-label={c("lamp")}>
+          {Object.keys(LAMPS).map((l) => (
+            <option key={l} value={l}>{t(`lamps.${l}` as never)}</option>
           ))}
         </select>
         <select value={pool} onChange={(e) => setPool(e.target.value)} aria-label={t("pool")}>

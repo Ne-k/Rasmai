@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import List, Dict, Any
+from typing import Any, Callable, Dict, List
 import json
 
 from rasmai.storage.db.connection import _load_json_column, get_database_connection
@@ -27,6 +27,30 @@ def set_user_settings(user_id: str, settings: Dict[str, Any]) -> None:
             )
     finally:
         connection.close()
+
+
+def change_user_settings(user_id: str, change: Callable[[Dict[str, Any]], None]) -> Dict[str, Any]:
+    """Read someone's settings, let `change` edit them and save them, with no other save able to land in between.
+
+    :param user_id: The Discord or site user id.
+    :type user_id: str
+    :param change: Edits the settings it is given, in place.
+    :type change: Callable[[Dict[str, Any]], None]
+    :returns: The settings as saved.
+    :rtype: Dict[str, Any]
+    """
+    connection = get_database_connection()
+    try:
+        with connection:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute("SELECT settings FROM user_settings WHERE user_id = ?", (user_id,)).fetchone()
+            settings = (_load_json_column(row["settings"]) or {}) if row else {}
+            change(settings)
+            connection.execute("INSERT OR REPLACE INTO user_settings (user_id, settings, updated_at) VALUES (?, ?, ?)",
+                               (user_id, json.dumps(settings, ensure_ascii=False), datetime.now().isoformat()))
+    finally:
+        connection.close()
+    return settings
 
 
 def accounts_with_setting(flag: str) -> List[Dict[str, Any]]:

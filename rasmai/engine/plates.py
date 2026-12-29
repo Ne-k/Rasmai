@@ -146,7 +146,7 @@ def meets(goal: str, accuracy: float, fc: str, fs: str) -> bool:
 
 
 def shortfall(goal: str, score: Optional[Any]) -> str:
-    """What a chart still lacks for a condition, in a few words: "99.81% → SSS", "FC+ → AP", "unplayed".
+    """What a chart still lacks for a condition, in a few words: "99.8100% → SSS", "FC+ → AP", "unplayed".
 
     :param goal: The plate condition.
     :type goal: str
@@ -157,7 +157,7 @@ def shortfall(goal: str, score: Optional[Any]) -> str:
     if score is None:
         return "unplayed"
     if goal in ("覇者", "将"):
-        return f"{float(score.accuracy or 0):.2f}% → {GOAL_LABELS[goal]}"
+        return f"{float(score.accuracy or 0):.4f}% → {GOAL_LABELS[goal]}"
     lamp = str((score.fs_status if goal == "舞舞" else score.fc_status) or "").upper()
     if lamp in ("", "NONE", "SYNC"):
         return f"no {GOAL_LABELS[goal]}"

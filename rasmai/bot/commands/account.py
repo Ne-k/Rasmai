@@ -35,6 +35,7 @@ async def help_command(interaction: discord.Interaction):
          "**`/b50`** or **`/top`** - the 50 charts that make up your rating\n"
          "**`/chart`** - one chart: your score, the prediction, what each rank is worth, and what the chart asks of you; the Song button opens the whole song, Last play your newest run of it with its judgements\n"
          "**`/charts`** - browse by pattern (streams, hand swaps, slow rotations) or by level, with your scores beside each chart\n"
+         "**`/scores`** - find your own scores by level, difficulty, rank, lamp or song\n"
          "**`/dxscore`** - DX stars and the charts closest to the next one\n"
          "**`/recent`** - your last sessions, new bests marked; pick a play from the menu under it, or pass `play:1`, to see one in full with its judgements\n"
          "**`/progress`** - your rating over time, and when the next thousand lands at your pace\n"
@@ -42,6 +43,7 @@ async def help_command(interaction: discord.Interaction):
          "**`/plates`** - version plates (FC, SSS, AP, FDX on a whole version) and what each still needs"),
         ("With others",
          "**`/compare`** - your scores against a player who opted in\n"
+         "**`/friends`** - your DX NET friends' scores beside yours, by level, difficulty or song\n"
          "**`/leaderboard`** - opted-in players in this server\n"
          "**`/settings`** - defaults, a daily read that keeps your history complete, and who can see you\n"
          "**`/export`** - your scores as JSON, CSV or a Kamaitachi file · **`/delete-account`** - delete everything stored about you\n"

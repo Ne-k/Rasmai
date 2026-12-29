@@ -390,12 +390,12 @@ def _idle_check_changes_nothing():
 
     async def twice():
         try:
-            await stored._light_check("idle", account, "token", "intl")
+            await stored._light_check("idle", account, "cookie://abc", "intl")
             problems.append("a play never stored before did not call for a full read")
         except stored.Changed:
             pass
         try:
-            await stored._light_check("idle", account, "token", "intl", with_areas=False)
+            await stored._light_check("idle", account, "cookie://abc", "intl", with_areas=False)
         except stored.Changed as why:
             problems.append(f"an account with nothing new was sent to a full read: {why}")
 
@@ -2315,6 +2315,180 @@ class _Pressed:
         self.said.append(text)
 
 
+def _friends_site(friends=12, scores=()):
+    """A stand-in for DX NET's friend pages: the list ten to a page, and a VS page holding `scores` as (title, difficulty, level, kind, mine, theirs, icons)."""
+    import html, types
+    from urllib.parse import parse_qs, urlparse
+
+    class Site:
+        def __init__(self):
+            self.asked, self.cookies, self.page = [], {}, None
+
+        def get(self, url, **kwargs):
+            self.asked.append(url)
+            query = parse_qs(urlparse(url).query)
+            if "battleStart" in url:
+                rows = "".join(
+                    f'<div class="music_{tier}_score_back w_450 m_15 p_3 f_0"><img src="x/img/diff_{tier}.png" class="h_20 f_l">'
+                    f'<img src="x/img/music_{kind}.png" class="music_kind_icon f_r"/><div class="music_lv_block f_r t_c f_14">{level}</div>'
+                    f'<div class="music_name_block t_l f_13 break">{html.escape(title)}</div><table class="f_14 t_c"><tr>'
+                    f'<td class="p_r {tier}_score_label w_120 f_b">\n{mine}\n</td><td rowspan="2" class="see_through_block f_0 f_b"><div class="f_14">+9.9999%</div></td>'
+                    f'<td class="p_r {tier}_score_label w_120 f_b">\n{theirs}\n</td></tr><tr><td class="t_l f_0"><img src="x/img/music_icon_app.png?ver=1.55" class="h_30 f_l"/></td>'
+                    '<td class="t_r f_0">' + "".join(f'<img src="x/img/music_icon_{icon}.png?ver=1.55" class="h_30 f_r"/>' for icon in icons) + "</td></tr></table></div>"
+                    for title, tier, level, kind, mine, theirs, icons in scores
+                    if ("level" not in query or level == "13+") and ("diff" not in query or query["diff"] == ["3"] and tier == "master"))
+                text = f'<div class="friend_vs_block"></div>{rows}'
+            else:
+                start = 10 * int(query.get("idx", ["0"])[0])
+                text = "".join(
+                    '<div class="see_through_block p_r m_15 m_t_5 p_10 t_l f_0"><div class="basic_block p_10 f_0">'
+                    + ('<img src="x/img/friend_favorite.png" class="friend_favorite_icon"/>' if n == 11 else "")
+                    + f'<div class="name_block f_l f_16">ＦＲＩＥＮＤ{n}</div><div class="rating_block">{15000 + n}</div></div>'
+                    f'<form action="x/friend/friendDetail/"><input type="hidden" name="idx" value="{900 + n}" /></form></div>'
+                    for n in range(start, min(friends, start + 10)))
+                text += f'<form action="x/maimai-mobile/friend/pages/" method="get"><input name="idx" value="1"><div class="d_ib m_5 p_t_10 v_t">/{-(-friends // 10)}</div></form>'
+            return types.SimpleNamespace(status_code=200, headers={}, text=self.page if self.page is not None else text)
+    return Site()
+
+
+@check("a friend's scores are read off the last column of DX NET's friend pages, one page to a search, with the constant, rank and rating of each; a "
+       "level that isn't one, an address that isn't a friend's or a page that changed is refused, and the reads are limited, private and not kept")
+def _friends():
+    import asyncio, pathlib, tempfile, types
+    from rasmai.bot.builders import favorites, friends
+    from rasmai.engine.analysis import calculate_rating
+    from rasmai.scraping.scraper import SessionRejected
+    from rasmai.scraping.scraper.friends import LEVELS, FriendPages, FriendsPageChanged
+    from rasmai.bot.builders.charts import LEVEL_PATTERN
+    from rasmai.storage.db import connection as store
+    from rasmai.web.dashboard import friends as board, routes
+    from rasmai.bot.ui.components import walk
+    refs = {n: types.SimpleNamespace(title=title, constant=constant, cover="c.png") for n, (title, constant) in enumerate(
+        [("Rock & Roll <Live>", 13.8), ("Link", 13.6), ("Oshama Scramble!", 13.7)])}
+    by_title = {"Rock&Roll<Live>": refs[0], "Link": refs[1], "OshamaScramble!": refs[2]}
+    index = types.SimpleNamespace(get=lambda key, level=None: by_title.get(key[0]))
+    site = _friends_site(scores=[
+        ("Rock & Roll <Live>", "master", "13+", "dx", "99.0000%", "100.5000%", ("sync", "app", "sssp")), ("Link", "master", "13+", "standard", "100.2000%", "100.1000%", ("fdxp", "back", "sss")),
+        ("Oshama Scramble!", "expert", "13+", "standard", "― %", "97.0000%", ("back", "fc", "s")), ("Not Theirs", "master", "13+", "dx", "100.0000%", "― %", ("back", "back", "back")),
+        ("Lower", "master", "12", "dx", "― %", "80.0000%", ("back", "back", "a"))])
+    user, refuse, problems = {"id": "123456789012345678", "name": "t"}, [], []
+
+    class Pages(FriendPages):
+        def fetch_official_player_profile(self, token, region="intl"):
+            if refuse:
+                raise SessionRejected("refused")
+            self._official_session = site
+
+    def post(body):
+        sent = []
+        routes.handle_post(types.SimpleNamespace(_send_json=lambda status, answer: sent.append((status, answer))), "/internal/me/friends", user, body)
+        return sent[0]
+    if LEVELS != tuple(LEVEL_PATTERN):
+        problems.append("the levels DX NET numbers are not the ones the commands offer")
+    kept = friends.FriendPages, friends.shared_index, friends.search_titles, favorites.get_connected_account, favorites.mark_session_expired, board.get_connected_account, friends.try_render
+    was, store.DATABASE_PATH = store.DATABASE_PATH, pathlib.Path(tempfile.mkdtemp()) / "t.sqlite3"
+    store._database_ready = False
+    expired = []
+    try:
+        from rasmai.storage.db import upsert_connected_account
+        upsert_connected_account(user["id"], "intl", "cookie://x")
+        friends.FriendPages, friends.shared_index, friends.search_titles = Pages, lambda: index, lambda query, limit: []
+        favorites.get_connected_account = board.get_connected_account = lambda user_id, with_snapshot=True: {"token": "cookie://x", "region": "intl"}
+        favorites.mark_session_expired = lambda user_id, token="": expired.append(user_id)
+        found = post({})[1].get("friends") or []
+        if len(found) != 12 or found[0] != {"idx": "911", "name": "ＦＲＩＥＮＤ11", "rating": 15011, "favorite": True} or len(site.asked) != 2:
+            problems.append(f"twelve friends on two pages were read as {len(found)} in {len(site.asked)} reads, the first {found[:1]}")
+        site.asked.clear()
+        rows = post({"friend": "903", "level": "13+", "difficulty": ""})[1].get("scores") or []
+        if sorted(row["title"] for row in rows) != ["Link", "Oshama Scramble!", "Rock & Roll <Live>"]:
+            problems.append(f"level 13+ gave {[row['title'] for row in rows]}")
+        first = next((row for row in rows if row["title"].startswith("Rock")), {})
+        if (first.get("theirs"), first.get("mine"), first.get("fc"), first.get("fs"), first.get("chart_type"), first.get("rank"), first.get("rating")) != (
+                100.5, 99.0, "AP+", "SYNC", "dx", "SSS+", calculate_rating(13.8, 100.5, True)):
+            problems.append(f"the friend's score was read as {first}")
+        if len(site.asked) != 1 or not site.asked[0].endswith("/friend/friendLevelVs/battleStart/?scoreType=2&level=20&idx=903"):
+            problems.append(f"level 13+ asked DX NET for {site.asked}")
+        for level, difficulty, titles in (("13.8", "", ["Rock & Roll <Live>"]), ("13+", "expert", ["Oshama Scramble!"]), ("", "", ["Rock & Roll <Live>", "Link", "Lower"])):
+            got = [row["title"] for row in post({"friend": "903", "level": level, "difficulty": difficulty})[1].get("scores") or []]
+            if got != titles:
+                problems.append(f"level {level!r} and difficulty {difficulty!r} gave {got}")
+        if not site.asked[-1].endswith("friendGenreVs/battleStart/?scoreType=2&genre=99&diff=3&idx=903"):
+            problems.append(f"a search for nothing asked for {site.asked[-1]}, not Master")
+        orders = {sort: [row["title"][:4] for row in friends.sort_rows(rows, sort)] for sort in friends.FRIEND_SORTS}
+        if orders["behind"] != ["Rock", "Link", "Osha"] or orders["ahead"] != ["Link", "Rock", "Osha"] or orders["score"] != ["Rock", "Link", "Osha"]:
+            problems.append(f"the orders came out as {orders}")
+        reads = len(site.asked)
+        friends.reads.clear()
+        for body in ({"friend": "903&genre=1"}, {"friend": "../home"}, {"friend": 903}, {"friend": None}, {"friend": "9" * 31}, {"friend": "９０３"}, {"friend": "903", "level": "16"},
+                     {"friend": "903", "level": ["13"]}, {"friend": "903", "level": "13", "difficulty": "utage"}, {"friend": "903", "difficulty": ["master"]}):
+            status, answer = post(body)
+            if (status, answer.get("error")) != (400, "bad_request"):
+                problems.append(f"{body} was answered {status} {answer}")
+        if len(site.asked) != reads:
+            problems.append("a refused request reached DX NET")
+        for page in ("<html></html>", '<div class="friend_vs_block"></div><div class="music_master_score_back"><div class="music_name_block">A</div></div>'):
+            site.page = page
+            try:
+                friends.read_scores(user["id"], "903")
+                problems.append("a page that changed was read as a friend with no scores")
+            except FriendsPageChanged:
+                pass
+        site.page = None
+        refuse.append(True)
+        if post({})[1].get("error") != "relink" or expired != [user["id"]]:
+            problems.append("a dead sign-in did not ask for a new link, or was not marked expired")
+        refuse.clear()
+        friends.reads.clear()
+        answers = [post({})[0] for _ in range(friends.reads.limit + 1)]
+        if answers != [200] * friends.reads.limit + [429]:
+            problems.append(f"reads past the limit were answered {answers}")
+        many = [{**first, "title": "<@1> " + "長い曲名" * 12, "theirs": 100.4999, "mine": 98.7654} for _ in range(25)]
+
+        drawn, shot = [], []
+
+        async def draw(page):
+            drawn.append(page)
+            return shot[0] if shot else None
+        friends.try_render = draw
+        friend = friends.Friend("903", "**<b>name</b>**", 15000, False)
+
+        async def cards():
+            shown = [(await friends.build_scores(1, friend, many, "Master 13+", page=page))[2] for page in (0, 2)]
+            everyone = [friends.Friend(str(n), "Ｎ" * 8, 15000, False) for n in range(100)]
+            return shown + [(await friends.build_scores(1, friend, [], "Master"))[2], friends.FriendsView(1, everyone, "", "", "")]
+        for view in asyncio.run(cards()):
+            size, text = sum(1 for _ in walk(view)), view.content_length()
+            if size > 40 or text > 4000:
+                problems.append(f"a friends card has {size} parts and {text} characters")
+        first_page = "\n".join(str(getattr(item, "content", "")) for item in walk(asyncio.run(cards())[0]))
+        if "\n12 · " not in first_page or "\n13 · " in first_page or "Charts 1-12 of 25" not in first_page or r"\*\*" not in first_page:
+            problems.append("with no image, the first page of 25 scores is not twelve in words")
+        shot.append(b"png")
+        _, files, view = asyncio.run(friends.build_scores(1, friend, many, "Master 13+", page=2))
+        words = "\n".join(str(getattr(item, "content", "")) for item in walk(view))
+        if [file.filename for file in files] != ["rasmai-friend.png"] or "長い曲名" in words or "attachment://rasmai-friend.png" not in str(view.to_components()):
+            problems.append("a drawn page of scores still lists them in words, or does not show its image")
+        if drawn[0].count('fr-tile"') != 12 or drawn[-1].count('fr-tile"') != 1 or "25–25 of 25" not in drawn[-1]:
+            problems.append("the image of a page does not hold that page's scores")
+        if "<@1>" in drawn[-1] or "<b>name" in drawn[-1] or "you 98.7654 · they lead by 1.7345" not in drawn[-1]:
+            problems.append("the image shows a name or title unescaped, or not who leads")
+        connection = store.get_database_connection()
+        try:
+            dump = "\n".join(connection.iterdump())
+        finally:
+            connection.close()
+        if "ＦＲＩＥＮＤ" in dump or "903" in dump:
+            problems.append("a friend was written to the database")
+        command = (ROOT / "rasmai" / "bot" / "commands" / "social.py").read_text(encoding="utf-8").split('name="friends"')[1].split("@bot.tree.command")[0]
+        if "defer(ephemeral=True)" not in command:
+            problems.append("a friend's scores are posted where the channel can read them")
+    finally:
+        friends.FriendPages, friends.shared_index, friends.search_titles, favorites.get_connected_account, favorites.mark_session_expired, board.get_connected_account, friends.try_render = kept
+        store.DATABASE_PATH, store._database_ready = was, False
+        friends.reads.clear()
+    return problems
+
+
 @check("a read that lands after its account was deleted leaves nothing stored or in memory, a kept account loses nothing, the daily read "
        "does not sign in to an account deleted after it was listed, and a light check of an account deleted under it stores nothing and says so")
 def _read_after_delete():
@@ -2687,4 +2861,303 @@ def _switched_off_buttons():
         store.DATABASE_PATH = was
         store._database_ready = False
         sources._flags = None
+    return problems
+
+
+@check("a chart's page shows friends' scores on that chart alone, best first with the player among them, ten friends to a press and the rest on the next; the image "
+       "and the words both hold them, and the button answers in private")
+def _chart_friends():
+    import asyncio, pathlib, tempfile, types
+    from rasmai.bot.builders import favorites, friends
+    from rasmai.bot.state import reads
+    from rasmai.bot.ui.components import walk
+    from rasmai.engine.analysis import ChartIndex, ChartRef
+    from rasmai.scraping.scraper.friends import FriendPages
+    from rasmai.storage.db import connection as store, upsert_connected_account
+    from rasmai.web.dashboard import friends as board, routes
+    ref = ChartRef("Rock & Roll <Live>", "dx", "master", 13.8, "13+", 700, "g", "a", "c.png", 26)
+    index = ChartIndex()
+    for chart in (ref, ChartRef("Link", "dx", "master", 13.6, "13+", 700, "g", "b", "d.png", 26)):
+        index.add(chart)
+    site = _friends_site(scores=[("Link", "master", "13+", "dx", "100.9000%", "100.8000%", ("back", "back", "sss")),
+                                 ("Rock & Roll <Live>", "master", "13+", "standard", "98.0000%", "98.0000%", ("back", "back", "s")),
+                                 ("Rock & Roll <Live>", "master", "13+", "dx", "99.0000%", "100.5000%", ("sync", "app", "sssp"))])
+    problems, sent, drawn = [], [], []
+
+    class Pages(FriendPages):
+        def fetch_official_player_profile(self, token, region="intl"):
+            self._official_session = site
+
+    def post(body):
+        routes.handle_post(types.SimpleNamespace(_send_json=lambda status, answer: sent.append((status, answer))), "/internal/me/friends", {"id": "123456789012345678", "name": "t"}, body)
+        return sent[-1]
+
+    async def undrawn(page):
+        drawn.append(page)
+        return None
+
+    def words(view):
+        return "\n".join(str(getattr(item, "content", "")) for item in walk(view))
+    named = {"title": ref.title, "type": "dx", "difficulty": "master"}
+    kept = friends.FriendPages, friends.shared_index, favorites.get_connected_account, board.get_connected_account, board.chart_ref, friends.try_render
+    linked = lambda user_id, with_snapshot=True: {"token": "cookie://x", "region": "intl"}
+    friends.chart_reads.clear()
+    was, store.DATABASE_PATH = store.DATABASE_PATH, pathlib.Path(tempfile.mkdtemp()) / "t.sqlite3"
+    store._database_ready = False
+    try:
+        upsert_connected_account("123456789012345678", "intl", "cookie://x")
+        friends.FriendPages, friends.shared_index, friends.try_render = Pages, lambda: index, undrawn
+        favorites.get_connected_account = board.get_connected_account = linked
+        board.chart_ref = lambda title, chart_type, difficulty, cached=None: index.get((title, chart_type, difficulty))
+        status, first = post({"chart": named})
+        rows = first.get("rows") or []
+        if status != 200 or len(rows) != 11 or [(row["you"], row["score"]) for row in (rows[0], rows[-1])] != [(False, 100.5), (True, 99.0)]:
+            problems.append(f"the first press was answered {status} with {[(row['name'], row['score']) for row in rows]}")
+        if (first.get("read"), first.get("friends")) != (10, 12) or len([url for url in site.asked if "battleStart" in url]) != 10:
+            problems.append(f"the first press covered {first.get('read')} of {first.get('friends')} friends in {len(site.asked)} reads")
+        rest = post({"chart": named, "skip": 10})[1]
+        both = friends.merged(first, rest)
+        if len(both["rows"]) != 13 or sum(row["you"] for row in both["rows"]) != 1 or both["read"] != 12:
+            problems.append(f"two presses together hold {len(both['rows'])} rows, the player {sum(row['you'] for row in both['rows'])} times")
+        for body in ({"chart": named, "skip": -1}, {"chart": named, "skip": True}, {"chart": named, "skip": "1"}, {"chart": {**named, "title": 5}}, {"chart": None}, {"chart": {**named, "title": "Nowhere"}}):
+            if post(body)[0] != 400:
+                problems.append(f"{body} was answered {sent[-1]}")
+        friends.chart_reads.clear()
+        if [post({"chart": named})[0] for _ in range(friends.chart_reads.limit + 1)] != [200] * friends.chart_reads.limit + [429]:
+            problems.append("a chart's friends can be read past the limit")
+        reads.claim("123456789012345678", reads.WEBSITE)
+        friends.chart_reads.clear()
+        asked = len(site.asked)
+        status, answer = post({"chart": named})
+        reads.release("123456789012345678")
+        if status != 409 or answer.get("error") != "try_again" or len(site.asked) != asked:
+            problems.append(f"a press during a full read of the same account was answered {status} {answer} after {len(site.asked) - asked} pages")
+        long = {**both, "rows": [{**row, "name": "**<@1>**" + "Ｎ" * 8} for row in both["rows"] * 8], "without": ["Ｎ" * 8] * 60, "read": 60, "friends": 100}
+        first_card = asyncio.run(friends.build_chart_friends(1, ref.title, ref, first))[2]
+        crowded = asyncio.run(friends.build_chart_friends(1, ref.title, ref, long))[2]
+        for view in (first_card, crowded):
+            if sum(1 for _ in walk(view)) > 40 or view.content_length() > 4000:
+                problems.append(f"the card has {sum(1 for _ in walk(view))} parts and {view.content_length()} characters")
+        if "**99.0000** SS" not in words(first_card) or "1.5000 above you" not in words(first_card) or "**<@1>" in words(crowded):
+            problems.append("without an image the card does not say the scores and gaps in words, or shows a name unescaped")
+        if first_card.more is None or "2 more" not in first_card.more.label or asyncio.run(friends.build_chart_friends(1, ref.title, ref, both))[2].more is not None:
+            problems.append("the button for the next friends is missing, or stays once all are read")
+        if "Rock &amp; Roll &lt;Live&gt;" not in drawn[0] or drawn[0].count('class="you"') != 1 or "<@1>" in drawn[1]:
+            problems.append("the image lost the player's own row, or shows a title or name unescaped")
+        button = (ROOT / "rasmai/bot/builders/charts/views.py").read_text(encoding="utf-8").split("def _friends")[1].split("def ")[1]
+        if "ephemeral=True" not in button:
+            problems.append("friends' scores on a chart are posted where the channel can read them")
+    finally:
+        friends.FriendPages, friends.shared_index, favorites.get_connected_account, board.get_connected_account, board.chart_ref, friends.try_render = kept
+        store.DATABASE_PATH, store._database_ready = was, False
+        friends.chart_reads.clear()
+    return problems
+
+
+@check("/scores finds the player's own scores by level, constant, difficulty, rank, lamp and song, in every order it offers, and its cards fit Discord")
+def _score_search():
+    import asyncio, types
+    from rasmai.bot.builders import results
+    from rasmai.bot.builders.charts import search
+    from rasmai.bot.state.cache import CachedAnalysis
+    from rasmai.bot.ui.components import walk
+    from rasmai.engine.analysis import ChartIndex, ChartRef
+    from rasmai.storage.models import PlayerInfo, SongInfo
+    index, songs = ChartIndex(), []
+    for title, difficulty, level, constant, accuracy, fc, fs in (
+            ("Alpha", "master", "13+", 13.8, 100.5, "AP", "FDX+"), ("Beta", "master", "13+", 13.6, 99.2, "FC", "NONE"), ("Gamma <b>", "expert", "13", 13.2, 97.1, "NONE", ""),
+            ("Delta", "master", "12", 12.0, 100.6, "", "SYNC")):
+        index.add(ChartRef(title, "dx", difficulty, constant, level, 700, "g", "a", "c.png", 26))
+        songs.append(SongInfo(name=title, chart_type="dx", difficulty_type=difficulty, level=level, difficulty=constant, accuracy=accuracy, rating=int(constant * accuracy / 5),
+                              fc_status=fc, fs_status=fs, dx_score=1500))
+    analyzer = types.SimpleNamespace(songs=songs, chart_index=index, player=PlayerInfo(name="Ｔ", rating=15000), play_counts={("beta", "dx", "master"): 9}, jacket_path="x/")
+    cached = CachedAnalysis(user_id="1", region="intl", analyzer=analyzer, recommendations=[], value_charts={})
+    problems, drawn = [], []
+    kept = results._image, search.search_titles
+
+    async def undrawn(cached, key, build):
+        drawn.append(build())
+        return None
+    try:
+        results._image, search.search_titles = undrawn, lambda song, limit: []
+        for asked, titles in (({}, ["Delta", "Alpha", "Beta", "Gamma <b>"]), ({"level": "13+"}, ["Alpha", "Beta"]), ({"level": "13.6"}, ["Beta"]), ({"level": "13.0-13.6"}, ["Beta", "Gamma <b>"]),
+                              ({"difficulty": "expert"}, ["Gamma <b>"]), ({"rank": "SSS+"}, ["Delta", "Alpha"]), ({"lamp": "fc"}, ["Alpha", "Beta"]), ({"lamp": "nofc"}, ["Delta", "Gamma <b>"]),
+                              ({"lamp": "ap"}, ["Alpha"]), ({"lamp": "fdx"}, ["Alpha"]), ({"song": "GAMMA"}, ["Gamma <b>"]), ({"level": "15"}, [])):
+            found = [row["title"] for row in search.find_scores(cached, asked)]
+            if sorted(found) != sorted(titles):
+                problems.append(f"{asked} found {found}")
+        firsts = {sort: search.find_scores(cached, {"sort": sort})[0]["title"] for sort in search.SCORE_SORTS}
+        if any(firsts[sort] != title for sort, title in (("strongest", "Delta"), ("weakest", "Gamma <b>"), ("hardest", "Alpha"), ("easiest", "Delta"), ("plays", "Beta"))):
+            problems.append(f"the orders start with {firsts}")
+        if [search.valid_level(text) for text in ("13+", "13.8", "13.0-13.4", "99", "words")] != [True, True, True, False, False]:
+            problems.append("a level that isn't one is taken, or one that is refused")
+        analyzer.songs = [SongInfo(name=f"{'長い曲名' * 8} {n}", chart_type="dx", difficulty_type="master", level="13+", difficulty=13.7, accuracy=99.5, rating=280) for n in range(30)]
+        for page in (0, 2):
+            view = asyncio.run(search.build_search(CachedAnalysis(user_id="1", region="intl", analyzer=analyzer, recommendations=[], value_charts={}), 1, {}, page))[2]
+            if sum(1 for _ in walk(view)) > 40 or view.content_length() > 4000:
+                problems.append(f"page {page} has {sum(1 for _ in walk(view))} parts and {view.content_length()} characters")
+        if drawn[0].count('fr-tile"') != 12 or drawn[1].count('fr-tile"') != 6:
+            problems.append("the image of a page does not hold that page's scores")
+    finally:
+        results._image, search.search_titles = kept
+    return problems
+
+
+@check("a player who links another maimai account during a read keeps none of the old account's scores, the new sign-in is not marked refused, and the read starts again with it")
+def _relinked_mid_read():
+    import asyncio, pathlib, tempfile, types
+    from datetime import datetime
+    from rasmai.bot.builders.results import fresh, stored
+    from rasmai.bot.state import cache
+    from rasmai.bot.state.forget import Relinked, stop_if_relinked
+    from rasmai.bot.tasks import history_watch as watch
+    from rasmai.scraping.scraper import SessionRejected
+    from rasmai.storage.db import connection as store, get_connected_account, mark_session_expired, quiet_read_status, upsert_connected_account
+    from rasmai.web.dashboard import refresh
+    was, store.DATABASE_PATH = store.DATABASE_PATH, pathlib.Path(tempfile.mkdtemp()) / "t.sqlite3"
+    store._database_ready = False
+    kept = refresh.MaimaiRatingAnalyzer, refresh.persist_progress, refresh.resolve_unknown, refresh.collect_judgements, refresh.cache_get
+    kept_watch = watch.quiet_reads_due, watch.maintenance_at, watch.HistoryWatch._read_one, watch.PAUSE_BETWEEN
+    kept_read = fresh._read_analysis
+    problems, read, stored_under = [], [], []
+
+    class Reader:
+        """The first read is overtaken by a new link; with `refusing` it is refused as well."""
+        refusing = False
+
+        def fetch_official_maimai_snapshot(self, token, region, tell):
+            read.append(token)
+            if token == "cookie://old":
+                upsert_connected_account("p", "intl", "cookie://new")
+                if Reader.refusing:
+                    raise SessionRejected("refused")
+            self.token = token
+            return {"player": types.SimpleNamespace(rating=1), "songs": []}
+
+        def generate_recommendations(self):
+            return [], {}
+
+        def play_count_targets(self):
+            return []
+    try:
+        refresh.MaimaiRatingAnalyzer, refresh.resolve_unknown, refresh.collect_judgements = Reader, lambda *a: False, lambda *a: 0
+        refresh.persist_progress = lambda user_id, analyzer: stored_under.append(analyzer.token)
+        for Reader.refusing in (False, True):
+            upsert_connected_account("p", "intl", "cookie://old")
+            read.clear(), stored_under.clear()
+            job = {"running": True, "error": ""}
+            refresh.RefreshJobs()._read("p", get_connected_account("p"), job, lambda *a, **k: None)
+            if (read != ["cookie://old", "cookie://new"] or stored_under != ["cookie://new"] or job.get("stage") != "done"):
+                problems.append(f"the site read {read} and stored {stored_under}: {job}")
+            if stored_under[:1] == ["cookie://old"] or get_connected_account("p", False)["sessionExpired"]:
+                problems.append("the old sign-in's scores were stored, or its refusal was put on the new one")
+        # and one that lands while the read is being stored
+        upsert_connected_account("p", "intl", "cookie://first")
+        read.clear(), stored_under.clear()
+
+        def storing(user_id, analyzer):
+            stored_under.append(analyzer.token)
+            if analyzer.token == "cookie://first":
+                upsert_connected_account("p", "intl", "cookie://new")
+        refresh.persist_progress = storing
+        refresh.RefreshJobs()._read("p", get_connected_account("p"), {"running": True}, lambda *a, **k: None)
+        held = cache.cache_get("p")
+        if stored_under != ["cookie://first", "cookie://new"] or held is None or held.analyzer.token != "cookie://new":
+            problems.append(f"a link made while the read was stored left {stored_under} stored and {held and held.analyzer.token} in memory")
+
+        async def refused_check(*args, **options):
+            raise SessionRejected("refused")
+        kept_check, stored._light_check = stored._light_check, refused_check
+        try:
+            asyncio.run(stored._stored_analysis(None, "p", {"latestSnapshot": {"charts": 1, "recordedAt": datetime.now().isoformat()}}, "cookie://old", "intl"))
+            problems.append("a refused check of the old sign-in fell back to stored scores")
+        except Relinked:
+            pass
+        finally:
+            stored._light_check = kept_check
+        mark_session_expired("p", token="cookie://new")
+        if not get_connected_account("p", False)["sessionExpired"]:
+            problems.append("a refusal of the sign-in that is stored was not marked")
+        upsert_connected_account("p", "intl", "cookie://new")
+        for token, stops in (("cookie://old", True), ("cookie://new", False)):
+            try:
+                stop_if_relinked("p", token)
+                stopped = False
+            except Relinked:
+                stopped = True
+            if stopped != stops:
+                problems.append(f"a read begun with {token} {'went on' if stops else 'was stopped'}")
+        asked = []
+
+        async def reading(interaction, user_id, force):
+            asked.append(force)
+            if len(asked) == 1:
+                raise Relinked()
+            return "read"
+        fresh._read_analysis = reading
+        if asyncio.run(fresh._fresh_analysis(None, "p")) != "read" or asked != [False, True]:
+            problems.append(f"a command overtaken by a new link did not read again: {asked}")
+        due = [{"userId": f"w{n}", "region": "intl", "token": "cookie://old"} for n in range(80)]
+        for account in due:
+            upsert_connected_account(account["userId"], "intl", "cookie://old")
+        met = []
+
+        def refused(self, account):
+            met.append(account["userId"])
+            upsert_connected_account(account["userId"], "intl", "cookie://new")
+            raise SessionRejected("refused")
+        watch.quiet_reads_due, watch.HistoryWatch._read_one, watch.PAUSE_BETWEEN = lambda every: due, refused, 0
+        watch.maintenance_at = lambda region="intl": types.SimpleNamespace(active=False)
+        asyncio.run(watch.HistoryWatch(types.SimpleNamespace(), types.SimpleNamespace(reachable=True)).run_due())
+        if len(met) != 10:
+            problems.append(f"with 80 players waiting one round of the daily read took {len(met)}, so a full list is never worked off")
+        if quiet_read_status("w0") or get_connected_account("w0", False)["sessionExpired"]:
+            problems.append("the daily read put the old sign-in's refusal on the account linked since")
+    finally:
+        refresh.MaimaiRatingAnalyzer, refresh.persist_progress, refresh.resolve_unknown, refresh.collect_judgements, refresh.cache_get = kept
+        watch.quiet_reads_due, watch.maintenance_at, watch.HistoryWatch._read_one, watch.PAUSE_BETWEEN = kept_watch
+        fresh._read_analysis = kept_read
+        cache.forget_analysis("p")
+        store.DATABASE_PATH, store._database_ready = was, False
+    return problems
+
+
+@check("the Disconnect button answers Discord before it deletes, and deletes off the event loop")
+def _disconnect_answers_first():
+    import asyncio, threading
+    from rasmai.bot.ui import views
+    order, threads = [], []
+    kept = views.delete_connected_account, views.forget_user
+    views.delete_connected_account = lambda user_id: (order.append("deleted"), threads.append(threading.current_thread()))
+    views.forget_user = lambda user_id: order.append("forgotten")
+
+    class Pressed(_Pressed):
+        async def defer(self, **options):
+            order.append("answered")
+
+        async def edit_original_response(self, **options):
+            order.append("shown")
+
+    async def press():
+        await views.DeleteAccountView(1)._confirm(Pressed())
+    try:
+        asyncio.run(press())
+    finally:
+        views.delete_connected_account, views.forget_user = kept
+    if order != ["answered", "deleted", "forgotten", "shown"] or threads[0] is threading.main_thread():
+        return [f"the button did {order}, the delete on {threads}"]
+
+
+@check("a score list's symbol-only songs keep to their own lock, and an untitled song's play is read rather than dropped")
+def _symbol_titles():
+    from rasmai.engine.analysis import ChartIndex, ChartRef, title_key
+    index = ChartIndex()
+    charts = [ChartRef(title, "dx", "master", 13.0, "13", 700, "g", "a", f"{n}.png", 20) for n, title in enumerate(("∀", "+♂", "　", "Alpha"))]
+    for chart in charts:
+        index.add(chart)
+    index.listed = frozenset({(title_key("∀"), "dx", "master"), ("alpha", "dx", "master")})
+    seen = [index.playable(chart) for chart in charts]
+    problems = [] if seen == [True, False, False, True] else [f"with only ∀ and Alpha on the player's list, playable says {seen}"]
+    if index.unlisted_keys() != ["+♂|dx|master", "　|dx|master"]:
+        problems.append(f"the songs missing from the list are kept as {index.unlisted_keys()}")
     return problems
