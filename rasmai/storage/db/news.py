@@ -346,6 +346,25 @@ def news_sent_recent(source: str) -> List[Tuple[str, str, str]]:
         connection.close()
 
 
+def news_sent_english(source: str, root: str) -> None:
+    """Note that a sent post and its thread have nothing left to translate, in any channel."""
+    connection = get_database_connection()
+    try:
+        with connection:
+            connection.execute("UPDATE news_posted SET english = 1 WHERE source = ? AND root = ?", (source, root))
+    finally:
+        connection.close()
+
+
+def news_sent_untranslated(source: str) -> List[Tuple[str, str]]:
+    """The posts of a source not noted by ``news_sent_english`` yet, as ``(root, what it said)``, oldest first."""
+    connection = get_database_connection()
+    try:
+        return [tuple(row) for row in connection.execute("SELECT root, body FROM news_posted WHERE source = ? AND english = 0 ORDER BY sent_at", (source,))]
+    finally:
+        connection.close()
+
+
 def news_sent_thread(source: str, root: str) -> List[Tuple[str, str]]:
     """The posts sent under a root as ``(post, the id it was sent under)``, in the order they were sent: an edit's new id keeps its place."""
     connection = get_database_connection()
@@ -364,7 +383,7 @@ def news_sent_moved(source: str, old_id: str, new_id: str, body: str) -> None:
     try:
         with connection:
             # the id it was sent under stays; a row saved before that was kept takes the id it had until now, which is the same thing
-            connection.execute("UPDATE news_posted SET post_id = ?, body = ?, sent_as = CASE WHEN sent_as = '' THEN post_id ELSE sent_as END "
+            connection.execute("UPDATE news_posted SET post_id = ?, body = ?, english = 0, sent_as = CASE WHEN sent_as = '' THEN post_id ELSE sent_as END "
                                "WHERE source = ? AND post_id = ?", (new_id, body, source, old_id))
     finally:
         connection.close()

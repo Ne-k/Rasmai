@@ -5,15 +5,17 @@ from rasmai.storage.db.connection import _load_json_column, get_database_connect
 from rasmai.util import instant
 
 # Where a score was made. A row with no server was read from maimai DX NET, or came in a file the player sent; every other
-# row names the server Kamaitachi or Mythos gave for it, and `third_party` says whether that server counts as official.
+# row names the server Kamaitachi gave for it, or the linked one it was read from, and `third_party` says whether that server counts as official.
 MYTHOS = "Mythos"
+MISSLESS = "Missless"
+LINKED = {MYTHOS: "mythos_accounts", MISSLESS: "missless_accounts"}       # the servers a player can link here, and the table of each
 DX_NET = "DX NET importer"
 UNKNOWN = "Unknown"         # Kamaitachi's own word for a score it held back until it knew the song, and gave out with no import to its name
 UNNAMED = "Unnamed server"      # the same, for a score no maimai DX NET reader could have sent; an export keeps 15 characters of it
 OFFICIAL = frozenset({DX_NET, "Rasmai"})          # what reads maimai DX NET and hands the scores to Kamaitachi: official whatever anyone picks
-THIRD_PARTY = frozenset({MYTHOS, "Missless", "Rizu", "AquaDX", UNNAMED})
+THIRD_PARTY = frozenset({MYTHOS, MISSLESS, "Rizu", "AquaDX", UNNAMED})
 # the game version each was last seen on, as the chart database numbers it; a newer one is noticed once a player has scores from it
-VERSIONS = {MYTHOS: 25, "Missless": 26}          # PRiSM PLUS, CiRCLE PLUS
+VERSIONS = {MYTHOS: 25, MISSLESS: 26}          # PRiSM PLUS, CiRCLE PLUS
 NAME_CHARS = 40
 # what a name somebody else wrote loses: control characters, and the brackets of a masked link, which escape_markdown lets past
 UNSAFE = re.compile(r"[\[\]\x00-\x1f\x7f\u200b-\u200f\u2028-\u202e\u2066-\u2069]")
@@ -32,7 +34,7 @@ def server_name(service: Any, import_type: Any = "") -> str:
     text = _IMPORT_KIND.sub("", UNSAFE.sub("", service).strip())[:NAME_CHARS].strip() if isinstance(service, str) else ""
     if import_type == "api/myt-maimaidx" or text == "MYT":
         return MYTHOS
-    for name in ("Missless", "AquaDX"):         # their exporters write more after the name
+    for name in (MISSLESS, "AquaDX"):         # their exporters write more after the name
         if text.casefold().startswith(name.casefold()):
             return name
     return {"site-importer": DX_NET, "": UNKNOWN}.get(text, text)
@@ -63,15 +65,14 @@ def _choices(connection: Any, user_id: str) -> Dict[str, bool]:
     return {str(name): bool(official) for name, official in chosen.items()} if isinstance(chosen, dict) else {}
 
 
-def _mythos_linked(connection: Any, user_id: str) -> bool:
-    """A Mythos profile linked here counts as a private server whatever was picked: nothing that shows official scores ever reads it."""
-    return connection.execute("SELECT 1 FROM mythos_accounts WHERE user_id = ?", (user_id,)).fetchone() is not None
+def _linked(connection: Any, user_id: str) -> List[str]:
+    """The servers linked here, which count as private whatever was picked: nothing that shows official scores ever reads one."""
+    return [server for server, table in LINKED.items() if connection.execute(f"SELECT 1 FROM {table} WHERE user_id = ?", (user_id,)).fetchone()]
 
 
 def _flags(connection: Any, user_id: str, servers: Iterable[str]) -> Dict[str, bool]:
     chosen = _choices(connection, user_id)
-    if _mythos_linked(connection, user_id):
-        chosen[MYTHOS] = False
+    chosen.update(dict.fromkeys(_linked(connection, user_id), False))
     # an account made by a Kamaitachi link is kept under that name; one that ever signed in to maimai keeps its game region
     maimai = connection.execute("SELECT 1 FROM connected_accounts WHERE user_id = ? AND region != 'kamaitachi'", (user_id,)).fetchone() is not None
     return {name: False if name in OFFICIAL else not chosen[name] if name in chosen else True if name in THIRD_PARTY else maimai
@@ -122,7 +123,7 @@ def score_servers(user_id: str) -> List[Dict[str, Any]]:
             "SELECT server, MIN(third_party) AS third_party, COUNT(DISTINCT chart_key) AS charts "
             "FROM chart_scores WHERE user_id = ? AND server != '' GROUP BY server ORDER BY charts DESC, server", (user_id,)).fetchall()
         chosen = _choices(connection, user_id)
-        fixed = OFFICIAL | ({MYTHOS} if _mythos_linked(connection, user_id) else set())
+        fixed = OFFICIAL.union(_linked(connection, user_id))
     finally:
         connection.close()
     out = [{"server": str(row["server"]), "official": not row["third_party"], "charts": int(row["charts"]),
@@ -159,17 +160,28 @@ def scores_from(user_id: str, server: str) -> List[Dict[str, Any]]:
 
 
 def third_party_servers(user_id: str) -> List[str]:
-    """The servers a command can be pointed at: each private one with a score, and a linked Mythos profile with none yet.
+    """The servers a command can be pointed at: each private one with a score, and a linked one with none yet.
 
     :param user_id: The Discord or site user id.
     :type user_id: str
     :rtype: List[str]
     """
-    from rasmai.storage.db.mythos import get_mythos_account
     names = [row["server"] for row in score_servers(user_id) if row["charts"] and not row["official"]]
-    if MYTHOS not in names and get_mythos_account(user_id) and server_flags(user_id, [MYTHOS])[MYTHOS]:
-        names.append(MYTHOS)
-    return names
+    connection = get_database_connection()
+    try:
+        return names + [server for server in _linked(connection, user_id) if server not in names]
+    finally:
+        connection.close()
+
+
+def has_server(user_id: str, server: str) -> bool:
+    """Whether ``third_party_servers`` names this one, without counting every score: a page asks on each request."""
+    connection = get_database_connection()
+    try:
+        return server in _linked(connection, user_id) or connection.execute(
+            "SELECT 1 FROM chart_scores WHERE user_id = ? AND server = ? AND server != '' AND third_party = 1 LIMIT 1", (user_id, server)).fetchone() is not None
+    finally:
+        connection.close()
 
 
 def home_view(user_id: str) -> Optional[str]:

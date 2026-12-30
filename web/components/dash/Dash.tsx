@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Support } from "@/components/Support";
 import { useTranslations } from "next-intl";
 import { activeTag } from "@/lib/i18n/active";
-import { ApiError, QUEUE_EVENT, SIGNED_OUT_EVENT, getJSON, postJSON, type ChartRow, type LookupTarget, type Overview, type QueueSpot, type RecentPlay, type RefreshStatus } from "./api";
+import { ApiError, QUEUE_EVENT, SIGNED_OUT_EVENT, Viewing, forServer, getJSON, postJSON, type ChartRow, type LookupTarget, type Overview, type QueueSpot, type RecentPlay, type RefreshStatus, type ServerView } from "./api";
 import { Lookup } from "./Lookup";
 import { Ago, Empty, ErrorText, LoadError, day, num, type OpenChart } from "./bits";
 import { Areas } from "./Areas";
@@ -17,6 +17,7 @@ import { Picks } from "./Picks";
 import { Account } from "./Account";
 import { LinkMaimai } from "./Identity";
 import { LinkGate } from "./LinkGate";
+import { ServerSwitch } from "./ServerSwitch";
 import { SignInGate } from "./SignInGate";
 import { AdminPanel } from "./admin/Panel";
 import { Best50 } from "./Best50";
@@ -38,6 +39,12 @@ const IMAGE_FOR: Partial<Record<Tab, ImageKind[]>> = {
   recent: ["recent"],
 };
 
+// what the header holds on the account's own tabs while a server's scores load, or when they cannot
+const NOTHING: Pick<ServerView, "profile" | "snapshot"> = {
+  profile: { name: "", rating: 0, dan: "", title: "", totalPlayCount: 0, updatedAt: "" },
+  snapshot: { recordedAt: "", best50: 0, newTotal: 0, oldTotal: 0, charts: 0 },
+};
+
 function QueueNote({ spot }: { spot: NonNullable<QueueSpot> }) {
   const t = useTranslations("dash");
   const wait = spot.eta < 60 ? t("seconds", { n: Math.max(1, spot.eta) }) : t("minutes", { n: Math.round(spot.eta / 60) });
@@ -55,6 +62,7 @@ export function Dash() {
   const auth = useTranslations("auth");
   const acct = useTranslations("account");
   const kamai = useTranslations("kamaitachi");
+  const servers = useTranslations("serverSwitch");
   const [me, setMe] = useState<Overview | null>(null);
   const [signedOut, setSignedOut] = useState(false);
   // /me/?setup=1 is where a brand-new account lands, to be walked through linking maimai
@@ -72,10 +80,25 @@ export function Dash() {
   const [recentError, setRecentError] = useState("");
   const [refresh, setRefresh] = useState<RefreshStatus | null>(null);
   const [lookup, setLookup] = useState<LookupTarget | null>(null);
+  // the chart the Look up tab ended up on, which a search in there changes without telling `lookup`
+  const shownChart = useRef<LookupTarget | null>(null);
+  useEffect(() => {
+    shownChart.current = lookup;
+  }, [lookup]);
   const [areaFocus, setAreaFocus] = useState("");
   // tabs stay mounted once opened, so filters, paging and fetched data survive a trip to another tab
   const [visited, setVisited] = useState<Set<Tab>>(() => new Set(["overview"]));
   const pollFailures = useRef(0);
+  // the private server the address asks for; one the person has no scores on shows what the page shows without it
+  const [server, setServer] = useState("");
+  const [view, setView] = useState<ServerView | null>(null);
+  const [viewError, setViewError] = useState("");
+  const [reads, setReads] = useState(0);
+  const [reading, setReading] = useState("");
+  const [readFailed, setReadFailed] = useState({ server: "", message: "" });
+  const options = me ? (me.linked && !me.home ? ["", ...(me.servers ?? [])] : (me.servers ?? [])) : [];
+  const at = options.includes(server) ? server : (options[0] ?? "");
+  const ready = Boolean(me && (me.linked || options.length));
 
   const load = useCallback(() => {
     getJSON<Overview>("/api/me")
@@ -118,6 +141,7 @@ export function Dash() {
   // the address carries the tab and the chart on show, so Back and Forward move between them
   const applyLocation = useCallback(() => {
     const params = new URLSearchParams(window.location.search);
+    setServer(params.get("server") ?? "");
     const hash = window.location.hash.replace("#", "") as Tab;
     const wanted = params.get("chart");
     const cover = params.get("cover");
@@ -160,27 +184,78 @@ export function Dash() {
     applyLocation();
   }, [load, applyLocation, t, auth]);
 
+  // an answer about a server the page has moved on from is dropped
+  const asked = useRef(at);
+  useEffect(() => {
+    asked.current = at;
+    setCharts(null);
+    setChartsError("");
+    setRecent(null);
+    setRecentError("");
+  }, [at]);
+  useEffect(() => {
+    if (!at) return;
+    let live = true;
+    setViewError("");
+    getJSON<ServerView>(forServer("/api/me/server", at))
+      .then((d) => live && setView(d))
+      .catch((e: ApiError) => live && setViewError(e.message));
+    return () => {
+      live = false;
+    };
+  }, [at, reads]);
+
+  const readServer = useCallback((name: string) => {
+    setReading(name);
+    setReadFailed({ server: "", message: "" });
+    postJSON<{ changed: boolean }>("/api/me/server", { server: name })
+      .then((d) => {
+        if (asked.current !== name) return;
+        if (d.changed) {
+          setCharts(null);
+          setChartsError("");
+        }
+        setRecent(null);
+        setRecentError("");
+      })
+      .catch((e: ApiError) => {
+        // a sign-in the server refused is said by the view itself, once loaded again
+        if (e.code !== "relink") setReadFailed({ server: name, message: e.code === "unread" ? servers("unread", { server: name }) : e.message });
+      })
+      .finally(() => {
+        setReading((now) => (now === name ? "" : now));      // another server's read may have started since
+        setReads((n) => n + 1);
+      });
+  }, [servers]);
+  // an old copy is read again behind the scores already on show, once per visit
+  const renewed = useRef(new Set<string>());
+  useEffect(() => {
+    if (!view?.stale || view.server !== at || renewed.current.has(at)) return;
+    renewed.current.add(at);
+    readServer(at);
+  }, [view, at, readServer]);
+
   const loadCharts = useCallback(() => {
     setChartsError("");
-    getJSON<{ charts: ChartRow[] }>("/api/me/charts")
-      .then((d) => setCharts(d.charts))
-      .catch((e: ApiError) => setChartsError(e.message));
-  }, []);
+    getJSON<{ charts: ChartRow[] }>(forServer("/api/me/charts", at))
+      .then((d) => asked.current === at && setCharts(d.charts))
+      .catch((e: ApiError) => asked.current === at && setChartsError(e.message));
+  }, [at]);
   useEffect(() => {
-    if (!me?.linked || charts !== null || chartsError) return;
+    if (!ready || charts !== null || chartsError) return;
     loadCharts();
-  }, [me, charts, chartsError, loadCharts]);
+  }, [ready, charts, chartsError, loadCharts]);
 
   const loadRecent = useCallback(() => {
     setRecentError("");
-    getJSON<{ plays: RecentPlay[] }>("/api/me/recent")
-      .then((d) => setRecent(d.plays))
-      .catch((e: ApiError) => setRecentError(e.message));
-  }, []);
+    getJSON<{ plays: RecentPlay[] }>(forServer("/api/me/recent", at))
+      .then((d) => asked.current === at && setRecent(d.plays))
+      .catch((e: ApiError) => asked.current === at && setRecentError(e.message));
+  }, [at]);
   useEffect(() => {
-    if (tab !== "recent" || !me?.linked || recent !== null || recentError) return;
+    if (tab !== "recent" || !ready || recent !== null || recentError) return;
     loadRecent();
-  }, [tab, me, recent, recentError, loadRecent]);
+  }, [tab, ready, recent, recentError, loadRecent]);
 
   // follow a running refresh, then reload everything once it lands; a bot that stops answering ends the wait
   useEffect(() => {
@@ -213,21 +288,29 @@ export function Dash() {
     if (t !== tab) window.scrollTo({ top: 0 });
   };
   // the chart tab's address names the chart on show, and only that: an area link's query must not ride along
-  const chartAddress = (target: LookupTarget) => {
+  const chartAddress = (target: LookupTarget, on = server) => {
     const params = new URLSearchParams(target.cover ? { cover: target.cover } : { chart: target.title });
     if (target.type) params.set("type", target.type);
     if (target.difficulty) params.set("difficulty", target.difficulty);
-    return `${window.location.pathname}?${params}#chart`;
+    return `${forServer(`${window.location.pathname}?${params}`, on)}#chart`;
   };
+  const address = (t: Tab, on = server) => (t === "chart" && shownChart.current ? chartAddress(shownChart.current, on) : `${forServer(window.location.pathname, on)}#${t}`);
   const pick = (t: Tab) => {
     if (t === tab) return;
     show(t);
-    window.history.pushState(null, "", t === "chart" && lookup ? chartAddress(lookup) : `${window.location.pathname}#${t}`);
+    window.history.pushState(null, "", address(t));
+  };
+  const pickServer = (name: string) => {
+    if (name === at) return;
+    const on = name === options[0] ? "" : name;
+    setServer(on);
+    setLookup(shownChart.current);
+    window.history.pushState(null, "", address(open, on));
   };
   const openChart: OpenChart = (title, type, difficulty) => {
     setLookup({ title, type, difficulty });
     show("chart");
-    window.history.pushState(null, "", `${window.location.pathname}?chart=${encodeURIComponent(title)}&type=${type}&difficulty=${difficulty}#chart`);
+    window.history.pushState(null, "", chartAddress({ title, type, difficulty }));
   };
   const signOut = () => postJSON("/auth/logout").then(() => window.location.assign("/"));
 
@@ -254,7 +337,7 @@ export function Dash() {
       <span>{kamai.rich("connected", { name: me.kamaitachi, b: (c) => <b>{c}</b> })}</span>
     </div>
   ) : null;
-  if (!me.linked) {
+  if (!ready || (setup && !me.linked)) {
     return (
       <Frame user={me.user} onSignOut={signOut}>
         <LinkGate me={me} setup={setup} banner={banner} />
@@ -264,36 +347,63 @@ export function Dash() {
 
   // an account that follows a Kamaitachi profile alone has never had its map read, and may hold no dated plays: a tab with
   // nothing in it is left out, and an address that names one opens the overview. Friends are read with the maimai sign-in
-  const hidden: Tab[] = me.maimai === false ? ["friends", ...(me.playHistory ? [] : ["recent" as Tab]), ...(me.hasAreas ? [] : ["areas" as Tab])] : [];
+  // and the map is the official game's, so neither says anything about a private server
+  const seen = view?.server === at ? view : null;
+  const shown: Overview = at && seen ? { ...me, ...seen } : me;
+  const hidden: Tab[] = at || !me.maimai ? ["friends", ...(shown.playHistory ? [] : ["recent" as Tab]), ...(me.hasAreas && !at ? [] : ["areas" as Tab])] : [];
   const open = hidden.includes(tab) ? "overview" : tab;
-  const p = me.profile!;
-  const s = me.snapshot!;
+  const switcher = options.length > 1 || at ? (
+    <ServerSwitch me={me} options={options} at={at} view={seen} reading={reading === at} failed={readFailed.server === at ? readFailed.message : ""}
+                  onPick={pickServer} onRead={() => readServer(at)} onSources={() => pick("account")} />
+  ) : null;
+  // the account's own tabs need nothing from the server, so they stay open while its scores load or there are none
+  const own = open === "account" || open === "admin";
+  const waiting = at && !own && !seen?.snapshot?.charts;
+  // never the official numbers under a server's name
+  const p = at ? (seen?.profile ?? (own ? NOTHING.profile : undefined)) : me.profile;
+  const s = at ? (seen?.snapshot ?? (own ? NOTHING.snapshot : undefined)) : me.snapshot;
+  if (!p || !s || waiting) {
+    return (
+      <Frame user={me.user} onSignOut={signOut}>
+        {banner}
+        {switcher}
+        {queued && <QueueNote spot={queued} />}
+        <main className="panel">
+          {viewError ? <LoadError what={at} message={viewError} onRetry={() => setReads(reads + 1)} />
+            : <Empty>{seen && reading !== at ? servers("none", { server: at }) : t("loading")}</Empty>}
+          {(seen || viewError || queued) && <button type="button" className="button ghost" onClick={() => pick("account")}>{t("tabs.account")}</button>}
+        </main>
+      </Frame>
+    );
+  }
   const band = ratingBand(p.rating).key;
   return (
     <Frame user={me.user} onSignOut={signOut}>
+      <Viewing.Provider value={at}>
       {banner}
+      {switcher}
       {me.sessionExpired ? <SessionExpired since={me.sessionExpired} deletesAt={me.sessionDeletesAt} /> : null}
       <section className="ident">
         <div className="ident-who">
           <div className="label">
-            {me.region?.toUpperCase()} · <Ago iso={p.updatedAt} prefix={t("updated")} />
+            {at || <>{me.region?.toUpperCase()} · <Ago iso={p.updatedAt} prefix={t("updated")} /></>}
           </div>
           <h1>{p.name || "—"}</h1>
           <div className="ident-sub mono">
-            {[...new Set([p.dan, p.title].filter(Boolean))].join(" · ") || t("noTitle")} · {t("plays", { n: num(p.totalPlayCount) })}
+            {at ? t("plays", { n: num(shown.playHistory) }) : `${[...new Set([p.dan, p.title].filter(Boolean))].join(" · ") || t("noTitle")} · ${t("plays", { n: num(p.totalPlayCount) })}`}
           </div>
           {p.nameplate ? (
             <img className="nameplate" src={p.nameplate} alt="" width={360} height={58}
                  onError={(e) => { e.currentTarget.hidden = true; }} />
           ) : null}
-          {me.sinceLast && (me.sinceLast.plays > 0 || me.sinceLast.ratingDelta !== 0) && (
+          {shown.sinceLast && (shown.sinceLast.plays > 0 || shown.sinceLast.ratingDelta !== 0) && (
             <div className="since mono">
               {t("since", {
-                day: day(me.sinceLast.since),
-                moved: String(me.sinceLast.ratingDelta !== 0),
-                delta: `${me.sinceLast.ratingDelta > 0 ? "+" : ""}${me.sinceLast.ratingDelta}`,
-                plays: me.sinceLast.plays,
-                newBests: me.sinceLast.newBests,
+                day: day(shown.sinceLast.since),
+                moved: String(shown.sinceLast.ratingDelta !== 0),
+                delta: `${shown.sinceLast.ratingDelta > 0 ? "+" : ""}${shown.sinceLast.ratingDelta}`,
+                plays: shown.sinceLast.plays,
+                newBests: shown.sinceLast.newBests,
               })}
             </div>
           )}
@@ -318,8 +428,8 @@ export function Dash() {
 
       {IMAGE_FOR[open] && (
         <div className="tab-tools">
-          {IMAGE_FOR[open]!.map((kind) => (
-            <SaveImage key={kind} kind={kind} ready={Boolean(me.analysis)} />
+          {IMAGE_FOR[open]!.filter((kind) => !at || kind !== "progress").map((kind) => (
+            <SaveImage key={kind} kind={kind} ready={Boolean(shown.analysis)} />
           ))}
         </div>
       )}
@@ -329,27 +439,27 @@ export function Dash() {
 
       <main className="panel">
         <div hidden={open !== "overview"}>
-          <OverviewTab me={me} charts={charts} chartsError={chartsError} onRetry={loadCharts} onAccount={() => pick("account")} />
+          <OverviewTab me={shown} charts={charts} chartsError={chartsError} onRetry={loadCharts} onAccount={() => pick("account")} />
         </div>
         {visited.has("picks") && (
           <div hidden={open !== "picks"}>
-            <Picks key={me.profile?.updatedAt ?? ""} initial={String(me.settings?.challenge ?? "balanced")} onOpen={openChart} favorites={me.favorites?.on} />
+            <Picks key={`${at}|${p.updatedAt}`} initial={String(shown.settings?.challenge ?? "balanced")} onOpen={openChart} favorites={!at && me.favorites?.on} />
           </div>
         )}
         {visited.has("new") && (
           <div hidden={open !== "new"}>
             <NewCharts
-              key={me.profile?.updatedAt ?? ""}
-              initialChallenge={String(me.settings?.challenge ?? "balanced")}
-              initialDifficulty={String(me.settings?.new_difficulty ?? "any")}
+              key={`${at}|${p.updatedAt}`}
+              initialChallenge={String(shown.settings?.challenge ?? "balanced")}
+              initialDifficulty={String(shown.settings?.new_difficulty ?? "any")}
               onOpen={openChart}
-              favorites={me.favorites?.on}
+              favorites={!at && me.favorites?.on}
             />
           </div>
         )}
         {visited.has("best50") && (
           <div hidden={open !== "best50"}>
-            {chartsError ? <LoadError what={t("yourCharts")} message={chartsError} onRetry={loadCharts} /> : <Best50 charts={charts} cutoffs={me.analysis?.best50} onOpen={openChart} />}
+            {chartsError ? <LoadError what={t("yourCharts")} message={chartsError} onRetry={loadCharts} /> : <Best50 charts={charts} cutoffs={shown.analysis?.best50} onOpen={openChart} />}
           </div>
         )}
         {visited.has("charts") && (
@@ -359,30 +469,31 @@ export function Dash() {
         )}
         {visited.has("chart") && (
           <div hidden={open !== "chart"}>
-            <Lookup target={lookup} settings={me.settings} favorites={me.favorites?.on} friends={me.maimai !== false} />
+            <Lookup key={at} target={lookup} onShown={(chart) => { shownChart.current = chart; }} settings={shown.settings} favorites={!at && me.favorites?.on} friends={me.maimai !== false && !at} />
           </div>
         )}
         {visited.has("recent") && (
           <div hidden={open !== "recent"}>
-            {recentError ? <LoadError what={t("yourHistory")} message={recentError} onRetry={loadRecent} /> : <Recent plays={recent} total={me.playHistory ?? 0} onOpen={openChart} />}
+            {recentError ? <LoadError what={t("yourHistory")} message={recentError} onRetry={loadRecent} /> : <Recent key={at} plays={recent} total={shown.playHistory ?? 0} onOpen={openChart} />}
           </div>
         )}
         {visited.has("traits") && (
           <div hidden={open !== "traits"}>
             <Traits
-              traits={me.analysis?.profile?.traits ?? []}
-              axes={me.analysis?.profile?.traitAxes ?? []}
-              families={me.analysis?.profile?.traitFamilies ?? []}
-              charts={Number(me.analysis?.profile?.sampleSize ?? 0)}
-              practice={me.analysis?.traitPractice ?? []}
+              key={at}
+              traits={shown.analysis?.profile?.traits ?? []}
+              axes={shown.analysis?.profile?.traitAxes ?? []}
+              families={shown.analysis?.profile?.traitFamilies ?? []}
+              charts={Number(shown.analysis?.profile?.sampleSize ?? 0)}
+              practice={shown.analysis?.traitPractice ?? []}
               onOpen={openChart}
             />
-            <JudgementProfile data={me.judgements ?? null} />
+            {!at && <JudgementProfile data={me.judgements ?? null} />}
           </div>
         )}
         {visited.has("plates") && (
           <div hidden={open !== "plates"}>
-            <Plates key={me.profile?.updatedAt ?? ""} onOpen={openChart} />
+            <Plates key={`${at}|${p.updatedAt}`} onOpen={openChart} />
           </div>
         )}
         {visited.has("friends") && (
@@ -397,7 +508,7 @@ export function Dash() {
         )}
         {visited.has("account") && (
           <div hidden={open !== "account"}>
-            <Account me={me} refresh={refresh} onRefresh={(st) => setRefresh(st)} onFavorites={(favorites) => setMe({ ...me, favorites })} />
+            {me.linked ? <Account me={me} refresh={refresh} onRefresh={(st) => setRefresh(st)} onFavorites={(favorites) => setMe({ ...me, favorites })} /> : <LinkGate me={me} setup={false} banner={null} />}
           </div>
         )}
         {me.admin && visited.has("admin") && (
@@ -406,6 +517,7 @@ export function Dash() {
           </div>
         )}
       </main>
+      </Viewing.Provider>
     </Frame>
   );
 }

@@ -11,7 +11,7 @@ from rasmai.config import get_public_base_url
 from rasmai.engine.analysis import build_play_profile, rank_for
 from rasmai.storage.db import (account_by_share_slug, change_user_settings, get_user_settings, load_play_history, load_rating_history,
                                load_recorded_plays, scores_elsewhere, set_share_slug)
-from rasmai.util import _json_safe
+from rasmai.util import _json_safe, zoned
 from rasmai.web.dashboard.analysis import StillBuilding
 
 logger = logging.getLogger(__name__)
@@ -168,7 +168,7 @@ def public_payload(slug: str) -> Optional[Dict[str, Any]]:
         "rating": int(profile.get("rating") or snapshot.get("rating") or 0),
         "plays": int(profile.get("totalPlayCount") or 0),
         "charts": len(charts),
-        "updatedAt": str(profile.get("updatedAt") or snapshot.get("recordedAt") or account.get("updatedAt") or ""),
+        "updatedAt": zoned(profile.get("updatedAt") or snapshot.get("recordedAt") or account.get("updatedAt")),
         "shows": shows,
         # what its owner chose for the Discord card and the picture above it
         "card": {name: bool(prefs.get(f"card_{name}")) for name in CARD_FIELDS},
@@ -244,23 +244,17 @@ def _covers() -> Optional[Any]:
         return None
 
 
-def _cover_for(covers: Optional[Any], title: str, chart_type: str, difficulty: str, level: str = "", max_dx: int = 0) -> str:
-    if covers is None:
-        return ""
-    chart = covers.get((str(title), (chart_type or "std").lower(), (difficulty or "").lower()), level, max_dx=max_dx)
-    return str(getattr(chart, "cover", "") or "") if chart else ""
-
-
 def _charts_on_show(rows: List[Dict[str, Any]], covers: Optional[Any]) -> List[Dict[str, Any]]:
+    charts = [covers.get((str(row.get("name") or ""), str(row.get("chart_type") or "std").lower(), str(row.get("difficulty_type") or "").lower()),
+                         str(row.get("level") or ""), max_dx=int(row.get("max_dx") or 0)) if covers is not None else None for row in rows]
     return [{
-        "title": str(row.get("name") or ""), "difficulty": str(row.get("difficulty_type") or "").lower(),
+        "title": chart.title if chart else str(row.get("name") or ""), "difficulty": str(row.get("difficulty_type") or "").lower(),
         "type": str(row.get("chart_type") or "std"), "level": str(row.get("level") or ""),
         "constant": round(float(row.get("constant") or row.get("difficulty") or 0), 1),
         "accuracy": round(float(row.get("accuracy") or 0), 4), "rank": rank_for(float(row.get("accuracy") or 0)),
         "rating": int(row.get("rating") or 0), "fc": str(row.get("fc_status") or ""), "fs": str(row.get("fs_status") or ""),
-        "cover": _cover_for(covers, row.get("name") or "", str(row.get("chart_type") or ""), str(row.get("difficulty_type") or ""),
-                            str(row.get("level") or ""), int(row.get("max_dx") or 0)),
-    } for row in rows]
+        "cover": str(chart.cover or "") if chart else "",
+    } for row, chart in zip(rows, charts)]
 
 
 def _official_axes(user_id: str, cached: Any) -> List[Dict[str, Any]]:

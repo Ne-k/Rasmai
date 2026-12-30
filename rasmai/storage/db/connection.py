@@ -118,18 +118,20 @@ def get_database_connection() -> sqlite3.Connection:
                     )
                     """
                 )
-                setup.execute(
-                    """
-                    CREATE TABLE IF NOT EXISTS mythos_accounts (
-                        user_id    TEXT PRIMARY KEY,
-                        player     TEXT NOT NULL DEFAULT '',
-                        session    TEXT NOT NULL DEFAULT '',
-                        profile    TEXT,
-                        created_at TEXT NOT NULL,
-                        updated_at TEXT NOT NULL
+                from rasmai.storage.db.servers import LINKED     # it imports this module
+                for table in LINKED.values():
+                    setup.execute(
+                        f"""
+                        CREATE TABLE IF NOT EXISTS {table} (
+                            user_id    TEXT PRIMARY KEY,
+                            player     TEXT NOT NULL DEFAULT '',
+                            session    TEXT NOT NULL DEFAULT '',
+                            profile    TEXT,
+                            created_at TEXT NOT NULL,
+                            updated_at TEXT NOT NULL
+                        )
+                        """
                     )
-                    """
-                )
                 setup.execute(
                     """
                     CREATE TABLE IF NOT EXISTS rating_history (
@@ -269,15 +271,17 @@ def get_database_connection() -> sqlite3.Connection:
                         body    TEXT NOT NULL DEFAULT '',
                         sent_at TEXT NOT NULL,
                         sent_as TEXT NOT NULL DEFAULT '',      -- the id it was sent under, which an X edit's new id does not replace
+                        english INTEGER NOT NULL DEFAULT 0,    -- 1 once every message it became shows its English, or it has nothing to translate
                         PRIMARY KEY (source, post_id)
                     )
                     """
                 )
-                try:
-                    setup.execute("ALTER TABLE news_posted ADD COLUMN sent_as TEXT NOT NULL DEFAULT ''")
-                except sqlite3.OperationalError as error:
-                    if "duplicate column" not in str(error):
-                        raise
+                for column in ("sent_as TEXT NOT NULL DEFAULT ''", "english INTEGER NOT NULL DEFAULT 0"):
+                    try:
+                        setup.execute(f"ALTER TABLE news_posted ADD COLUMN {column}")
+                    except sqlite3.OperationalError as error:
+                        if "duplicate column" not in str(error):
+                            raise
                 setup.execute(
                     """
                     CREATE TABLE IF NOT EXISTS news_messages (   -- the Discord message a sent post became in each channel, so it can be edited with it
@@ -360,7 +364,7 @@ def get_database_connection() -> sqlite3.Connection:
                     )
                     """
                 )
-                # imported: the row came from a file, Kamaitachi or Mythos, not from a read of maimai DX NET
+                # imported: the row came from a file, Kamaitachi or a private server, not from a read of maimai DX NET
                 # server: where the score was made, by the name rasmai/storage/db/servers.py gives it; third_party: it is not an official one
                 for column in ("max_dx INTEGER NOT NULL DEFAULT 0", "track INTEGER NOT NULL DEFAULT 0",
                                "judgement TEXT NOT NULL DEFAULT ''", "imported INTEGER NOT NULL DEFAULT 0",

@@ -3297,6 +3297,93 @@ def _translated_again():
     return problems
 
 
+@check("a post still in Japanese when the bot stopped is translated after it starts again, once, one already in English is not edited again, and a Bluesky post nothing translated is tried again")
+def _translated_after_restart():
+    from rasmai.bot.tasks import news as tasks
+    from rasmai.scraping import news
+    from rasmai.storage import db
+
+    problems = []
+    first, second = (str((int((time.time() - ago) * 1000) - news.TWITTER_EPOCH_MS) << 22) for ago in (900, 600))
+    source = news.SOURCES["kop"]
+    state = {"up": False}
+
+    async def translate(session, text):
+        return "The goods are on sale" if state["up"] else text
+
+    async def feed(session, username, tries=0):
+        return [news.FeedItem(n, text, f"https://n/kop_sega/status/{n}", "", False, "kop_sega") for n, text in ((second, "Entries are open today"), (first, "公式グッズ発売"))], ""
+
+    async def colour(session, url):
+        return None
+
+    async def build(session, src, record, uri):
+        return news.Post(src.key, uri, "https://bsky.app/profile/p/post/1", src.label, parts=["maimaiの新曲です"], covers=[uri]), [uri]
+
+    async def run(work, watch):
+        await work(watch)
+        await asyncio.wait_for(asyncio.gather(*watch._running), 10)
+
+    def edits(work):
+        _Webhook.edits = []
+        with _webhooks():
+            asyncio.run(run(work, tasks.NewsWatch()))
+        return [_card(options)[0][0] for _url, _id, options in _Webhook.edits]
+    kept = news.translate, news.fetch_feed, news.avatar_colour, news.build_bluesky_post, tasks.TRANSLATE_AGAIN, _Webhook.edits
+    news.translate, news.fetch_feed, news.avatar_colour, news.build_bluesky_post, tasks.TRANSLATE_AGAIN = translate, feed, colour, build, (0.01,)
+    try:
+        with _scratch(), _no_session():
+            db.add_news_subscription("g1", "c1", "kop", URL + "1")
+            db.news_mark_seen("kop", ["1"])
+            sent = edits(lambda watch: watch.poll(source))      # both go out, and nothing translates the first
+            if sent or [root for root, _body in db.news_sent_untranslated("kop")] != [first]:
+                problems.append(f"after a failed translation {db.news_sent_untranslated('kop')} is waiting and {sent} was edited")
+            state["up"] = True
+            shown = edits(lambda watch: watch.poll(source))
+            if len(shown) != 1 or "The goods are on sale" not in shown[0] or db.news_sent_untranslated("kop"):
+                problems.append(f"the next start edited {shown} and left {db.news_sent_untranslated('kop')}")
+            if edits(lambda watch: watch.poll(source)):
+                problems.append("a post already in English was edited again by the start after that")
+            # as on the first start with the column: the card has its English, nothing says so, and the translator is down
+            connection = db.get_database_connection()
+            with connection:
+                connection.execute("UPDATE news_posted SET english = 0")
+            connection.close()
+            state["up"] = False
+            shown = edits(lambda watch: watch.poll(source))
+            if shown:
+                problems.append(f"with the translator down a card already in English was edited into {shown}")
+            state["up"] = True
+            # a channel that follows nothing any more does not keep the post waiting
+            db.news_sent_save("kop", first, [first], "公式グッズ発売", [("gone", "77", False)])
+            edits(lambda watch: watch.poll(source))
+            if first in [root for root, _body in db.news_sent_untranslated("kop")] or "77" in [message for _channel, message, _unfurl in db.news_sent_messages("kop", first)]:
+                problems.append("a channel whose webhook is gone kept a post waiting for its English")
+            # an edit of a card that holds its video does not say the video is elsewhere, and media too big to send is not uploaded by one
+            film = news.Post("kop", first, "https://x.com/kop_sega/status/1", "kop", parts=["English", "公式グッズ発売"], wanted_video=True)
+            if tasks._note(film, True, False, [f"{first}_video_1.mp4"]) or tasks._note(film, True, False, [f"{first}_image_1.png"]) != "The video is on X":
+                problems.append("a card holding its video says it is on X, or one without it does not")
+            film.thread = [news.Post("kop", second, "https://x.com/kop_sega/status/2", "kop", parts=["More"], images=["https://pbs.twimg.com/a.png"])]
+            db.news_sent_save("kop", first, [first], "公式グッズ発売", [(channel, message, True) for channel, message, _unfurl in db.news_sent_messages("kop", first)])
+
+            async def file(watch, post):
+                return [(f"{second}_image_1.png", b"\x89PNG")]
+            files, tasks.NewsWatch._files = tasks.NewsWatch._files, file
+            try:
+                edits(lambda watch: watch.revise("kop", first, film))
+            finally:
+                tasks.NewsWatch._files = files
+            if not _Webhook.edits or any(options["attachments"] for _url, _id, options in _Webhook.edits):
+                problems.append("media over the upload limit was uploaded by an edit")
+            db.add_news_subscription("g1", "c1", "preformai", URL + "1")
+            shown = edits(lambda watch: watch._bluesky_post(news.SOURCES["preformai"], {"text": "maimaiの新曲です"}, "at://p/post/1", False))
+            if len(shown) != 1 or "The goods are on sale" not in shown[0]:
+                problems.append(f"a Bluesky post sent in Japanese was edited into {shown}")
+    finally:
+        news.translate, news.fetch_feed, news.avatar_colour, news.build_bluesky_post, tasks.TRANSLATE_AGAIN, _Webhook.edits = kept
+    return problems
+
+
 @check("a thread whose middle the feed hides is followed up to the post that was sent and rebuilt whole with the hidden posts, which are never sent on their own, while a chain too long to reach one, or a thread too big for one message, goes out as a follow-up post")
 def _gaps():
     from rasmai.bot.tasks import news as tasks

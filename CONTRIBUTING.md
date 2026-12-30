@@ -20,6 +20,20 @@ No containers needed for any of this.
 
 If you're changing anything about how charts get scored or picked, `python dev.py sample export.json` runs an exported account through the model and prints the profile, the picks and the traits. Quickest way to see if your change actually helped.
 
+## Where things are
+
+| Folder | What's in it |
+|---|---|
+| `rasmai/bot` | Commands, replies and background tasks |
+| `rasmai/engine` | The model that rates and picks charts |
+| `rasmai/images` | Posters and cards |
+| `rasmai/scraping` | Readers for DX NET, Kamaitachi, Mythos, Missless and the chart databases |
+| `rasmai/web` | The internal API the site calls |
+| `web` | The Next.js site and dashboard |
+| `extension` | The Aime sign-in helper for Chrome and Firefox |
+| `rust` | The image renderer and the difficulty fit |
+| `tools` | Checks and scripts |
+
 ## Before you open a PR
 
 ```bash

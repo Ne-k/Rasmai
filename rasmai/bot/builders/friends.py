@@ -354,9 +354,10 @@ async def build_chart_friends(owner_id: int, title: str, ref: ChartRef, board: D
     view = ChartFriendsView(owner_id, title, ref, board)
     shot = None
     if rows:
+        cached = cache_get(str(owner_id))
         shot = await try_render(await asyncio.to_thread(
             chart_friends_image_html, [{**row, "note": gap_text(row, mine)} for row in rows], title, chart, ref, counted,
-            cover_html_factory("otoge_cache/jackets/"), today()))
+            cover_html_factory("otoge_cache/jackets/"), today(), getattr(cached.analyzer.player, "avatar_base64", "") or "" if cached else ""))
     files = [discord.File(io.BytesIO(shot), filename="rasmai-chart-friends.png", description="; ".join(
         f"{place} {row['name']} {row['score']:.4f}" for place, row in enumerate(rows, 1))[:1024])] if shot else []
     box = cards.card(palette.difficulty(ref.difficulty), heading, counted)

@@ -71,7 +71,8 @@ def _route():
             headers = {"Content-Type": "application/json"}
             if secret:
                 headers["X-Rasmai-Internal"] = secret
-            request = urllib.request.Request(f"http://127.0.0.1:{port}/internal/feedback", data=json.dumps(body).encode(), headers=headers)
+            # refused before its body is read, which Windows can answer by dropping the connection, so without a secret none is sent
+            request = urllib.request.Request(f"http://127.0.0.1:{port}/internal/feedback", data=json.dumps(body).encode() if secret else b"", headers=headers)
             try:
                 with urllib.request.urlopen(request, timeout=30) as answer:
                     return answer.status, json.loads(answer.read() or b"{}")

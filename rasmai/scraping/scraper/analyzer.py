@@ -266,9 +266,7 @@ class MaimaiRatingAnalyzer(ScorePages, AreaPages, PlaylogPages, ProfilePages):
         if candidate.fc_status.upper() in ("FC", "FC+", "AP", "AP+"):
             effort *= 0.7
         estimated = any(
-            getattr(s, "constant_estimated", False) and str(s.name).casefold() == candidate.title.casefold()
-            and (s.chart_type or "std") == candidate.chart_type and str(s.difficulty_type).lower() == candidate.difficulty_type
-            for s in self.songs
+            getattr(s, "constant_estimated", False) and analysis.song_key(s) == candidate.key for s in self.songs
         )
         return Recommendation(
             estimated=estimated,

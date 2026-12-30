@@ -91,7 +91,7 @@ export function Kamaitachi({ me }: { me: Overview }) {
   const [answered, setAnswered] = useState<Source[] | null>(null);
   // the official names just ticked, shown while the bot saves them
   const [picking, setPicking] = useState<string[] | null>(null);
-  // what reads maimai DX NET is always official and a Mythos profile linked here never is, so there is nothing to ask about either
+  // what reads maimai DX NET is always official and a private server linked here never is, so there is nothing to ask about either
   const sources = (answered ?? me.sources ?? []).filter((s) => !s.fixed);
   // a profile followed by its name, from before Kamaitachi's sign-in was used: read without a key until connected again
   const byName = Boolean(following) && !me.kamaitachiKeyed;

@@ -153,8 +153,8 @@ def read_pages():
 
     def plain(value):
         if dataclasses.is_dataclass(value):
-            # a score's artist, cover and stored name come from the chart database on this machine and its rating from the formula, none from the page
-            left_out = ("artist", "cover_url", "rating", "stored") if hasattr(value, "accuracy") else ()
+            # a score's artist, cover, title and stored name come from the chart database on this machine and its rating from the formula, none from the page
+            left_out = ("artist", "cover_url", "rating", "stored", "title") if hasattr(value, "accuracy") else ()
             return plain({key: item for key, item in dataclasses.asdict(value).items() if key not in left_out})
         if isinstance(value, dict):
             return {str(key): plain(item) for key, item in value.items()}

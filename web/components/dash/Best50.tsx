@@ -41,7 +41,7 @@ export function Best50({ charts, cutoffs, onOpen }: { charts: ChartRow[] | null;
         </thead>
         <tbody>
           {rows.map((r, i) => (
-            <tr key={`${r.title}|${r.type}|${r.difficulty}`}>
+            <tr key={`${r.title}|${r.artist}|${r.type}|${r.difficulty}`}>
               <td className="c-n">{i + 1}</td>
               <td className="c-jacket">
                 <Jacket cover={r.cover} size={32} />

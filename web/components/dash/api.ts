@@ -1,3 +1,4 @@
+import { createContext } from "react";
 import { activeT } from "@/lib/i18n/active";
 
 export type DiscordUser = { id: string; name: string; handle: string; avatar: string };
@@ -116,6 +117,24 @@ export type SourceCharts = {
   charts: { title: string; type: string; difficulty: string; level: string; cover: string; achievement: number; fc: string; playedAt: string; official: number | null }[];
 };
 
+/** The overview of one private server, laid over the account's own; its fields are the bot's `server_payload`. */
+export type ServerView = Pick<Overview, "profile" | "snapshot" | "history" | "analysis" | "playHistory" | "judgements" | "sinceLast" | "settings"> & {
+  server: string;
+  live: boolean;
+  relink: boolean;
+  readable: boolean;
+  stale: boolean;
+  readAt: string;
+};
+
+/** The private server the dashboard shows, "" for the official scores. */
+export const Viewing = createContext("");
+
+/** An address under /api/me/ asked about the server on show. */
+export function forServer(path: string, server: string): string {
+  return server ? `${path}${path.includes("?") ? "&" : "?"}server=${encodeURIComponent(server)}` : path;
+}
+
 export type Overview = {
   user: DiscordUser;
   linked: boolean;
@@ -130,6 +149,9 @@ export type Overview = {
   kamaitachiKeyed?: boolean;
   /** Each server Kamaitachi hands over scores from, most charts first. */
   sources?: Source[];
+  /** The private servers the dashboard can be switched to, and the one shown first for a player with no official score. */
+  servers?: string[];
+  home?: string;
   /** Whether a map of the areas was ever read for the account. */
   hasAreas?: boolean;
   profile?: { name: string; rating: number; dan: string; title: string; totalPlayCount: number; updatedAt: string; nameplate?: string };

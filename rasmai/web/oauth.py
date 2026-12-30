@@ -15,8 +15,10 @@ import unicodedata
 from PIL import Image, ImageOps
 
 from rasmai.config import get_public_base_url
-from rasmai.security import _hash_code, decode_opaque_user_id, decrypt_token, encrypt_token, get_master_secret
-from rasmai.storage.db import (account_exists, is_discord_id, login_code_name, login_code_verified, peek_login_code, oauth_app_add, oauth_app_delete, oauth_app_get, oauth_app_set, oauth_apps, oauth_code_add, oauth_code_get,
+from rasmai.scraping import missless
+from rasmai.scraping.private import ServerError
+from rasmai.security import _hash_code, create_opaque_user_id, decode_opaque_user_id, decrypt_token, encrypt_token, get_master_secret
+from rasmai.storage.db import (MISSLESS, account_exists, is_discord_id, issue_login_code, login_code_name, login_code_verified, peek_login_code, oauth_app_add, oauth_app_delete, oauth_app_get, oauth_app_set, oauth_apps, oauth_code_add, oauth_code_get,
                                oauth_code_spend, oauth_code_waiting, oauth_icon_get, oauth_icon_set, oauth_purge, oauth_ticket_add, oauth_ticket_get, oauth_token_get,
                                oauth_tokens_drop)
 from rasmai.web.grants import OAUTH_PREFIX, clean_origin, signed
@@ -30,7 +32,9 @@ MAX_REDIRECTS = 10
 TICKET_SECONDS = 600
 CODE_SECONDS = 300
 TOKEN_SECONDS = 3600
-SCOPES = ("maimai:clal", "openid")
+MISSLESS_SCOPE = "missless:session"
+SIGN_IN_SCOPES = ("maimai:clal", MISSLESS_SCOPE)
+BAD_SCOPE = "scope must be maimai:clal or missless:session, one of the two, with openid if wanted."
 ICON_BYTES = 256 * 1024         # the biggest picture file a developer may send
 ICON_PIXELS = 2048 * 2048       # and the biggest picture that file may claim to hold: 16 MB once opened, and far more than an icon needs
 ICON_SIZE = 128                 # the square it is kept as
@@ -109,7 +113,9 @@ def _label(held: Dict[str, Any]) -> str:
 
 
 def _link_page(held: Dict[str, Any]) -> str:
-    """The link page one of this site's own tickets was started from."""
+    """The page one of this site's own tickets was started from; a Missless one starts in Discord, so it ends on the done page."""
+    if held["scope"] == MISSLESS_SCOPE:
+        return _back(done_page(), error="access_denied")
     code, user = _login_key(held)
     return f"{get_public_base_url()}/connect/?{urlencode({'code': code, 'user': user})}"
 
@@ -165,6 +171,13 @@ def _shown(app: Dict[str, Any]) -> Dict[str, Any]:
             "redirects": app["redirects"], "hasSecret": bool(app["secret_hash"]), "review": app["review"], "icon": _icon_path(app),
             "blocked": bool(app["blocked"]),
             "createdAt": app["created_at"]}
+
+
+def _scopes(text: str) -> List[str]:
+    """The scopes an app asked for, each once; none unless they are one sign-in, with openid if wanted. The player approves one site at a time."""
+    asked = list(dict.fromkeys(text.split()))
+    sites = [scope for scope in asked if scope in SIGN_IN_SCOPES]
+    return asked if len(sites) == 1 and set(asked) <= {*sites, "openid"} else []
 
 
 def _asked(app: Dict[str, Any], uri: str, scopes: List[str], who: str = "") -> Dict[str, Any]:
@@ -365,7 +378,7 @@ def begin(query: Dict[str, str]) -> Answer:
             return 200, {"ok": False, "error": "invalid_request", "description": "This link has run out. Ask the app for a new one."}
         # an app with no website has no page to go back to; this site's own goes back to the link page
         return 200, {"ok": True, "ticket": query["ticket"], **_asked(app, held["redirect_uri"], held["scope"].split(), _label(held)),
-                     "cancel": _link_page(held) if app["id"] == RASMAI_APP else ""}
+                     "cancel": _link_page(held) if app["id"] == RASMAI_APP and held["scope"] != MISSLESS_SCOPE else ""}
     app = oauth_app_get(query.get("client_id", ""))
     uri = query.get("redirect_uri", "")
     # with no app or a redirect that is not the app's there is nowhere safe to send the player, so the page keeps them
@@ -378,7 +391,7 @@ def begin(query: Dict[str, str]) -> Answer:
     if uri == done_page():
         # a player only ends there through a link the app started itself, with its secret, saying who it is for
         return 200, {"ok": False, "error": "invalid_request", "description": "A request that ends on Rasmai's done page is started at /oauth/link."}
-    state, scopes = query.get("state", ""), list(dict.fromkeys(query.get("scope", "").split()))
+    state, scopes = query.get("state", ""), _scopes(query.get("scope", ""))
     challenge = query.get("code_challenge", "")
     if query.get("response_type") != "code":
         refused = ("unsupported_response_type", "response_type must be code.")
@@ -387,8 +400,8 @@ def begin(query: Dict[str, str]) -> Answer:
         state, refused = "", ("invalid_request", "state is longer than 512 characters.")
     elif not _CHALLENGE.fullmatch(challenge) or query.get("code_challenge_method") != "S256":
         refused = ("invalid_request", "PKCE is required: a code_challenge of 43 to 128 characters with code_challenge_method=S256.")
-    elif "maimai:clal" not in scopes or any(scope not in SCOPES for scope in scopes):
-        refused = ("invalid_scope", "scope must be maimai:clal, with openid if wanted.")
+    elif not scopes:
+        refused = ("invalid_scope", BAD_SCOPE)
     elif not _allowed(app) or _own(uri):
         refused = ("unauthorized_client", "The application's name or links are no longer allowed. Its developer has to change them.")
     elif not _usable(app, uri):
@@ -418,16 +431,30 @@ def request(ticket: str) -> Answer:
 def answer(payload: Dict[str, Any], approve: bool) -> Answer:
     """The player's answer to a request: the ticket is spent, and on approval their sign-in is held, sealed, behind a code.
 
-    :param payload: ``ticket``, and when approving ``clal`` and the cookie's ``expires`` in Unix seconds.
+    :param payload: ``ticket``, and when approving ``clal`` and the cookie's ``expires`` in Unix seconds, or ``session`` for a Missless request.
     :type payload: Dict[str, Any]
     :param approve: Whether the player approved.
     :type approve: bool
     :rtype: Answer
     """
-    clal = _word(payload.get("clal")).strip().removeprefix("clal=")
+    ticket_hash = _hash_code(_word(payload.get("ticket")))
+    held = oauth_ticket_get(ticket_hash)
+    if approve and held and held["client_id"] == RASMAI_APP and held["scope"] == MISSLESS_SCOPE:
+        if rasmai_app()["blocked"]:
+            return 400, {"ok": False, "error": "expired"}
+        code, user = _login_key(held)
+        return 200, {"ok": True, "login": {"code": code, "user": user, "server": MISSLESS}}
     # before the ticket is spent, so a sign-in that was read wrongly can be sent again
-    if approve and not _CLAL.fullmatch(clal):
-        return 400, {"ok": False, "error": "bad_clal"}
+    sign_in = ""
+    if approve and held and MISSLESS_SCOPE in held["scope"].split():
+        try:
+            sign_in = missless.link(_word(payload.get("session"))).removeprefix(f"{missless.COOKIE}=")
+        except ServerError:
+            return 400, {"ok": False, "error": "bad_session"}
+    elif approve and held:
+        sign_in = _word(payload.get("clal")).strip().removeprefix("clal=")
+        if not _CLAL.fullmatch(sign_in):
+            return 400, {"ok": False, "error": "bad_clal"}
     # read before the ticket is spent as well: a number the database cannot hold failed the save after it, and the
     # request was gone. One that is no date is kept as "not known"
     try:
@@ -436,8 +463,6 @@ def answer(payload: Dict[str, Any], approve: bool) -> Answer:
         expires = 0
     if not 0 < expires < 2 ** 53:
         expires = 0
-    ticket_hash = _hash_code(_word(payload.get("ticket")))
-    held = oauth_ticket_get(ticket_hash)
     app = oauth_app_get(held["client_id"]) if held else None
     # an approval of this site's own request does not spend it: the login it leads to can be refused, by maimai or because
     # it is down, and tried again, and it is the login code that works once. Every other answer spends the ticket
@@ -460,9 +485,32 @@ def answer(payload: Dict[str, Any], approve: bool) -> Answer:
         return 200, {"ok": True, "redirect": _back(held["redirect_uri"], error="access_denied", state="" if polled else held["state"])}
     code = secrets.token_urlsafe(32)
     oauth_code_add(_hash_code(code), app["id"], held["redirect_uri"], held["scope"], held["challenge"],
-                   encrypt_token(clal, _sealed_for(app["id"])), expires, int(time.time()) + CODE_SECONDS)
+                   encrypt_token(sign_in, _sealed_for(app["id"])), expires, int(time.time()) + CODE_SECONDS)
     # the done page is told nothing: the code stays here, for the app to ask for
     return 200, {"ok": True, "redirect": held["redirect_uri"] if polled else _back(held["redirect_uri"], code=code, state=held["state"])}
+
+
+def _own_request(code: str, user: str, scope: str) -> str:
+    """A request of this site's own, started under a login code, as the address of the consent page that shows it."""
+    ticket = secrets.token_urlsafe(24)
+    oauth_ticket_add(_hash_code(ticket), RASMAI_APP, done_page(), scope, encrypt_token(f"{code}.{user}", _sealed_for(RASMAI_APP)), "",
+                     int(time.time()) + TICKET_SECONDS)
+    return f"{get_public_base_url()}/oauth/authorize?ticket={ticket}"
+
+
+def missless_link(user_id: str, name: str) -> str:
+    """Where a player presses to have the extension hand over their Missless sign-in; "" while linking with the extension is switched off.
+
+    :param user_id: The Discord user the card asking for it was sent to.
+    :type user_id: str
+    :param name: Whose account it is, in words, which the approval window shows.
+    :type name: str
+    :rtype: str
+    """
+    oauth_purge()
+    if rasmai_app()["blocked"]:
+        return ""
+    return _own_request(issue_login_code(user_id, MISSLESS, name), create_opaque_user_id(user_id), MISSLESS_SCOPE)
 
 
 def rasmai_link(payload: Dict[str, Any]) -> Answer:
@@ -488,10 +536,7 @@ def rasmai_link(payload: Dict[str, Any]) -> Answer:
         return 403, {"ok": False, "kind": "verify", "error": "complete the check on the connect page first"}
     if rasmai_app()["blocked"]:
         return 403, {"ok": False, "kind": "blocked", "error": "linking with the extension is switched off"}
-    ticket = secrets.token_urlsafe(24)
-    oauth_ticket_add(_hash_code(ticket), RASMAI_APP, done_page(), "maimai:clal", encrypt_token(f"{code}.{user}", _sealed_for(RASMAI_APP)), "",
-                     int(time.time()) + TICKET_SECONDS)
-    return 200, {"ok": True, "link": f"{get_public_base_url()}/oauth/authorize?ticket={ticket}"}
+    return 200, {"ok": True, "link": _own_request(code, user, "maimai:clal")}
 
 
 def link(payload: Dict[str, Any]) -> Answer:
@@ -511,13 +556,13 @@ def link(payload: Dict[str, Any]) -> Answer:
         return 401, {"error": "invalid_client", "error_description": "Unknown client_id, or a missing or wrong client_secret."}
     if not _usable(app, done_page()):
         return 400, {"error": "unauthorized_client", "error_description": "Rasmai's done page is not one of the application's redirects."}
-    who, scopes = _line(payload.get("for"), 40), list(dict.fromkeys((sent["scope"] or "maimai:clal").split()))
+    who, scopes = _line(payload.get("for"), 40), _scopes(sent["scope"] or "maimai:clal")
     if not who:
         return 400, {"error": "invalid_request", "error_description": "for must say who the link is for, in up to 40 characters."}
     if not _CHALLENGE.fullmatch(sent["code_challenge"]) or sent["code_challenge_method"] != "S256":
         return 400, {"error": "invalid_request", "error_description": "PKCE is required: a code_challenge of 43 to 128 characters with code_challenge_method=S256."}
-    if "maimai:clal" not in scopes or any(scope not in SCOPES for scope in scopes):
-        return 400, {"error": "invalid_scope", "error_description": "scope must be maimai:clal, with openid if wanted."}
+    if not scopes:
+        return 400, {"error": "invalid_scope", "error_description": BAD_SCOPE}
     ticket = secrets.token_urlsafe(24)
     oauth_ticket_add(_hash_code(ticket), app["id"], done_page(), " ".join(scopes), who, sent["code_challenge"], int(time.time()) + TICKET_SECONDS)
     return 200, {"link": f"{get_public_base_url()}/oauth/authorize?ticket={ticket}", "expires_in": TICKET_SECONDS, "interval": 5}
@@ -573,11 +618,12 @@ def userinfo(access: str) -> Answer:
     held = oauth_token_get(_hash_code(access))
     # the app is asked for too: one deleted with its developer's account leaves its tokens until the next purge, and one blocked gets nothing
     app = oauth_app_get(held["client_id"]) if held else None
-    clal = decrypt_token(held["clal"], _sealed_for(held["client_id"])) if app and not app["blocked"] else ""
-    if not clal:
+    sign_in = decrypt_token(held["clal"], _sealed_for(held["client_id"])) if app and not app["blocked"] else ""
+    if not sign_in:
         return 401, {"error": "invalid_token"}
-    sub = hmac.new(get_master_secret().encode("utf-8"), f"oauth-sub:{held['client_id']}:{clal}".encode("utf-8"), hashlib.sha256).digest()
-    return 200, {"sub": _b64(sub)[:22], "maimai_clal": clal, "maimai_clal_expires_at": held["clal_expires"]}
+    sub = hmac.new(get_master_secret().encode("utf-8"), f"oauth-sub:{held['client_id']}:{sign_in}".encode("utf-8"), hashlib.sha256).digest()
+    field = "missless_session" if MISSLESS_SCOPE in held["scope"].split() else "maimai_clal"
+    return 200, {"sub": _b64(sub)[:22], field: sign_in, f"{field}_expires_at": held["clal_expires"]}
 
 
 def icon(handler: Any, app_id: str) -> None:

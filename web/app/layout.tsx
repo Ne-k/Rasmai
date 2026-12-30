@@ -58,7 +58,7 @@ export async function generateMetadata(): Promise<Metadata> {
     title: { default: t("title"), template: "%s · Rasmai" },
     description: TAGLINE,
     alternates: { canonical: "/" },
-    keywords: ["maimai", "maimai DX", "rating", "best 50", "Discord bot", "chart constant", "rhythm game"],
+    keywords: ["maimai", "maimai DX", "maimai score tracker", "Kamaitachi", "Mythos", "Missless", "rating", "best 50", "Discord bot", "chart constant", "rhythm game"],
     openGraph: {
       type: "website",
       siteName: "Rasmai",

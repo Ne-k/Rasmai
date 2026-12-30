@@ -653,3 +653,60 @@ def _curve_runs_one_way():
     if abs(profile.expected_accuracy(12.0) - profile._raw_expectation(12.0)) > 0.05:
         problems.append("the flattening moved the curve where the player's own scores are densest")
     return problems
+
+@check("a title is shown as the chart database writes it, spaces and all, in picks, plans, plays, exports and the daily note, while scores stay under their stored name")
+def _titles_with_spaces():
+    import csv, io
+    from rasmai.bot.builders.charts import index as charts_index, scores
+    from rasmai.bot.builders.history.plays import recent_plays
+    from rasmai.bot.builders.social import build_export
+    from rasmai.bot.state.cache import CachedAnalysis
+    from rasmai.bot.state.snapshots import compact_snapshot
+    from rasmai.bot.tasks import history_watch
+    from rasmai.engine.analysis import ChartIndex, ChartRef, song_key
+    from rasmai.scraping.scraper import MaimaiRatingAnalyzer
+    from rasmai.storage.models import SongInfo
+    index = ChartIndex()
+    # the last two are stored alike, so the second is kept under its own name
+    for title, artist, notes in (("FUJIN Rumble", "a", 1000), ("Heartbeats", "b", 700), ("Heart Beats", "c", 800)):
+        index.add(ChartRef(title, "dx", "master", 13.5, "13+", notes, "g", artist, f"{artist}.png", 25))
+    a = MaimaiRatingAnalyzer()
+    a._chart_index, a.user_id = index, "1"
+    a.songs = [SongInfo(name=name, chart_type="dx", difficulty_type="master", accuracy=98.5, level="13+", max_dx=notes * 3, dx_score=notes * 2)
+               for name, notes in (("FUJINRumble", 1000), ("Heartbeats", 700), ("HeartBeats", 800), ("NotKnownYet", 900))]
+    a.recent_songs = [{"songName": "FUJINRumble", "musicType": "dx", "difficulty": "master", "level": "13+", "achievement": 985000, "playedAt": "2026-12-01T10:00:00", "maxDxScore": 3000}]
+    recommendations, extra = a.generate_recommendations()
+    cached = CachedAnalysis(user_id="1", region="intl", analyzer=a, recommendations=recommendations, value_charts=extra)
+    titles, problems = {"FUJIN Rumble", "Heartbeats", "Heart Beats", "NotKnownYet"}, []
+    keys = {song_key(song)[0]: song.shown for song in a.songs}
+    if keys != {"fujinrumble": "FUJIN Rumble", "heartbeats": "Heartbeats", "heartbeatsc": "Heart Beats", "notknownyet": "NotKnownYet"}:
+        problems.append(f"the stored names and the titles shown are {keys}")
+    if [row[0] for row in compact_snapshot(a)["charts"]] != ["FUJINRumble", "Heartbeats", "HeartBeats", "NotKnownYet"]:
+        problems.append("the stored copy no longer has the names scores are matched by")
+    picked, planned = {rec.song for rec in recommendations}, {step.option.title for step in a.plan.steps} if a.plan else set()
+    for what, found in (("the picks", picked), ("the plan", planned), ("the scores", {scores.score_entry(cached, song_key(song), song, 0)["title"] for song in a.songs}),
+                        ("the export", {row["title"] for row in csv.DictReader(io.StringIO(build_export(cached, "csv").fp.read().decode("utf-8-sig")))})):
+        if "FUJIN Rumble" not in found or found - titles:
+            problems.append(f"{what} show {sorted(found)}")
+    if [play["title"] for play in recent_plays(cached)] != ["FUJIN Rumble"]:
+        problems.append("the recent plays show the stored name")
+    if any(rec.estimated for rec in recommendations if rec.song != "NotKnownYet") or not all(rec.estimated for rec in recommendations if rec.song == "NotKnownYet"):
+        problems.append("a chart's constant is marked as a guess when it is not, or the other way round")
+    # a chart's play count is asked for once, so its key has to be the stored one
+    for song in a.songs:
+        song.official_idx = song.name
+    a.play_counts = {song_key(song): 3 for song in a.songs}
+    if a.play_count_targets(plan=None):
+        problems.append("play counts already held are read again for titles with a space")
+    a.play_counts, a.plan = {}, None
+    if "FUJINRumble" not in {target[0] for target in a.play_count_targets()}:
+        problems.append("the play count of a title with a space is never read")
+    looked, held, history_watch._titles = charts_index.shared_index, history_watch._titles, (0, {})
+    charts_index.shared_index = lambda: index
+    try:
+        noted = history_watch._title_lookup()
+    finally:
+        charts_index.shared_index, history_watch._titles = looked, held
+    if (noted.get("fujinrumble"), noted.get("heartbeatsc")) != ("FUJIN Rumble", "Heart Beats"):
+        problems.append(f"the daily note finds {noted}")
+    return problems

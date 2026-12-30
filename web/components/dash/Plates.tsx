@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { getJSON } from "./api";
+import { Viewing, forServer, getJSON } from "./api";
 import { Chip, Empty, Jacket, Label, LoadError, TitleLink, type OpenChart } from "./bits";
 import { PlateArt } from "./PlateArt";
 
@@ -68,6 +68,7 @@ function Missing({ plate, goal, onOpen }: { plate: string; goal: string; onOpen?
   const [error, setError] = useState("");
   const [shown, setShown] = useState(STEP);
   const [order, setOrder] = useState<Order>("likely");
+  const server = useContext(Viewing);
   const box = useRef<HTMLElement>(null);
   const opened = useRef("");
   useEffect(() => {
@@ -75,13 +76,13 @@ function Missing({ plate, goal, onOpen }: { plate: string; goal: string; onOpen?
     let live = true;
     setError("");
     setShown(STEP);
-    getJSON<PlateDetail>(`/api/me/plates?plate=${encodeURIComponent(plate)}&goal=${encodeURIComponent(goal)}&order=${order}`)
+    getJSON<PlateDetail>(forServer(`/api/me/plates?plate=${encodeURIComponent(plate)}&goal=${encodeURIComponent(goal)}&order=${order}`, server))
       .then((d) => live && setData(d))
       .catch((e: Error) => live && setError(e.message));
     return () => {
       live = false;
     };
-  }, [plate, goal, order]);
+  }, [plate, goal, order, server]);
   // the list sits under every tile, so the bar that asked for it brings it into view; a re-sort leaves the page where it is
   useEffect(() => {
     if (!data || opened.current === `${plate}|${goal}`) return;
@@ -158,15 +159,16 @@ function Missing({ plate, goal, onOpen }: { plate: string; goal: string; onOpen?
 export function Plates({ onOpen }: { onOpen?: OpenChart }) {
   const t = useTranslations("platesTab");
   const plateName = usePlateName();
+  const server = useContext(Viewing);
   const [plates, setPlates] = useState<PlateEntry[] | null>(null);
   const [error, setError] = useState("");
   const [reload, setReload] = useState(0);
   const [pick, setPick] = useState<{ plate: string; goal: string } | null>(null);
   useEffect(() => {
-    getJSON<{ plates: PlateEntry[] }>("/api/me/plates")
+    getJSON<{ plates: PlateEntry[] }>(forServer("/api/me/plates", server))
       .then((d) => setPlates(d.plates))
       .catch((e: Error) => setError(e.message));
-  }, [reload]);
+  }, [reload, server]);
   if (error) return <LoadError what={t("yourPlates")} message={error} onRetry={() => { setError(""); setReload((n) => n + 1); }} />;
   if (!plates) return <Empty>{t("loading")}</Empty>;
   if (!plates.length) return <Empty>{t("none")}</Empty>;

@@ -4,10 +4,14 @@ import logging
 import threading
 import time
 
+from rasmai.bot.state.cache import CachedAnalysis
 from rasmai.bot.state.prefs import get_prefs
 from rasmai.engine.insights import rating_forecast
-from rasmai.storage.db import count_play_history, load_rating_history, score_servers, session_deletes_at, sign_in_providers, since_last_look
-from rasmai.util import _json_safe
+from rasmai.storage.db import (
+    LINKED, count_play_history, get_linked, home_server, load_rating_history, score_servers, session_deletes_at, sign_in_providers, since_last_look,
+    third_party_servers,
+)
+from rasmai.util import _json_safe, zoned
 from rasmai.web.dashboard.analysis import analysis_for_user
 from rasmai.web.dashboard.picks import _englished, trait_practice
 from rasmai.web.dashboard.refresh import refresh_jobs
@@ -192,6 +196,55 @@ def favorites_payload(user_id: str) -> Dict[str, Any]:
             "stale": agreement is not None and not on, "termsVersion": FAVORITES_TERMS}
 
 
+def _history(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    return [{"recordedAt": row.get("recorded_at"), "rating": row.get("rating"), "best50": row.get("best50"),
+             "newTotal": row.get("new_total"), "oldTotal": row.get("old_total"), "charts": row.get("charts"), "plays": row.get("plays")}
+            for row in rows]
+
+
+def _analysis(cached: CachedAnalysis) -> Dict[str, Any]:
+    summary = cached.analyzer.analysis_summary or {}
+    return _json_safe({"profile": _englished(summary.get("profile")), "best50": summary.get("best50"),
+                       "reachableGain": summary.get("reachableGain"), "traitPractice": trait_practice(cached)})
+
+
+def server_payload(user: Dict[str, Any], account: Optional[Dict[str, Any]], cached: Optional[CachedAnalysis], server: str) -> Dict[str, Any]:
+    """What the overview says about the player on one private server, in the same fields, and where its scores come from.
+
+    :param user: The signed-in person.
+    :type user: Dict[str, Any]
+    :param account: The linked maimai or Kamaitachi account; None for somebody with only private servers.
+    :type account: Optional[Dict[str, Any]]
+    :param cached: The analysis of the scores on that server, or None when there are none yet.
+    :type cached: Optional[CachedAnalysis]
+    :param server: The server's name.
+    :type server: str
+    :returns: The overview's fields for that server, with ``live`` while its own sign-in works, ``relink`` once it has stopped working,
+        ``readable`` when it can be read again from here, and ``stale`` when it should be.
+    :rtype: Dict[str, Any]
+    """
+    from rasmai.bot.builders.results.servers import due
+    account = account or {}
+    held = get_linked(user["id"], server) if server in LINKED else None
+    live = bool(held and held["linked"])
+    best50 = ((cached.analyzer.analysis_summary or {}).get("best50") if cached else None) or {}
+    return {
+        "server": server, "live": live, "relink": held is not None and not live, "readable": live or bool(account.get("kamaitachi")),
+        "stale": due(user["id"], server, held), "readAt": zoned(held["updatedAt"]) if live else "",
+        "profile": {
+            "name": (held or {}).get("player") or (account.get("officialProfile") or {}).get("name") or account.get("kamaitachi") or user.get("name") or "",
+            "rating": best50.get("total", 0), "dan": "", "title": "", "totalPlayCount": 0,
+            "updatedAt": cached.created.isoformat() if cached else "",
+        },
+        "snapshot": {"best50": best50.get("total", 0), "newTotal": best50.get("newTotal", 0), "oldTotal": best50.get("oldTotal", 0),
+                     "charts": len(cached.analyzer.songs) if cached else 0},
+        # only a player with no official score has a history made of a private server's
+        "history": _history(load_rating_history(user["id"])) if home_server(user["id"]) == server else [],
+        "analysis": _analysis(cached) if cached else None, "playHistory": count_play_history(user["id"], server),
+        "judgements": None, "sinceLast": None, "settings": get_prefs(user["id"]),
+    }
+
+
 def overview_payload(user: Dict[str, Any], account: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     from rasmai.storage.db import touch_account
     from rasmai.web.dashboard.admin import is_admin
@@ -201,7 +254,9 @@ def overview_payload(user: Dict[str, Any], account: Optional[Dict[str, Any]]) ->
         touch_account(user["id"])
     # the sign-ins are for the account section, which any signed-in person sees, linked to maimai or not
     payload: Dict[str, Any] = {"user": user, "linked": account is not None, "admin": is_admin(user["id"]),
-                               "providers": sign_in_providers(user["id"])}
+                               "providers": sign_in_providers(user["id"]),
+               # what the page can be switched to; `home` is the server it shows first, for a player with no official score at all
+               "servers": third_party_servers(user["id"]), "home": home_server(user["id"])}
     if account is None:
         return payload
     history = load_rating_history(user["id"])
@@ -217,7 +272,7 @@ def overview_payload(user: Dict[str, Any], account: Optional[Dict[str, Any]]) ->
         "profile": {
             "name": profile.get("name", ""), "rating": int(profile.get("rating") or 0), "dan": profile.get("dan", ""),
             "title": profile.get("title", ""), "totalPlayCount": int(profile.get("totalPlayCount") or 0),
-            "updatedAt": profile.get("updatedAt") or snapshot.get("recordedAt") or account.get("updatedAt"),
+            "updatedAt": zoned(profile.get("updatedAt") or snapshot.get("recordedAt") or account.get("updatedAt")),
             "nameplate": nameplate_src(profile),
         },
         "snapshot": {
@@ -225,11 +280,7 @@ def overview_payload(user: Dict[str, Any], account: Optional[Dict[str, Any]]) ->
             "newTotal": snapshot.get("newTotal", 0), "oldTotal": snapshot.get("oldTotal", 0),
             "charts": len(snapshot.get("charts") or []),
         },
-        "history": [
-            {"recordedAt": row.get("recorded_at"), "rating": row.get("rating"), "best50": row.get("best50"),
-             "newTotal": row.get("new_total"), "oldTotal": row.get("old_total"), "charts": row.get("charts"), "plays": row.get("plays")}
-            for row in history
-        ],
+        "history": _history(history),
         "settings": get_prefs(user["id"]),
         "refresh": refresh_jobs.status(user["id"]),
         "sessionExpired": account.get("sessionExpired") or "",
@@ -241,9 +292,7 @@ def overview_payload(user: Dict[str, Any], account: Optional[Dict[str, Any]]) ->
     payload["forecast"] = rating_forecast(history)
     cached = analysis_for_user(user["id"])
     if cached is not None:
-        summary = cached.analyzer.analysis_summary or {}
-        payload["analysis"] = _json_safe({"profile": _englished(summary.get("profile")), "best50": summary.get("best50"),
-                                          "reachableGain": summary.get("reachableGain"), "traitPractice": trait_practice(cached)})
+        payload["analysis"] = _analysis(cached)
     payload["playHistory"] = count_play_history(user["id"])
     from rasmai.engine.judgements import judgement_profile
     from rasmai.storage.db import load_judgements

@@ -198,5 +198,20 @@ async function go() {
 
 button.addEventListener("click", go);
 copyButton.addEventListener("click", copy);
-look();
-peek();
+async function approval() {
+  try {
+    const [active] = await api.tabs.query({ active: true, currentWindow: true });
+    const ticket = await api.tabs.sendMessage(active.id, { type: "ticket" });
+    if (!ticket) return false;
+    location.replace(`approve.html?popup&ticket=${encodeURIComponent(ticket)}&tab=${active.id}`);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+approval().then((asked) => {
+  if (asked) return;
+  look();
+  peek();
+});

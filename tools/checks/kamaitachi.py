@@ -441,7 +441,7 @@ def _import():
         if again["bests"] or again["plays"]:
             problems.append(f"importing the same profile twice added something: {again}")
         stored = load_chart_scores(USER, ["oshamascramble!|dx|master"])
-        if len(stored) != 1 or stored[0]["fc"] != "AP" or stored[0]["source"] != "play" or stored[0]["dx_score"] != 3 * 98 + 2 * 2:
+        if len(stored) != 1 or stored[0]["fc"] != "AP" or stored[0]["source"] != "play" or stored[0]["dx_score"] != 3 * 90 + 2 * 8 + 2:
             problems.append(f"the play was stored with the wrong lamp, kind or dx score: {stored}")
         fresh = record_pbs("100000000000000002", rows[1:2], 1, a, index)
         if fresh["bests"] != 1 or fresh["plays"] != 0:
@@ -1099,18 +1099,19 @@ def _sorting():
 
 
 async def _linked_from_the_card(user_id):
-    from rasmai.bot.ui import mythos as card
+    from rasmai.bot.ui import private as card
+    from rasmai.scraping import mythos, private
 
     async def nothing(*_args, **_kwargs):
         return None
     press = SimpleNamespace(user=SimpleNamespace(id=int(user_id), name="someone"), edit_original_response=nothing,
                             response=SimpleNamespace(defer=nothing, is_done=lambda: True))
-    kept = card.mythos.link, card.mythos.verify, card.mythos.refresh
-    card.mythos.link, card.mythos.verify, card.mythos.refresh = lambda code: "sid=opaque", lambda session: "NEK", lambda user: {"seen": 0}
+    kept = mythos.link, mythos.verify, private.refresh
+    mythos.link, mythos.verify, private.refresh = lambda code: "sid=opaque", lambda session: "NEK", lambda user, server: {"seen": 0}
     try:
-        await card.MythosCard(int(user_id)).link(press, "0" * 20)
+        await card.ServerCard(int(user_id), "Mythos").link(press, "0" * 20)
     finally:
-        card.mythos.link, card.mythos.verify, card.mythos.refresh = kept
+        mythos.link, mythos.verify, private.refresh = kept
 
 
 @check("a private server score never turns into an official one: not an old one left in the stored copy, not through a removed Mythos, a first sign-in, "
@@ -1119,7 +1120,7 @@ def _never_official():
     from datetime import datetime, timedelta
 
     from rasmai.bot.state.snapshots import analyzer_from_snapshot, record_scores
-    from rasmai.storage.db import (best_recorded_scores, get_connected_account, get_database_connection, get_mythos_account, home_server, home_view, link_mythos,
+    from rasmai.storage.db import (best_recorded_scores, get_connected_account, get_database_connection, get_linked, home_server, home_view, link_server,
                                    load_play_history,                                   load_rating_history, mark_session_expired, purge_expired_accounts, record_chart_scores, score_servers,
                                    server_bests, set_user_settings, update_account_snapshot, upsert_connected_account)
     from rasmai.bot.builders.results import servers
@@ -1207,17 +1208,17 @@ def _never_official():
         record_chart_scores(lapsed, [(expert, TIME, 90.0, 1, "", "", "play")])
         long_ago = (datetime.now() - timedelta(days=400)).isoformat()
         for gone in ("removed", "purged"):
-            link_mythos(lapsed, "NEK", "sid=opaque")
+            link_server(lapsed, "Mythos", "NEK", "sid=opaque")
             record_chart_scores(lapsed, [(dx, TIME, 100.5, 1, "", "", "play")], imported=True, server="Mythos", third_party=True)
             mark_session_expired(lapsed, long_ago)
             if gone == "removed":
-                imports.remove_mythos(lapsed)
+                imports.remove_server(lapsed, "Mythos")
                 account = get_connected_account(lapsed)
                 if not account["sessionExpired"] or account["officialProfile"]["rating"] != 12000 or server_bests(lapsed, "Mythos"):
                     problems.append("removing Mythos marked a lapsed maimai sign-in as working, or changed its rating")
             elif purge_expired_accounts() != [lapsed] or get_connected_account(lapsed) or best_recorded_scores(lapsed):
                 problems.append("a lapsed maimai account was not deleted")
-            elif not get_mythos_account(lapsed) or set(server_bests(lapsed, "Mythos")) != {dx} or home_view(lapsed) != "Mythos":
+            elif not get_linked(lapsed, "Mythos") or set(server_bests(lapsed, "Mythos")) != {dx} or home_view(lapsed) != "Mythos":
                 problems.append("a lapsed maimai sign-in took a working Mythos link with it")
 
         # a sign-in is marked lapsed on a passing fault too: sorting sources or reading a followed profile again never gives it up
@@ -1243,7 +1244,7 @@ def _never_official():
         if before != [98.0, 100.5] or [song.accuracy for song in rebuilt(picked).songs] != [98.0]:
             problems.append("Mythos scores stayed in the official best 50 after Mythos was linked")
         read("100000000000000008", [mythos(100.5, 1790458148000)])
-        imports.remove_mythos("100000000000000008")
+        imports.remove_server("100000000000000008", "Mythos")
         profile = get_connected_account("100000000000000008")["officialProfile"]
         if "Mythos" in profile["name"] or not profile["name"]:
             problems.append(f"an account with no scores left is still called {profile['name']!r}")
@@ -1273,13 +1274,13 @@ def _never_official():
                 asyncio.run(_linked_from_the_card(early))
             record_chart_scores(early, [(dx, TIME, 100.5, 1, "", "", "play")], imported=True, server="Mythos", third_party=True)
             if down:
-                kept = servers.mythos.refresh
-                servers.mythos.refresh = lambda user: {"seen": 0}
+                kept = servers.private.refresh
+                servers.private.refresh = lambda user, server: {"seen": 0}
                 try:
                     with _network(_Answer(body=_tachi([official]))):
                         asyncio.run(servers.server_analysis(None, early, "Mythos", force=True))
                 finally:
-                    servers.mythos.refresh = kept
+                    servers.private.refresh = kept
             if home_view(early) or [song.accuracy for song in rebuilt(early).songs] != [98.0]:
                 problems.append(f"linking Mythos hid an older Kamaitachi player's official scores (Kamaitachi down: {down})")
 
@@ -1365,8 +1366,8 @@ def _same_title():
     from rasmai.bot.builders.charts.song_history import _history_points
     from rasmai.bot.state.snapshots import analyzer_from_server, analyzer_from_snapshot
     from rasmai.engine.analysis import calculate_rating
-    from rasmai.scraping import dxdata, mythos
-    from rasmai.storage.db import get_connected_account, link_mythos, record_chart_scores, server_bests
+    from rasmai.scraping import dxdata, private
+    from rasmai.storage.db import get_connected_account, link_server, record_chart_scores, server_bests
     from rasmai.web.dashboard import imports
 
     problems = []
@@ -1423,8 +1424,8 @@ def _same_title():
         dxdata.cached = lambda: table
         other = "100000000000000002"
         try:
-            link_mythos(other, "x", "cookie")
-            mythos.store_plays(other, [{"info": {"musicId": number, "difficulty": 3, "score": score, "userPlayDate": f"2026-09-27T0{n}:00:00+00:00"}}
+            link_server(other, "Mythos", "x", "cookie")
+            private.store_plays(other, "Mythos", [{"info": {"musicId": number, "difficulty": 3, "score": score, "userPlayDate": f"2026-09-27T0{n}:00:00+00:00"}}
                                        for n, (number, score) in enumerate(((131, 990000), (383, 1005000)))], "cookie")
         finally:
             dxdata.cached = kept
@@ -1524,7 +1525,7 @@ def _same_title_official():
 @check("Mythos once removed stays removed when Kamaitachi has its scores too, until it is linked again, and nothing else Kamaitachi holds is left out")
 def _mythos_stays_removed():
     from rasmai.bot.state.snapshots import analyzer_from_snapshot
-    from rasmai.storage.db import (choose_official, get_connected_account, get_database_connection, get_user_settings, link_mythos, score_servers, server_bests,
+    from rasmai.storage.db import (choose_official, get_connected_account, get_database_connection, get_user_settings, link_server, score_servers, server_bests,
                                    set_user_settings, upsert_connected_account)
     from rasmai.storage.db.identities import _merge
     from rasmai.web.dashboard import imports
@@ -1547,14 +1548,14 @@ def _mythos_stays_removed():
             problems.append(f"before anything was removed the profile gave {held()}")
         choose_official(USER, ["Mythos", "DX NET importer"])           # a choice that would put its scores in the best 50 of one side with the others
         for again in (False, True):
-            imports.remove_mythos(USER)
+            imports.remove_server(USER, "Mythos")
             for _ in range(2):
                 if held() != rest or [best["achievement"] for best in server_bests(USER).values()] != [96.0]:
                     problems.append(f"after Mythos was removed a read of Kamaitachi left {held()} and {server_bests(USER)}")
             if get_user_settings(USER).get("history") is not False:
                 problems.append("removing Mythos lost the player's other settings")
             if not again:
-                link_mythos(USER, "NEK", "sid=opaque")
+                link_server(USER, "Mythos", "NEK", "sid=opaque")
                 if held() != {"Mythos": 2, **rest}:
                     problems.append(f"with Mythos linked again a read of Kamaitachi left {held()}")
 
@@ -1574,7 +1575,7 @@ def _mythos_stays_removed():
         before = shown(early)
         with _network(_Answer(503)):
             asyncio.run(_linked_from_the_card(early))
-            imports.remove_mythos(early)
+            imports.remove_server(early, "Mythos")
         with _network(_Answer(body=_tachi(MIXED[:2]))):
             imports.kamaitachi_account(early)
         if before != [100.5] or shown(early) != [99.0] or [row["server"] for row in score_servers(early)] != ["DX NET importer"]:
@@ -1583,8 +1584,8 @@ def _mythos_stays_removed():
         # and an account joined to one that removed Mythos does not bring its own Mythos scores along
         if [row["server"] for row in score_servers(site)] != ["DX NET importer", "Mythos"]:
             problems.append(f"the account to join was not set up as meant: {score_servers(site)}")
-        link_mythos(USER, "NEK", "sid=opaque")
-        imports.remove_mythos(USER)
+        link_server(USER, "Mythos", "NEK", "sid=opaque")
+        imports.remove_server(USER, "Mythos")
         connection = get_database_connection()
         with connection:
             _merge(connection, site, USER, None)
@@ -1678,8 +1679,8 @@ def _same_title_after():
     from rasmai.bot.state import cohort
     from rasmai.bot.state.snapshots import compact_snapshot, rate_from_best50
     from rasmai.engine.analysis.pools import build_best50
-    from rasmai.scraping import dxdata, mythos
-    from rasmai.storage.db import best_recorded_scores, follow_kamaitachi, home_server, link_mythos, record_chart_scores, server_bests, upsert_connected_account
+    from rasmai.scraping import dxdata, private
+    from rasmai.storage.db import best_recorded_scores, follow_kamaitachi, home_server, link_server, record_chart_scores, server_bests, upsert_connected_account
     from rasmai.web.dashboard import imports
     from rasmai.web.dashboard.scores import charts_payload, recent_payload
 
@@ -1763,8 +1764,8 @@ def _same_title_after():
                                                               for title, artist, number in (("Heartbeats", "RAMM", 231), ("Heart Beats", "emon", 331))]})
         dxdata.cached = lambda: json.loads(json.dumps(table))
         try:
-            link_mythos(user, "x", "cookie")
-            mythos.store_plays(user, [{"info": {"musicId": 331, "difficulty": 3, "score": 1000000, "userPlayDate": "2026-09-27T01:00:00+00:00"}}], "cookie")
+            link_server(user, "Mythos", "x", "cookie")
+            private.store_plays(user, "Mythos", [{"info": {"musicId": 331, "difficulty": 3, "score": 1000000, "userPlayDate": "2026-09-27T01:00:00+00:00"}}], "cookie")
         finally:
             dxdata.cached = kept
         if [index.get(tuple(key.split("|"))).constant for key in server_bests(user, "Mythos")] != [13.4]:

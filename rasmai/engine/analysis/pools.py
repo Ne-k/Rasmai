@@ -110,6 +110,7 @@ def enrich_songs(
             continue
         chart = chart_index.of(song)
         song.constant_estimated = chart is None
+        song.title = chart.title if chart else ""
         if chart is None:
             # the site prints only the level; a "10+" was read as 10.0, below the band it names. The middle
             # of the band is the best single guess until the chart database learns the song.

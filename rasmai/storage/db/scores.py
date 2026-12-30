@@ -92,7 +92,7 @@ def record_chart_scores(user_id: str, rows: List[Tuple[Any, ...]], imported: boo
     :param imported: Whether the rows come from a file the player sent, which says whatever its owner wrote: they
         are the player's own history all the same, but are never counted among other players' (see ``cohort_accounts``).
     :type imported: bool
-    :param server: Where the scores were made, for rows Kamaitachi or Mythos gave; "" for maimai DX NET and a file.
+    :param server: Where the scores were made, for rows Kamaitachi or a private server gave; "" for maimai DX NET and a file.
     :type server: str
     :param third_party: Whether that server is not an official one, which keeps its rows out of the player's bests.
     :type third_party: bool

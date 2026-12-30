@@ -93,10 +93,15 @@ async def build_compare(cached: CachedAnalysis, other: discord.abc.User) -> Tupl
         arrow = "▲" if my_avg > their_avg else ("▼" if my_avg < their_avg else "=")
         level_lines.append(f"`{level:>3}` {my_avg:.2f} vs {their_avg:.2f} {arrow} · {len(keys)} charts")
 
+    def title(key: Any, row: Dict[str, Any]) -> str:
+        """The title as the chart database writes it: a stored row has it without its spaces."""
+        ref = a.chart_index.get(key, str(row["level"]), max_dx=int(row.get("max_dx") or 0))
+        return ref.title if ref else row["name"]
+
     def gaps(items: List[Tuple[float, Any]], source: Dict[Any, Dict[str, Any]], drawn: bool = False) -> str:
         items.sort(reverse=True)
         return _fit([
-            f"{chart_link(source[k]['name'], k[1], k[2], source[k].get('cover') or getattr(a.chart_index.get(k), 'cover', ''))} {TIER_SHORT.get(k[2], '')} {level_text(source[k]['level'], source[k].get('constant'))}"
+            f"{chart_link(title(k, source[k]), k[1], k[2], source[k].get('cover') or getattr(a.chart_index.get(k), 'cover', ''))} {TIER_SHORT.get(k[2], '')} {level_text(source[k]['level'], source[k].get('constant'))}"
             + ("" if drawn else f" · +{gap:.2f}")
             for gap, k in items[:3 if drawn else 5]
         ]) if items else "-"
@@ -114,7 +119,7 @@ async def build_compare(cached: CachedAnalysis, other: discord.abc.User) -> Tupl
         out = []
         for gap, k in sorted(items, reverse=True)[:6]:
             ref = a.chart_index.get(k)
-            out.append({"title": source[k]["name"], "difficulty": k[2], "level": source[k]["level"], "constant": source[k].get("constant"), "gap": gap,
+            out.append({"title": title(k, source[k]), "difficulty": k[2], "level": source[k]["level"], "constant": source[k].get("constant"), "gap": gap,
                         "mine": mine[k]["accuracy"], "theirs": them[k]["accuracy"], "cover": ref.cover if ref else ""})
         return out
 
@@ -273,7 +278,8 @@ def build_export(cached: CachedAnalysis, fmt: str) -> discord.File:
         for row in snapshot_charts(compact_snapshot(a)):
             key = (row["name"].casefold(), row["chart_type"], row["difficulty_type"])
             plays = a.play_counts.get(key, 0)
-            writer.writerow([row["name"], row["chart_type"], row["difficulty_type"], row["level"], row["constant"],
+            ref = a.chart_index.get(key, row["level"], max_dx=row["max_dx"])
+            writer.writerow([ref.title if ref else row["name"], row["chart_type"], row["difficulty_type"], row["level"], row["constant"],
                              row["accuracy"], rank_for(float(row["accuracy"])), row["rating"], row["fc_status"], row["fs_status"],
                              row["dx_score"], int(bool(row["is_new"])), plays if plays > 0 else ""])
         data = buffer.getvalue().encode("utf-8-sig")

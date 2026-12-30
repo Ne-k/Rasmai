@@ -1,9 +1,9 @@
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { useLocale } from "@/components/I18n";
 import { activeTag } from "@/lib/i18n/active";
 import { noteKind, traitName } from "@/lib/i18n/traits";
-import { getJSON, type ChartDetail, type SongLookup, type UnlockArea } from "./api";
+import { Viewing, forServer, getJSON, type ChartDetail, type SongLookup, type UnlockArea } from "./api";
 import { ChartFriends } from "./ChartFriends";
 import { Chip, Empty, GameMark, Jacket, Label, Lamp, Rank, num, pct } from "./bits";
 import { Observed } from "./Cohort";
@@ -88,17 +88,18 @@ export function Detail({ song, chart, selected, onSelect, onTrait, favorites, fr
   const locale = useLocale();
   const tier = (key: string) => (t.has(`tier.${key}` as never) ? t(`tier.${key}` as never) : key);
   // the chart videos and unlock notes come from the wiki and can take a few seconds the first time; the page does not wait for them
+  const server = useContext(Viewing);
   const [wiki, setWiki] = useState<{ videos: Record<string, string>; unlock: string[]; unlockAreas: UnlockArea[]; wiki: string } | null>(null);
   useEffect(() => {
     let live = true;
     setWiki(null);
-    getJSON<{ videos: Record<string, string>; unlock: string[]; unlockAreas?: UnlockArea[]; wiki: string }>(`/api/me/video?title=${encodeURIComponent(song.title)}`)
+    getJSON<{ videos: Record<string, string>; unlock: string[]; unlockAreas?: UnlockArea[]; wiki: string }>(forServer(`/api/me/video?title=${encodeURIComponent(song.title)}`, server))
       .then((d) => live && setWiki({ videos: d.videos ?? {}, unlock: d.unlock ?? [], unlockAreas: d.unlockAreas ?? [], wiki: d.wiki ?? "" }))
       .catch(() => live && setWiki({ videos: {}, unlock: [], unlockAreas: [], wiki: "" }));
     return () => {
       live = false;
     };
-  }, [song.title]);
+  }, [song.title, server]);
   const video = wiki?.videos[`${chart.chart_type}|${chart.difficulty}`] ?? chart.video;
   const facts = [song.alias, song.reading, song.genre, song.bpm ? t("bpm", { n: song.bpm }) : "", song.version, chart.is_new ? t("currentVersion") : ""].filter(Boolean);
   const p = chart.prediction;

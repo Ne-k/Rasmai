@@ -71,7 +71,7 @@ def _plan_options(
             if feasibility < min_feasibility:
                 continue
             options.append(PlanOption(
-                key=key, title=song.name, chart_type=chart_type, difficulty_type=difficulty_type,
+                key=key, title=song.shown, chart_type=chart_type, difficulty_type=difficulty_type,
                 level=str(getattr(song, "level", "") or (chart.level if chart else "")),
                 constant=constant, cover=str(getattr(song, "cover_url", "")),
                 is_new=bool(getattr(song, "is_new", False)), is_unplayed=False,

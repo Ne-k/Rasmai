@@ -1,15 +1,20 @@
 const query = new URLSearchParams(location.search);
 const ticket = query.get("ticket") ?? "";
 const tab = Number(query.get("tab"));
+const popup = query.has("popup");
+const main = document.getElementById("ask");
 const approve = document.getElementById("go");
 const decline = document.getElementById("no");
 const said = document.getElementById("said");
 const spin = document.getElementById("spin");
 // where rasmai.lol signed that the player is sent: the tab goes nowhere else
 let shownHost = "";
+const CLOSING = 1300;
+let wanted;
 const WORDS = new Map([
   ["expired", "This request expired. Go back to the app and try again."],
   ["bad_clal", "That sign-in didn't work. Sign in on the maimai site again."],
+  ["bad_session", "That sign-in didn't work. Sign in at missless.net again."],
 ]);
 
 const text = (value, most) => (typeof value === "string" ? value.slice(0, most) : "");
@@ -37,6 +42,7 @@ function say(words, bad = false, href = "") {
   said.textContent = words;
   said.className = bad ? "bad" : "";
   if (href) said.append(" ", link(href, "Sign in"));
+  said.scrollIntoView({ block: "nearest" });
 }
 
 function row(id, value, linked = false) {
@@ -66,9 +72,12 @@ async function load() {
   const app = asked?.v === 1 && asked.ticket === ticket && asked.exp * 1000 > Date.now() && asked.app;
   const host = text(asked?.redirectHost, 200);
   if (!app || !host) return say("Couldn't confirm this request came from Rasmai.", true);
+  wanted = Array.isArray(asked.scopes) ? asked.scopes.map((scope) => SIGN_INS.get(scope)).find(Boolean) : undefined;
+  if (!wanted) return say("This version can't do that. Update the extension and try again.", true);
   const name = text(app.name, 40) || "This app";
   const reviewed = app.verified === true;
-  document.getElementById("title").textContent = `${name} wants your maimai sign-in`;
+  document.getElementById("title").textContent = `${name} wants your ${wanted.site} sign-in`;
+  if (wanted.site === "Missless") document.getElementById("gets").textContent = "If you approve, this app gets your Missless sign-in. It opens your whole Missless account.";
   row("app", name);
   row("by", text(app.by, 80));
   row("for", text(asked.for, 48));
@@ -85,7 +94,7 @@ async function load() {
   const warning = document.getElementById("unreviewed");
   warning.hidden = reviewed;
   if (!reviews) warning.textContent = "Only approve this if you trust the app.";
-  document.getElementById("ask").hidden = false;
+  main.hidden = false;
   approve.disabled = decline.disabled = false;
 }
 
@@ -96,7 +105,18 @@ function sending(button, words) {
   button.setAttribute("aria-busy", "true");
 }
 
-async function finish(answer) {
+function finished() {
+  main.dataset.state = "done";
+  approve.dataset.done = "";
+  approve.textContent = "Approved ✓";
+  spin.hidden = true;
+  approve.removeAttribute("aria-busy");
+  say("Approved.");
+  said.className = "unseen";
+  return new Promise((done) => setTimeout(done, CLOSING));
+}
+
+async function finish(answer, agreed) {
   const redirect = answer.data.ok === true ? web(answer.data.redirect) : "";
   if (!redirect) {
     say(wrong(answer), true);
@@ -106,37 +126,49 @@ async function finish(answer) {
     say("That isn't where this request said it would send you, so the tab was not moved.", true);
     return false;
   }
+  const shown = agreed ? finished() : null;
   try {
     await api.tabs.update(tab, { url: redirect, active: true });
   } catch {
     await api.tabs.create({ url: redirect });
   }
+  const here = popup ? null : await api.tabs.getCurrent();
+  if (!here) {
+    await shown;
+    window.close();
+    return false;
+  }
   // the same iPhone browsers go to their own home page when this tab closes, whichever tab is in front
   if (api.windows && !api.windows.create) {
-    document.getElementById("ask").hidden = true;
+    main.hidden = true;
     say("Done. The app is open in your other tab. You can close this one.");
-  } else api.tabs.remove((await api.tabs.getCurrent()).id);
+  } else {
+    await shown;
+    api.tabs.remove(here.id);
+  }
   return false;
 }
 
 async function approved() {
   // Firefox: permissions.request has to be the first await of a click
-  if (!(await api.permissions.request({ origins: [GATEWAY] }))) {
-    say("It needs permission to read your maimai sign-in.", true);
+  if (!(await api.permissions.request({ origins: [wanted.origin] }))) {
+    say(`It needs permission to read your ${wanted.site} sign-in.`, true);
     return true;
   }
-  const cookie = await signIn(tab);
+  const cookie = await signIn(tab, wanted);
   if (!cookie) {
-    say("Not signed in.", true, GATEWAY_LOGIN);
+    say("Not signed in.", true, wanted.login);
     return true;
   }
+  main.dataset.state = "sending";
   sending(approve, "Approving…");
-  const body = new URLSearchParams({ ticket, clal: cookie.value });
+  const body = new URLSearchParams({ ticket, [wanted.field]: cookie.value });
   if (cookie.expirationDate) body.set("expires", Math.floor(cookie.expirationDate));
-  return finish(await ask(`${HOME}/api/oauth/approve`, body));
+  return finish(await ask(`${HOME}/api/oauth/approve`, body), true);
 }
 
 async function declined() {
+  main.dataset.state = "declined";
   sending(decline, "Declining…");
   return finish(await ask(`${HOME}/api/oauth/deny`, new URLSearchParams({ ticket })));
 }
@@ -144,12 +176,15 @@ async function declined() {
 async function press(act) {
   approve.disabled = decline.disabled = true;
   say("");
+  main.dataset.state = "";
   let open = true;
   try {
     open = await act();
   } catch (error) {
     say(`Didn't work: ${error?.message ?? error}`, true);
   } finally {
+    if ("done" in approve.dataset) return;
+    if (said.classList.contains("bad")) main.dataset.state = "wrong";
     spin.hidden = true;
     for (const [button, label] of [[approve, "Approve"], [decline, "Decline"]]) {
       button.removeAttribute("aria-busy");
@@ -161,4 +196,5 @@ async function press(act) {
 
 approve.addEventListener("click", () => press(approved));
 decline.addEventListener("click", () => press(declined));
+document.documentElement.classList.toggle("popup", popup);
 load().catch(() => say("Couldn't reach it.", true));

@@ -44,7 +44,8 @@ def found_scores_image_html(rows: Sequence[Dict[str, Any]], eyebrow: str, name: 
     return _image(eyebrow, name, avatar_b64, rating_plate(rating), "rating", body, date_text)
 
 
-def chart_friends_image_html(rows: Sequence[Dict[str, Any]], title: str, chart: str, ref: Any, counted: str, cover_html: CoverFn, date_text: str = "") -> str:
+def chart_friends_image_html(rows: Sequence[Dict[str, Any]], title: str, chart: str, ref: Any, counted: str, cover_html: CoverFn, date_text: str = "",
+                             avatar_b64: str = "") -> str:
     """The player and their friends on one chart, best score first.
 
     :param rows: The scores in order, each with ``name``, ``score``, ``rank``, ``fc``, ``fs``, ``you``, ``favorite`` and a ``note``.
@@ -61,6 +62,8 @@ def chart_friends_image_html(rows: Sequence[Dict[str, Any]], title: str, chart: 
     :type cover_html: CoverFn
     :param date_text: The date to print on the image.
     :type date_text: str
+    :param avatar_b64: The player's avatar, base64 encoded, or "".
+    :type avatar_b64: str
     :rtype: str
     """
     lines = "".join(
@@ -71,4 +74,4 @@ def chart_friends_image_html(rows: Sequence[Dict[str, Any]], title: str, chart: 
     side = (f'<div class="fb-chart" style="--tier:{tier(ref.difficulty)[1]};">{cover_html(ref.cover, "fb-jacket")}'
             f'<p>{tier_mark(ref.difficulty)}{kind_mark(ref.chart_type)}<b>{ref.constant:.1f}</b></p></div>')
     body = panel("purple run", "Best score first", f'<div class="fb">{side}<ol>{lines}</ol></div>', counted)
-    return _image(f"Friends on {chart}", title, "", str(len([row for row in rows if not row["you"]])), "friends with a score", body, date_text)
+    return _image(f"Friends on {chart}", title, avatar_b64, str(len([row for row in rows if not row["you"]])), "friends with a score", body, date_text)

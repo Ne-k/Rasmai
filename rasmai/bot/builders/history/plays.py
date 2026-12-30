@@ -43,7 +43,7 @@ def recent_plays(cached: CachedAnalysis) -> List[Dict[str, Any]]:
             when = None
         plays.append({
             "position": position + 1, "idx": record.get("idx", ""), "key": key,
-            "title": song.name if song else (ref.title if ref else str(record.get("songName", ""))),
+            "title": song.shown if song else (ref.title if ref else str(record.get("songName", ""))),
             "difficulty": key[2], "chart_type": key[1], "level": str(record.get("level") or (song.level if song else "")),
             "constant": round(constant, 1),
             "achievement": achievement, "rank": rank_for(achievement) if achievement is not None else "",

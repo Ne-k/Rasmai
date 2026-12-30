@@ -50,7 +50,7 @@ def distil(payload: Dict[str, Any]) -> Dict[str, Any]:
     aliases: Dict[str, List[str]] = {}
     constants: Dict[str, Dict[str, float]] = {}
     sheets: Dict[str, Dict[str, Any]] = {}
-    # the game's own music id for a song and chart type, which is all a private server such as Mythos
+    # the game's own music id for a song and chart type, which is all a private server such as Mythos or Missless
     # reports a play under; dxrating is the only public table that carries it
     music: Dict[str, str] = {}
     # who each of those is by: the one thing that tells two songs called "Link" apart

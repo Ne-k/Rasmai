@@ -9,7 +9,7 @@ import sqlite3
 from rasmai.config import EXPIRED_ACCOUNT_DAYS, EXPIRED_ACCOUNT_WARN_DAYS
 from rasmai.security import LOGIN_CODE_TTL, _hash_code, decrypt_token, encrypt_token
 from rasmai.storage.db.connection import _dump_json_column, _load_json_column, get_database_connection
-from rasmai.storage.db.servers import MYTHOS, score_servers, server_flags, sort_servers
+from rasmai.storage.db.servers import LINKED, score_servers, server_flags, sort_servers
 from rasmai.util import _json_safe
 
 
@@ -513,7 +513,7 @@ def _delete_account_rows(connection: Any, user_id: str, keep: Tuple[str, ...] = 
     cursor = connection.execute("DELETE FROM connected_accounts WHERE user_id = ?", (user_id,))
     for table in tables:
         if table != "connected_accounts" and table not in keep:
-            theirs = f" AND server != '{MYTHOS}'" if table == "chart_scores" and "mythos_accounts" in keep else ""
+            theirs = "".join(f" AND server != '{server}'" for server, link in LINKED.items() if link in keep) if table == "chart_scores" else ""
             connection.execute(f'DELETE FROM "{table}" WHERE user_id = ?{theirs}', (user_id,))
     return cursor.rowcount > 0
 
@@ -591,11 +591,12 @@ def _erase_from_backup(user_id: str) -> None:
 
 def _not_maimai(connection: Any, user_id: str) -> Tuple[str, ...]:
     """What a maimai account's end leaves: a developer's applications are other people's way in, not maimai data, so they
-    stay, with the site sign-in that owns them. So does a Mythos profile that is still linked, with its scores. Someone with
+    stay, with the site sign-in that owns them. So does a private server's profile that is still linked, with its scores. Someone with
     neither keeps nothing."""
     owns = connection.execute("SELECT 1 FROM oauth_apps WHERE user_id = ? LIMIT 1", (user_id,)).fetchone()
-    mythos = connection.execute("SELECT 1 FROM mythos_accounts WHERE user_id = ? AND session != ''", (user_id,)).fetchone()
-    return (*(("oauth_apps",) if owns else ()), *(("mythos_accounts",) if mythos else ()), "identities", "people") if owns or mythos else ()
+    kept = [*(("oauth_apps",) if owns else ()), *(table for table in LINKED.values() if connection.execute(
+        f"SELECT 1 FROM {table} WHERE user_id = ? AND session != ''", (user_id,)).fetchone())]
+    return (*kept, "identities", "people") if kept else ()
 
 
 def delete_connected_account(user_id: str, maimai_only: bool = False) -> bool:

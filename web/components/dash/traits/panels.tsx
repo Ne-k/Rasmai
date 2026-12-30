@@ -1,8 +1,8 @@
 "use client";
 
-import { getJSON, type Trait, type TraitFamily, type TraitPractice } from "../api";
+import { Viewing, forServer, getJSON, type Trait, type TraitFamily, type TraitPractice } from "../api";
 import { Jacket, Label, TitleLink, type OpenChart } from "../bits";
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { useLocale } from "@/components/I18n";
 import { traitName } from "@/lib/i18n/traits";
@@ -108,16 +108,17 @@ export function PracticePicker({ axes, listed, onOpen }: { axes: Trait[]; listed
   const locale = useLocale();
   const [label, setLabel] = useState("");
   const [data, setData] = useState<Record<string, TraitPractice | null>>({});
+  const server = useContext(Viewing);
   const [error, setError] = useState("");
   const shown = new Set(listed.map((p) => p.label));
   // measured on enough charts to mean something, as the lists above require
   const choices = axes.filter((a) => PRACTISABLE.has(a.dimension) && a.count >= CONFIRM_CHARTS && !shown.has(a.label)).sort((a, b) => a.offset - b.offset);
   useEffect(() => {
     if (!label || label in data) return;
-    getJSON<{ practice: TraitPractice | null }>(`/api/me/practice?trait=${encodeURIComponent(label)}`)
+    getJSON<{ practice: TraitPractice | null }>(forServer(`/api/me/practice?trait=${encodeURIComponent(label)}`, server))
       .then((d) => setData((prev) => ({ ...prev, [label]: d.practice })))
       .catch((e: Error) => setError(e.message));
-  }, [label, data]);
+  }, [label, data, server]);
   if (!choices.length) return null;
   const entry = label ? data[label] : undefined;
   return (

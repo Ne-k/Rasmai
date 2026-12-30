@@ -13,7 +13,7 @@ const FIREFOX_MARK =
 
 const SHOTS = [
   ["popup-page", 284, 231, "shotPage"],
-  ["approval", 420, 340, "shotApproval"],
+  ["approval", 338, 470, "shotApproval"],
 ] as const;
 
 const Mark = ({ d }: { d: string }) => (

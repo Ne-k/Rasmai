@@ -766,7 +766,7 @@ def _oauth():
                 problems.append(f"an authorize request for {changes} was not refused as {word} with nowhere to send the player: {answer}")
         for word, changes in (("unsupported_response_type", {"response_type": "token"}), ("invalid_request", {"code_challenge": None}),
                               ("invalid_request", {"code_challenge": "short"}), ("invalid_request", {"code_challenge_method": "plain"}),
-                              ("invalid_scope", {"scope": "maimai:clal email"}), ("invalid_scope", {"scope": "openid"}), ("invalid_request", {"state": "s" * 513})):
+                              ("invalid_scope", {"scope": "maimai:clal email"}), ("invalid_scope", {"scope": "openid"}), ("invalid_scope", {"scope": "maimai:clal missless:session"}), ("invalid_request", {"state": "s" * 513})):
             answer = begin(**changes)
             back = parse_qs(urlsplit(answer.get("redirect", "")).query)
             if answer.get("error") != word or "ticket" in answer or not answer.get("redirect", "").startswith(local + "&") or back.get("error") != [word] \
@@ -1003,6 +1003,21 @@ def _oauth():
                 or told is not False:
             problems.append(f"with reviews switched off an app still needs one, or one can still be asked for: {unreviewed} {asked} {offered} {told}")
 
+        # a Missless sign-in goes to the app that asked for it, by itself, and never links the player to this site as this site's own request does
+        session = f"s%3A{'a' * 32}.{'B%2Fc%2B' * 8}{'d' * 11}"
+        ticket = begin(scope="missless:session openid").get("ticket")
+        mixed = [call("/internal/oauth/approve", {"ticket": given, **sent}) for given, sent in (
+            (ticket, {"clal": clal}), (ticket, {"session": "not-a-sign-in"}), (begin().get("ticket"), {"session": session}))]
+        status, sent = call("/internal/oauth/approve", {"ticket": ticket, "session": session, "expires": 1790000000})
+        code = (parse_qs(urlsplit(sent.get("redirect", "")).query).get("code") or [""])[0]
+        sealed = session not in jsonlib.dumps(stored("SELECT * FROM oauth_codes"))
+        granted = exchange(code, client_secret=secret)[1]
+        info = call("/internal/oauth/userinfo", {"token": granted.get("access_token")})[1]
+        if [answer for _status, answer in mixed] != [{"ok": False, "error": word} for word in ("bad_session", "bad_session", "bad_clal")] or set(sent) != {"ok", "redirect"} \
+                or not sealed or granted.get("scope") != "missless:session openid" or stored("SELECT COUNT(*) FROM missless_accounts") != [(0,)] \
+                or {**info, "sub": len(info.get("sub", ""))} != {"sub": 22, "missless_session": session, "missless_session_expires_at": 1790000000}:
+            problems.append(f"an app was not handed a Missless sign-in on its own, or was handed the wrong one: {mixed} {status} {sorted(sent)} {granted.get('scope')} {sorted(info)}")
+
         # an app can be blocked from the developer page: nobody can approve it, what it held is deleted, its code and token stop, and its developer is told; unblocking brings it back
         waiting, late = begin().get("ticket"), approved()
         token_status, live = exchange(approved(), client_secret=secret)
@@ -1114,6 +1129,12 @@ def _oauth():
         stored("UPDATE oauth_tickets SET expires_at = expires_at - 601 WHERE client_id = ?", bot_id)
         if live is not True or opened(late).get("error") != "invalid_request" or "ticket" in opened(late):
             problems.append(f"a link still opens after its ten minutes: {live} {opened(late)}")
+        private = (parse_qs(urlsplit(start(scope="missless:session")[1].get("link", "")).query).get("ticket") or [""])[0]
+        answered = call("/internal/oauth/approve", {"ticket": private, "session": session})[1]
+        given = exchange("", client_id=bot_id, redirect_uri=ends_at, client_secret=bot_secret)[1]
+        read = call("/internal/oauth/userinfo", {"token": given.get("access_token")})[1]
+        if answered != {"ok": True, "redirect": ends_at} or read.get("missless_session") != session or "maimai_clal" in read:
+            problems.append(f"an app with no website was not given the Missless sign-in it asked for: {sorted(answered)} {sorted(read)}")
         call("/internal/me/apps/delete", {"id": bot_id}, maker)
         oauth.REVIEW = True
 
@@ -1305,7 +1326,7 @@ def _secret_file():
 @check("a shared profile shows what the dashboard shows: the same traits, the same wheel, the same jackets")
 def _shared_profile():
     from rasmai.engine.analysis import ChartIndex, ChartRef
-    from rasmai.web.dashboard.public_profile import _cover_for, _traits_on_show
+    from rasmai.web.dashboard.public_profile import _charts_on_show, _traits_on_show
 
     problems = []
 
@@ -1314,11 +1335,14 @@ def _shared_profile():
     index = ChartIndex()
     index.add(ChartRef(title="New York Back Raise", chart_type="dx", difficulty="expert", constant=12.6,
                        level="12+", notes=0, genre="", artist="", cover="jacket.png", version=25, bpm=0.0))
-    if _cover_for(index, "NewYorkBackRaise", "dx", "expert") != "jacket.png":
-        problems.append("a title stored without its spaces found no jacket; the index matches it loosely and this did not")
-    if _cover_for(index, "New York Back Raise", "dx", "expert") != "jacket.png":
+    def shown(name, charts):
+        card = _charts_on_show([{"name": name, "chart_type": "dx", "difficulty_type": "expert"}], charts)[0]
+        return card["title"], card["cover"]
+    if shown("NewYorkBackRaise", index) != ("New York Back Raise", "jacket.png"):
+        problems.append("a title stored without its spaces found no jacket or kept that spelling; the index matches it loosely and this did not")
+    if shown("New York Back Raise", index) != ("New York Back Raise", "jacket.png"):
         problems.append("a title stored as the database spells it found no jacket")
-    if _cover_for(None, "New York Back Raise", "dx", "expert"):
+    if shown("New York Back Raise", None) != ("New York Back Raise", ""):
         problems.append("a jacket was produced with no chart database loaded")
 
     # the page ranks and draws with the dashboard's own rules, which read these off every axis. Send

@@ -81,7 +81,7 @@ def generate_poster_html(recommendations: List[Recommendation], player_name: str
         return f'<div class="track-name"><b>{_esc(title)}</b>{mark("new") if unplayed else ""}{kind_mark(chart_type)}</div>'
 
     def move(current_rank: str, target_rank: str) -> str:
-        return f'{rank_mark(current_rank)}<i class="an-to">&rarr;</i>{rank_mark(target_rank)}' if current_rank else rank_mark(target_rank)
+        return f'{rank_mark(current_rank)}<i class="an-to">&rarr;</i>{rank_mark(target_rank)}' if current_rank.strip("-") else rank_mark(target_rank)      # "-" is a chart never played
 
     def ticket(position: int, title: str, chart_type: str, difficulty: str, constant: float, unplayed: bool,
                current: float, target: float, current_rank: str, target_rank: str, gain: int, cover_url: str,
@@ -195,7 +195,8 @@ def generate_poster_html(recommendations: List[Recommendation], player_name: str
                    f'<small>{_esc(verdict)}, from {plan.start_rating}. Play them in order. Each step shows your total after it.</small></div></div>')
         board += panel("cyan run an-road", f"Road to {plan.goal_rating}",
                        f'<div class="an-path" style="--across:{road_across}">{lanes}{plates}</div>',
-                       f"{len(steps)} step{'' if len(steps) == 1 else 's'}")
+                       (f"first {len(steps)} of {len(plan.steps)} steps" if len(plan.steps) > len(steps)
+                        else f"{len(steps)} step{'' if len(steps) == 1 else 's'}"))
 
     body = f'<div class="banner">{"".join(banner)}</div>'
     top = ""

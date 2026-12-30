@@ -8,7 +8,7 @@ export default async function Reference() {
   return (
     <>
       <h1>OAuth2 reference</h1>
-      <p className="dp-lede">The authorization code flow with PKCE. One scope, three endpoints.</p>
+      <p className="dp-lede">The authorization code flow with PKCE. Two scopes, three endpoints.</p>
 
       <Table
         label="Endpoints"
@@ -31,7 +31,7 @@ export default async function Reference() {
           ["response_type", <><code>code</code></>],
           ["client_id", "Your application's client ID."],
           ["redirect_uri", <>One of the application&apos;s <a href="#redirects">redirects</a>, character for character.</>],
-          ["scope", <><code>maimai:clal</code>. <code>openid</code> may be added and changes nothing.</>],
+          ["scope", <><code>maimai:clal</code> for maimai DX NET or <code>missless:session</code> for Missless, never both. <code>openid</code> may be added and changes nothing.</>],
           ["state", "Anything up to 512 characters. It comes back unchanged, so you can check the answer belongs to your request."],
           ["code_challenge", <>From <a href="#pkce">PKCE</a>: 43 to 128 characters.</>],
           ["code_challenge_method", <><code>S256</code></>],
@@ -58,7 +58,7 @@ export default async function Reference() {
           ["access_denied", "The player declined. Sent to your redirect."],
           ["unsupported_response_type", <><code>response_type</code> is not <code>code</code>. Shown with a link back.</>],
           ["invalid_request", "No PKCE challenge, a method other than S256, or a state over 512 characters. Shown with a link back."],
-          ["invalid_scope", <><code>maimai:clal</code> is missing, or there is a scope Rasmai does not have. Shown with a link back.</>],
+          ["invalid_scope", <>Neither <code>maimai:clal</code> nor <code>missless:session</code> is there, both are, or there is a scope Rasmai does not have. Shown with a link back.</>],
           ["invalid_client", "No application has that client ID, or Rasmai has blocked it. Shown with no link back."],
           ["invalid_redirect", "The redirect is not one of the application's. Shown with no link back."],
           ["invalid_request", <>The redirect is the <a href="#no-website">done page</a>. Those requests start at <code>/oauth/link</code>. Shown with no link back.</>],
@@ -84,7 +84,8 @@ export default async function Reference() {
         </li>
         <li>
           For each player, make a new <code>code_verifier</code> and start a request. <code>for</code> says who the link is
-          for, in up to 40 characters, such as their Discord name. The player sees it before they approve.
+          for, in up to 40 characters, such as their Discord name. The player sees it before they approve. For a Missless
+          sign-in, add <code>scope=missless:session</code>. With no <code>scope</code> it is <code>maimai:clal</code>.
         </li>
       </ol>
       <Code>{`POST ${site}/oauth/link
@@ -125,7 +126,7 @@ grant_type=authorization_code&redirect_uri=${site}/oauth/done
           ["invalid_client", "401", "Unknown client ID, no client secret, or a wrong one."],
           ["unauthorized_client", "400", "The done page is not one of the application's redirects."],
           ["invalid_request", "400", <>No <code>for</code>, one over 40 characters, or no S256 challenge.</>],
-          ["invalid_scope", "400", <><code>scope</code> was sent without <code>maimai:clal</code>.</>],
+          ["invalid_scope", "400", <><code>scope</code> was sent with neither <code>maimai:clal</code> nor <code>missless:session</code>, with both, or with another scope.</>],
         ]}
       />
 
@@ -183,13 +184,17 @@ Authorization: Bearer <access token>
 
 200 { "sub": "…", "maimai_clal": "<64 letters and digits>", "maimai_clal_expires_at": 1790000000 }
 401 { "error": "invalid_token" }`}</Code>
+      <p>With <code>missless:session</code> the sign-in comes under its own names, and the maimai ones are left out:</p>
+      <Code>{`200 { "sub": "…", "missless_session": "s%3A…", "missless_session_expires_at": 1790000000 }`}</Code>
       <Table
         label="User info fields"
         head={["Field", "What it is"]}
         rows={[
-          ["maimai_clal", <>The player&apos;s sign-in. See <a href={`${base}/docs/sign-in/`}>Using the sign-in</a>.</>],
+          ["maimai_clal", <>The player&apos;s maimai DX NET sign-in. See <a href={`${base}/docs/sign-in/`}>Using the sign-in</a>.</>],
           ["maimai_clal_expires_at", "The latest the sign-in can last, in Unix seconds, or 0 when not known. The gateway often stops accepting it sooner."],
-          ["sub", "A name for this player that only your application gets. It changes when the player signs in to maimai again, so do not use it as a permanent ID."],
+          ["missless_session", <>The player&apos;s Missless sign-in. See <a href={`${base}/docs/sign-in/#missless`}>Using a Missless sign-in</a>.</>],
+          ["missless_session_expires_at", "The latest the Missless sign-in can last, in Unix seconds, or 0 when not known."],
+          ["sub", "A name for this player that only your application gets. It changes when the player signs in again, and it is not the same for maimai and Missless, so do not use it as a permanent ID."],
         ]}
       />
       <p>

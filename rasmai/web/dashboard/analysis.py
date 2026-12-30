@@ -8,8 +8,8 @@ import queue
 import threading
 import time
 
-from rasmai.bot.state.cache import CachedAnalysis, cache_get, cache_put
-from rasmai.bot.state.snapshots import analyzer_from_snapshot
+from rasmai.bot.state.cache import VIEWING, CachedAnalysis, _slot, cache_get, cache_put
+from rasmai.bot.state.snapshots import analyzer_from_server, analyzer_from_snapshot, rate_from_best50
 from rasmai.bot.tasks.chart_db import resolve_unknown_later
 from rasmai.engine.analysis import song_key
 from rasmai.config import ANALYSIS_BUILDS, ANALYSIS_CACHE_MAX, ANALYSIS_WAIT
@@ -38,7 +38,7 @@ class StillBuilding(Exception):
 # built before they ask, and one of them opening the page moves their own build to the front.
 NOW, LATER = 0, 1
 _jobs: "queue.PriorityQueue[Tuple[int, int, str, Future]]" = queue.PriorityQueue()
-_pending: Dict[str, Future] = {}
+_pending: Dict[str, Future] = {}       # by the cache's own slot, so each private server a person looks at is a build of its own
 _pending_guard = threading.Lock()
 _places = {NOW: itertools.count(1), LATER: itertools.count(1)}   # each job's place in its line
 _taken = {NOW: 0, LATER: 0}      # the place of the last job a worker took up, per line
@@ -56,10 +56,11 @@ def _build(user_id: str) -> Optional[CachedAnalysis]:
     live = cache_get(user_id)     # a read of the player's own while the job queued: nothing left to do
     if live is not None:
         return live
-    analyzer = analyzer_from_snapshot(user_id, get_connected_account(user_id) or {})
+    server = VIEWING.get()
+    analyzer = analyzer_from_server(user_id, server) if server else analyzer_from_snapshot(user_id, get_connected_account(user_id) or {})
     if analyzer is None:
         return None
-    recommendations, value_charts = analyzer.generate_recommendations()
+    recommendations, value_charts = rate_from_best50(analyzer) if server else analyzer.generate_recommendations()
     cached = CachedAnalysis(user_id=user_id, region=analyzer.region, analyzer=analyzer,
                             recommendations=recommendations, value_charts=value_charts)
     cache_put(cached)      # the bot's own store, so a command that follows finds the same analysis
@@ -71,6 +72,8 @@ def _worker() -> None:
     global _build_seconds
     while True:
         priority, place, user_id, job = _jobs.get()
+        VIEWING.set(job.server)        # set for every job, so none is built as the last one's server
+        slot = _slot(user_id)
         with _pending_guard:
             _taken[priority] = max(_taken[priority], place)
             if job.taken:
@@ -84,12 +87,13 @@ def _worker() -> None:
         finally:
             with _pending_guard:
                 _build_seconds = 0.8 * _build_seconds + 0.2 * (time.monotonic() - started)
-                _pending.pop(user_id, None)
+                _pending.pop(slot, None)
                 now = time.monotonic()
                 for gone in [k for k, (at, _) in _finished.items() if now - at > FINISHED_KEPT]:
                     del _finished[gone]
-                if job.exception() is not None or job.result() is None:
-                    _finished[user_id] = (now, job)
+                # a server with no scores yet is asked again at once: its first read may land any moment, and looking costs one query
+                if job.exception() is not None or (job.result() is None and not job.server):
+                    _finished[slot] = (now, job)
 
 
 # daemon threads rather than an executor, whose exit would first work through the whole queue
@@ -98,12 +102,12 @@ for _ in range(ANALYSIS_BUILDS):
 
 
 def _enqueue(user_id: str, job: Future, priority: int) -> None:
-    job.priority, job.place = priority, next(_places[priority])
+    job.priority, job.place, job.server = priority, next(_places[priority]), VIEWING.get()
     _jobs.put((priority, job.place, user_id, job))
 
 
 def analysis_for_user(user_id: str, patient: bool = False) -> Optional[CachedAnalysis]:
-    """The bot's live analysis when it has one, else one rebuilt from the stored snapshot.
+    """The bot's live analysis when it has one, else one rebuilt from the stored snapshot; of the private server in ``VIEWING`` when one is set.
 
     Waits up to ``ANALYSIS_WAIT`` seconds when the build is under way or next in line, and not at
     all when there is a queue ahead of it: a waiting request is a thread held, and the page shows
@@ -120,16 +124,17 @@ def analysis_for_user(user_id: str, patient: bool = False) -> Optional[CachedAna
     live = cache_get(user_id)
     if live is not None:
         return live
+    slot = _slot(user_id)
     with _pending_guard:
         live = cache_get(user_id)          # finished between the look above and this lock
         if live is not None:
             return live
-        ended = _finished.get(user_id)
+        ended = _finished.get(slot)
         if ended is not None and time.monotonic() - ended[0] <= FINISHED_KEPT:
             return ended[1].result()       # the same None, or the same error, as a moment ago
-        job = _pending.get(user_id)
+        job = _pending.get(slot)
         if job is None:
-            job = _pending[user_id] = Future()
+            job = _pending[slot] = Future()
             job.taken = False
             _enqueue(user_id, job, NOW)
         elif job.priority == LATER and not job.taken:

@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta
+from functools import partial
 from typing import Any, Dict, Iterable, Iterator, List, Optional, Tuple
 import logging
 import re
@@ -7,12 +8,13 @@ from rasmai.bot.state.cache import CachedAnalysis, cache_put, forget_analysis
 from rasmai.bot.state.snapshots import (
     analyzer_from_server, analyzer_from_snapshot, chart_key, persist_progress, play_rows, rate_from_best50, songs_from_bests, split_shared_titles,
 )
+from rasmai.scraping import private
 from rasmai.scraping.kamaitachi import REGION, KamaitachiError, fetch_scores, score_rows
 from rasmai.security import kamaitachi_limiter
 from rasmai.storage.db import (
-    COMBO_MARKS, MYTHOS, best_recorded_scores, choose_official, drop_kamaitachi_key, drop_removed_mythos, follow_kamaitachi, get_connected_account, home_server, import_rating_points,
-    kamaitachi_key, load_judgements, load_play_counts, load_recorded_plays, mythos_wanted, name_imported_scores, record_chart_scores, score_servers, save_play_counts,
-    server_bests, server_flags, sort_servers, split_same_title, third_party_scores, unlink_mythos, update_account_snapshot,
+    COMBO_MARKS, LINKED, best_recorded_scores, choose_official, drop_kamaitachi_key, drop_removed, follow_kamaitachi, get_connected_account, home_server, import_rating_points,
+    kamaitachi_key, load_judgements, load_play_counts, load_recorded_plays, name_imported_scores, record_chart_scores, score_servers, scores_wanted, save_play_counts,
+    server_bests, server_flags, sort_servers, split_same_title, third_party_scores, unlink_server, update_account_snapshot,
 )
 from rasmai.storage.models import PlayerInfo
 
@@ -194,8 +196,8 @@ def _matches(entries: List[Dict[str, Any]], index: Any) -> Iterator[Tuple[Dict[s
 
 
 def _dx_score(counts: Dict[str, int]) -> int:
-    """A note is worth three points when perfect, two when great and one when good."""
-    return _int(3 * (counts.get("pcrit", 0) + counts.get("perfect", 0)) + 2 * counts.get("great", 0) + counts.get("good", 0), 10000)
+    """A note is worth three points when critical, two when perfect and one when great."""
+    return _int(3 * counts.get("pcrit", 0) + 2 * counts.get("perfect", 0) + counts.get("great", 0), 10000)
 
 
 def _moment(millis: Any, now: datetime) -> Optional[str]:
@@ -277,7 +279,7 @@ def record_pbs(user_id: str, entries: List[Dict[str, Any]], seen: int, analyzer:
                                             _int(3 * sum(counts.values()), 10000), 0))
     # a profile followed by its public name may be anybody's, so its scores are marked as a file's are
     new = {kind: sum(record_chart_scores(user_id, [row for row in held if row[6] == kind], imported=True, server=server, third_party=flags[server],
-                                         only_if=(lambda connection: mythos_wanted(connection, user_id)) if server == MYTHOS else None)
+                                         only_if=partial(scores_wanted, user_id=user_id, server=server) if server in LINKED else None)
                      for server, held in rows.items()) for kind in ("best", "play")}
     return {"bests": new["best"], "plays": new["play"], "unmatched": seen - matched, "seen": seen}
 
@@ -366,23 +368,32 @@ def choose_sources(user_id: str, official: List[str]) -> None:
 def accounts_joined(user_id: str) -> None:
     """Sort every server again once a site account has moved onto this one, since what each side knew decides it for both, and work the best 50 out again."""
     sort_servers(user_id, server_flags(user_id, [row["server"] for row in score_servers(user_id)]))
-    settle(user_id, drop_removed_mythos(user_id))
+    settle(user_id, drop_removed(user_id))
 
 
-def mythos_linked(user_id: str) -> None:
-    """Bring the official scores up to date before a Mythos profile just linked is first read: Mythos scores counted as official until now
+def server_linked(user_id: str) -> None:
+    """Bring the official scores up to date before a private server just linked is first read: its scores counted as official until now
     leave the best 50, and a followed Kamaitachi profile is read again. Its scores stored before servers were told apart look like
-    a file's until then, and the first Mythos play would take their place as what this player's commands show."""
+    a file's until then, and the first play from the server would take their place as what this player's commands show."""
     if (get_connected_account(user_id, False) or {}).get("kamaitachi"):
         merge_followed(user_id)
     settle(user_id)
 
 
-def remove_mythos(user_id: str) -> None:
-    """Unlink Mythos and take its scores out of everything they had reached, the best 50 of a player who counted them official included."""
-    sort_servers(user_id, {MYTHOS: True})
+def read_linked(user_id: str, server: str) -> None:
+    """The first read of a private server linked from the site, where nobody is waiting for the count."""
+    try:
+        server_linked(user_id)
+        private.READS[server].submit(private.refresh, user_id, server).result()
+    except Exception:
+        logger.exception("Could not read %s scores after linking", server)
+
+
+def remove_server(user_id: str, server: str) -> None:
+    """Unlink a private server and take its scores out of everything they had reached, the best 50 of a player who counted them official included."""
+    sort_servers(user_id, {server: True})
     gone = third_party_scores(user_id)
-    unlink_mythos(user_id)
+    unlink_server(user_id, server)
     settle(user_id, gone)
 
 
@@ -437,7 +448,7 @@ def kamaitachi_account(user_id: str, username: str = "", key: str = "") -> Tuple
     if not followed:
         follow_kamaitachi(user_id, username, REGION, key)
     counts = record_pbs(user_id, entries, len(body.get("scores") or []), MaimaiRatingAnalyzer(), index, third_party_index())
-    gone = drop_removed_mythos(user_id)
+    gone = drop_removed(user_id)
     if signed_in:
         if counts["bests"] or counts["plays"]:
             forget_analysis(user_id)        # rebuilt on the next ask, with the new scores in its history

@@ -30,7 +30,8 @@ def _history_points(cached: CachedAnalysis, ref: ChartRef) -> List[Dict[str, Any
     :type ref: ChartRef
     :rtype: List[Dict[str, Any]]
     """
-    keys = {"|".join(cached.analyzer.chart_index.stored_as(ref.key, ref))}
+    index = cached.analyzer.chart_index
+    keys = {"|".join(index.stored_as(ref.key, ref))} | (set() if index.own_name(ref) else {"|".join(ref.key)})
     song = song_for_chart(songs_by_loose_key(cached), ref)
     if song is not None:
         keys.add("|".join(chart_key(song)))

@@ -9,7 +9,7 @@ export default async function Extension() {
     <>
       <h1>Linking without OAuth</h1>
       <p className="dp-lede">
-        The Aime sign-in helper can also hand a sign-in straight to your own site, with no Rasmai application. Three ways, least
+        The Aime sign-in helper can also hand a maimai sign-in straight to your own site, with no Rasmai application. Three ways, least
         work first. The player always sees which host gets the sign-in before they press.
       </p>
       <p>
@@ -18,7 +18,7 @@ export default async function Extension() {
       </p>
       <p>
         These suit a bot with its own link page. For anything else, <a href={`${base}/docs/`}>OAuth</a> is the better fit: the
-        player never has to open the extension&apos;s popup.
+        player never has to open the extension&apos;s popup. A Missless sign-in only comes through OAuth.
       </p>
 
       <h2 id="nothing">0. Do nothing</h2>

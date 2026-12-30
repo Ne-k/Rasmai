@@ -3,45 +3,63 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
 <title>Aime sign-in helper</title>
-<link rel="stylesheet" href="tap.css">
+<link rel="stylesheet" href="theme.css">
 <style>
-  :root {
-    --canvas: #f9f9f9; --ink: #000; --quiet: #595959;
-    --blue-text: #0074e0;
-    --rule: #bfbfbf; --head: #ededed; --dots: #d0d0d0;
-    --wrong: #ffcece; --wrong-edge: #f12222; --done: #13803a;
-  }
-  body { max-width: 388px; margin: 0 auto; padding: 14px 16px 16px; background: var(--canvas); color: var(--ink);
+  html.popup body { width: 310px; padding: 10px 14px 0; }
+  body { max-width: 388px; margin: 0 auto; padding: 12px 16px 0; background: var(--canvas); color: var(--ink);
          font: 14px/1.5 "Helvetica Neue", "Hiragino Kaku Gothic ProN", "Yu Gothic", Meiryo, sans-serif; -webkit-font-smoothing: antialiased; }
   p, h1 { margin: 0; }
   h1 { font-size: 14px; overflow-wrap: anywhere; }
   #head { display: flex; align-items: center; gap: 10px; }
   #icon { flex: none; width: 40px; height: 40px; border: 2px solid var(--head); border-radius: 9px; }
-  #head .tap { margin-left: auto; }
-  a { color: #0000ff; }
+  a { color: var(--link); }
 
-  #card { margin-top: 10px; background: #fff; border: 2px solid var(--head); border-radius: 10px; }
+  #scene { display: block; overflow: visible; width: 100%; height: 112px; margin-bottom: 6px; }
+  .reader { transform: translate(150px, 64px); }
+  .plate { fill: var(--head); }
+  .glow { fill: none; stroke: var(--lit); stroke-width: 3; opacity: 0; scale: 1; }
+  .sign { fill: none; stroke: var(--sign); stroke-width: 4; stroke-linecap: round; }
+  .led { fill: var(--rule); transform: rotate(calc(var(--n) * 45deg + 22.5deg)) translateY(-48px); transition: fill .15s; }
+  .aime { fill: var(--blue-text); translate: 58px 82px; rotate: -16deg; transition: translate .34s cubic-bezier(.3, 0, .15, 1), rotate .34s cubic-bezier(.3, 0, .15, 1); animation: enter .5s cubic-bezier(.2, .7, .2, 1) backwards; }
+  .aime .band { fill: #0053a6; }
+  .aime .slot { fill: #fff; }
+  @keyframes enter { from { translate: -50px 96px; rotate: -34deg; } }
+  #ask:has(#go:hover:enabled, #go:focus-visible:enabled) .aime { translate: 74px 77px; rotate: -11deg; }
+  #ask:is([data-state="sending"], [data-state="done"]) .aime { translate: 150px 64px; rotate: 0deg; }
+  #ask[data-state="sending"] .led { animation: chase .96s calc(var(--n) * .12s + .26s) linear infinite; }
+  @keyframes chase { from, 12% { fill: var(--hover-text); } 50%, to { fill: var(--rule); } }
+  #ask[data-state="done"] .led { fill: var(--lit); transition-delay: calc(var(--n) * 55ms); }
+  #ask[data-state="done"] .glow { animation: glow .6s .44s ease-out; }
+  @keyframes glow { from { opacity: .8; } to { opacity: 0; scale: 1.12; } }
+  #ask[data-state="wrong"] .led { fill: var(--wrong-edge); }
+  #ask[data-state="declined"] .aime { translate: -50px 96px; rotate: -34deg; }
+
+  #card { margin-top: 10px; background: var(--panel); border: 2px solid var(--head); border-radius: 10px; }
   #card header { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 7px 10px; font-weight: 700; }
   #badge { padding: 1px 7px; border-radius: 3px; font-size: 12px; font-weight: 700; color: #fff; background: var(--done); white-space: nowrap; }
-  #card[data-state="unreviewed"] #badge { background: #fff; color: var(--ink); box-shadow: inset 0 0 0 1px var(--rule); }
+  #card[data-state="unreviewed"] #badge { background: var(--panel); color: var(--ink); box-shadow: inset 0 0 0 1px var(--rule); }
   table { width: 100%; border-collapse: collapse; font-size: 13px; }
   th, td { padding: 6px 10px; border-top: 2px solid var(--head); text-align: left; vertical-align: baseline; overflow-wrap: anywhere; }
   th { width: 1%; font-size: 12px; font-weight: 400; color: var(--quiet); white-space: nowrap; }
   #dest { font-size: 16px; line-height: 1.3; font-weight: 700; }
 
-  #gets { margin-top: 12px; font-size: 13px; }
+  #gets { margin-top: 10px; font-size: 13px; }
   #unreviewed, #said { margin-top: 10px; font-size: 13px; overflow-wrap: anywhere; }
+  #said:not(:empty) { margin: 0 0 14px; }
+  #said.unseen { position: fixed; clip-path: inset(50%); }
   #said:empty { display: none; }
   #unreviewed, #said.bad { padding: 6px 10px; border: 2px solid var(--wrong-edge); border-radius: 10px; background: var(--wrong); }
 
-  #acts { display: flex; gap: 6px; margin-top: 14px; }
+  #acts { position: sticky; bottom: 0; display: flex; gap: 6px; margin-top: 4px; padding: 10px 0 14px; background: var(--canvas); }
   .act { position: relative; flex: 1; }
   #go, #no { display: block; width: 100%; border-radius: 250px; font: inherit; font-weight: 700; line-height: 1.3; cursor: pointer; }
   #go { padding: 10px 0; border: 1px solid var(--blue-text); background: var(--blue-text); color: #fff; }
-  #go:hover:enabled { background: #fff; color: var(--blue-text); }
-  #no { padding: 9px 0; border: 2px solid var(--rule); background: #fff; color: var(--ink); }
+  #go:hover:enabled { background: var(--panel); color: var(--hover-text); }
+  #no { padding: 9px 0; border: 2px solid var(--rule); background: var(--panel); color: var(--ink); }
   #no:hover:enabled { border-color: var(--ink); }
+  #go[data-done], #go[data-done]:disabled { opacity: 1; border-color: var(--done); background: var(--done); color: #fff; }
   #go:disabled, #no:disabled { opacity: .45; cursor: default; }
   #go[aria-busy="true"]:disabled, #no[aria-busy="true"]:disabled { opacity: 1; cursor: progress; }
   #go:focus-visible, #no:focus-visible, a:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
@@ -64,21 +82,30 @@
   @keyframes spin { to { rotate: 1turn; } }
   @keyframes dash { from { --arc-start: 0deg; --arc-end: 3deg; } 50% { --arc-start: 100deg; --arc-end: 358deg; } to { --arc-start: 360deg; --arc-end: 363deg; } }
   @media (prefers-reduced-motion: reduce) {
+    .aime, #ask[data-state="done"] .glow { transition: none; animation: none; }
+    #ask[data-state="sending"] .led { animation: none; fill: var(--hover-text); }
+    #ask[data-state="done"] .led { transition: none; }
     #spin:indeterminate { --turn: 6s; --dash: ; --arc-end: 158deg; }
   }
   @media (forced-colors: active) {
+    #scene { forced-color-adjust: none; }
     #spin:indeterminate, #no ~ #spin:indeterminate { forced-color-adjust: none; --ring: ButtonText; --track: ButtonFace; }
+  }
+  @media (pointer: coarse) {
+    html.popup body { width: auto; min-width: 280px; max-width: 420px; margin: 0 auto; padding: 16px; }
+    #go, #no { min-height: 48px; }
   }
 </style>
 </head>
 <body>
 <main id="ask" hidden>
-  <div id="head"><img id="icon" alt="" hidden><h1 id="title"></h1>
-    <svg class="tap" viewBox="0 0 128 128" aria-hidden="true">
-      <g class="card"><rect x="6" y="56" width="94" height="62" rx="10"/><path class="band" d="M6 73V66a10 10 0 0 1 10-10H90a10 10 0 0 1 10 10v7Z"/><rect class="slot" x="17" y="91" width="51" height="12" rx="6"/></g>
-      <path class="wave" style="--n:0" d="M78 52V35a17 17 0 0 1 17 17Z"/><path class="wave arc" style="--n:1" d="M78 25.5a26.5 26.5 0 0 1 26.5 26.5"/><path class="wave arc" style="--n:2" d="M78 11a41 41 0 0 1 41 41"/>
-    </svg>
-  </div>
+  <svg id="scene" viewBox="0 0 300 128" aria-hidden="true">
+    <g class="reader"><circle class="glow" r="57"/><circle class="plate" r="57"/>
+      <path class="sign" d="M-9 -6a10 10 0 0 1 0 12M-2 -12a19 19 0 0 1 0 24M5 -18a28 28 0 0 1 0 36"/>
+      <circle class="led" style="--n:0" r="4.5"/><circle class="led" style="--n:1" r="4.5"/><circle class="led" style="--n:2" r="4.5"/><circle class="led" style="--n:3" r="4.5"/><circle class="led" style="--n:4" r="4.5"/><circle class="led" style="--n:5" r="4.5"/><circle class="led" style="--n:6" r="4.5"/><circle class="led" style="--n:7" r="4.5"/></g>
+    <g class="aime"><rect x="-36" y="-23" width="72" height="46" rx="6"/><path class="band" d="M-36 -11v-6a6 6 0 0 1 6 -6h60a6 6 0 0 1 6 6v6z"/><rect class="slot" x="-28" y="3" width="38" height="9" rx="4.5"/></g>
+  </svg>
+  <div id="head"><img id="icon" alt="" hidden><h1 id="title"></h1></div>
   <section id="card">
     <header><span>App details</span><span id="badge"></span></header>
     <table>

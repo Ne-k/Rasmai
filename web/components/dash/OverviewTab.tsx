@@ -1,8 +1,8 @@
 "use client";
 
-import { useMemo } from "react";
+import { useContext, useMemo } from "react";
 import { useTranslations } from "next-intl";
-import { type ChartRow, type Overview } from "./api";
+import { Viewing, type ChartRow, type Overview } from "./api";
 import { Empty, Label, LoadError, num, pct } from "./bits";
 import { SkillCurve } from "./SkillCurve";
 import { Sparkline } from "./Sparkline";
@@ -13,6 +13,7 @@ const RANK_ORDER = ["SSS+", "SSS", "SS+", "SS", "S+", "S", "AAA", "AA", "A", "BB
 export function OverviewTab({ me, charts, chartsError, onRetry, onAccount }: { me: Overview; charts: ChartRow[] | null; chartsError?: string; onRetry?: () => void; onAccount: () => void }) {
   const t = useTranslations("overviewTab");
   const d = useTranslations("dash");
+  const server = useContext(Viewing);
   const stats = useMemo(() => {
     if (!charts) return null;
     const upper = charts.filter((c) => ["expert", "master", "remaster"].includes(c.difficulty));
@@ -36,10 +37,13 @@ export function OverviewTab({ me, charts, chartsError, onRetry, onAccount }: { m
   const b50 = me.analysis?.best50;
   return (
     <>
-      <Sparkline points={me.history ?? []} />
-      <p className="hint spark-hint">
-        {t.rich("refreshHint", { link: (c) => <button type="button" className="linkish" onClick={onAccount}>{c}</button> })}
-      </p>
+      {/* a private server has no rating history, and is read again from the line above the name */}
+      {(!server || Boolean(me.history?.length)) && <Sparkline points={me.history ?? []} />}
+      {!server && (
+        <p className="hint spark-hint">
+          {t.rich("refreshHint", { link: (c) => <button type="button" className="linkish" onClick={onAccount}>{c}</button> })}
+        </p>
+      )}
       {chartsError ? <LoadError what={d("yourCharts")} message={chartsError} onRetry={onRetry} /> : null}
       {prof?.curve && prof.curve.length > 1 && (
         <SkillCurve

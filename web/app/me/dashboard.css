@@ -52,6 +52,12 @@
 .tabs-hint, .tabs-hint-left { display: none; }
 /* the tabs of the group that is open: pills under the strip, so the strip itself stays five words wide */
 .subtabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 0; }
+/* whose scores the page shows: it sits above the name because everything under it changes with it */
+.server-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin: 18px 0 0; }
+.server-bar .subtabs { margin: 0; }
+.server-bar .subtabs button { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.server-bar .hint { margin: 0; }
+.server-bar .hint .linkish { margin-left: 6px; }
 .subtabs button { cursor: pointer; white-space: nowrap;
   -webkit-tap-highlight-color: transparent; transition: background .15s ease, color .15s ease;
 }

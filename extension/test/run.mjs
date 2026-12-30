@@ -23,8 +23,8 @@ const grant = (origin, seconds = 3600) => {
   return `${body}.${b64(sign(null, Buffer.from(`aime-grant.${body}`), privateKey))}`;
 };
 // what rasmai.lol signs for the approval window: the request, naming its ticket
-const signedRequest = (ticket, key = privateKey, icon = "", reviews, who, where = new URL(SITE).host) => {
-  const asked = { app: { name: "Test <i>app</i>", by: "Someone", website: "https://app.example/", privacy: "", verified: false, icon }, redirectHost: where, scopes: ["maimai:clal"], ...(reviews === undefined ? {} : { reviews }), ...(who ? { for: who } : {}) };
+const signedRequest = (ticket, key = privateKey, icon = "", reviews, who, where = new URL(SITE).host, scopes = ["maimai:clal"]) => {
+  const asked = { app: { name: "Test <i>app</i>", by: "Someone", website: "https://app.example/", privacy: "", verified: false, icon }, redirectHost: where, scopes, ...(reviews === undefined ? {} : { reviews }), ...(who ? { for: who } : {}) };
   const body = b64(JSON.stringify({ v: 1, ticket, exp: Math.floor(Date.now() / 1000) + 600, ...asked }));
   return { ok: true, ...asked, signed: `${body}.${b64(sign(null, Buffer.from(`aime-oauth.${body}`), key))}` };
 };
@@ -35,6 +35,8 @@ const ICONS = { shown: ["i".repeat(32), pictured(createHash("sha256").update(PNG
 const UNREVIEWING = "r".repeat(32);
 const LABELLED = "l".repeat(32);
 const ELSEWHERE = "e".repeat(32);
+const MISSLESS = "m".repeat(32);
+const UNKNOWN = "n".repeat(32);
 const FORGED = { unsigned: "u".repeat(32), stranger: "w".repeat(32), swapped: "x".repeat(32), asgrant: "y".repeat(32) };
 const without = (html, part) => html.replace(new RegExp(`<!--${part}-->[\\s\\S]*?<!--/${part}-->`), "");
 const posted = [];
@@ -63,7 +65,7 @@ const server = createServer((request, response) => {
       const sent = Object.fromEntries(new URLSearchParams(body));
       decided.push([decision, sent]);
       const redirect = `${SITE}/connected/?${decision === "approve" ? "code=c1" : "error=access_denied"}&state=s1`;
-      setTimeout(() => ([TICKET, ELSEWHERE].includes(sent.ticket) ? json(200, { ok: true, redirect }) : json(400, { ok: false, error: "expired" })), decision === "approve" ? 800 : 0);
+      setTimeout(() => ([TICKET, ELSEWHERE, MISSLESS].includes(sent.ticket) ? json(200, { ok: true, redirect }) : json(400, { ok: false, error: "expired" })), decision === "approve" ? 800 : 0);
     });
     return;
   }
@@ -76,6 +78,8 @@ const server = createServer((request, response) => {
     if (asked === TICKET) return json(200, signedRequest(TICKET));
     if (asked === UNREVIEWING) return json(200, signedRequest(asked, privateKey, "", false));
     if (asked === ELSEWHERE) return json(200, signedRequest(asked, privateKey, "", undefined, undefined, "app.example"));
+    if (asked === MISSLESS) return json(200, signedRequest(asked, privateKey, "", false, "nek_ng on Discord", undefined, ["missless:session"]));
+    if (asked === UNKNOWN) return json(200, signedRequest(asked, privateKey, "", undefined, undefined, undefined, ["other:thing"]));
     if (asked === LABELLED) return json(200, signedRequest(asked, privateKey, "", false, "nek_ng on Discord"));
     for (const [ticket, icon] of Object.values(ICONS)) if (asked === ticket) return json(200, signedRequest(ticket, privateKey, icon));
     // every way an answer can fail to be rasmai.lol's: no signature, someone else's key, another ticket's signature, a grant's
@@ -87,7 +91,7 @@ const server = createServer((request, response) => {
   }
   // the consent page's part, as rasmai.lol/oauth/authorize draws it: a button carrying the ticket
   const asks = (ticket) => `<!doctype html><meta charset="utf-8"><button id="yes" data-aime-oauth data-aime-ticket="${ticket}">Continue with extension</button>`;
-  const html = request.url.startsWith("/oauth/authorize") || request.url.startsWith("/elsewhere/") ? asks(request.url.includes("gone") ? "g".repeat(32) : FORGED[new URL(request.url, SITE).searchParams.get("forged")] ?? ICONS[new URL(request.url, SITE).searchParams.get("icon")]?.[0] ?? (request.url.includes("reviews=off") ? UNREVIEWING : request.url.includes("who=") ? LABELLED : request.url.includes("where=") ? ELSEWHERE : TICKET))
+  const html = request.url.startsWith("/oauth/authorize") || request.url.startsWith("/elsewhere/") ? asks(request.url.includes("gone") ? "g".repeat(32) : FORGED[new URL(request.url, SITE).searchParams.get("forged")] ?? ICONS[new URL(request.url, SITE).searchParams.get("icon")]?.[0] ?? (request.url.includes("missless") ? MISSLESS : request.url.includes("unknown") ? UNKNOWN : request.url.includes("reviews=off") ? UNREVIEWING : request.url.includes("who=") ? LABELLED : request.url.includes("where=") ? ELSEWHERE : TICKET))
     : request.url.startsWith("/connect/") ? page : request.url.startsWith("/field/") ? without(page, "FORM")
     : request.url.startsWith("/connected/") ? "<h1 id='linked'>linked</h1>" : without(without(page, "FORM"), "FIELD");
   response.writeHead(200, { "Content-Type": "text/html" });
@@ -98,9 +102,12 @@ const work = mkdtempSync(join(tmpdir(), "aime-helper-"));
 const copy = join(work, "extension");
 cpSync(SOURCE, copy, { recursive: true, filter: (path) => !path.startsWith(HERE) });
 const manifest = JSON.parse(readFileSync(join(copy, "manifest.json"), "utf8"));
-manifest.host_permissions.push(`${SITE}/*`, `http://plain.test:${PORT}/*`);
+const asks = [manifest.host_permissions.join(), manifest.optional_host_permissions.join()];
+// nobody is there to answer the prompt, so the copy already has what the real one asks for on the press
+manifest.host_permissions.push(...manifest.optional_host_permissions, `${SITE}/*`, `http://plain.test:${PORT}/*`);
 manifest.content_scripts[0].matches = [`${SITE}/oauth/authorize*`];
 delete manifest.browser_specific_settings;
+delete manifest.optional_host_permissions;
 writeFileSync(join(copy, "manifest.json"), JSON.stringify(manifest));
 const script = readFileSync(join(copy, "core.js"), "utf8");
 if (!script.includes("const GRANT_KEYS = [") || !script.includes('const HOME = "https://rasmai.lol";')) throw new Error("core.js no longer holds its grant keys and home where the test puts its own");
@@ -239,6 +246,11 @@ try {
       press: async (which, wait = true) => { await really(sessionId, which); return wait ? until(said, (text) => text !== "") : ""; },
     };
   };
+  const { targetId: worker } = await until(async () => (await send("Target.getTargets")).targetInfos.find((target) => target.type === "service_worker" && target.url.startsWith(`chrome-extension://${id}/`)), Boolean);
+  const { sessionId: background } = await send("Target.attachToTarget", { targetId: worker, flatten: true });
+  await until(() => evaluate(background, "typeof api === 'object' && !!api.permissions.onAdded").catch(() => false), Boolean);
+  // the approval opens in the extension's own popup; from here to the popup's own tests, as in a browser that can't open it
+  await evaluate(background, "globalThis.openPopup = api.action.openPopup; api.action.openPopup = () => Promise.reject(new Error('no popup')); 0");
   let consent = await asking("/oauth/authorize?client_id=test");
   expect("the consent page is told the extension is there, and its version", await evaluate(consent.sessionId, "document.documentElement.getAttribute('data-aime-helper')"), manifest.version);
   await evaluate(consent.sessionId, "document.getElementById('yes').click()");
@@ -259,6 +271,7 @@ try {
   consent = await asking("/oauth/authorize?client_id=test");
   await really(consent.sessionId, "yes");
   await really(consent.sessionId, "yes");
+  await until(windows, (all) => all.length > 0, 8000);
   await sleep(1200);
   const twice = await windows();
   expect("two presses in a row open one window, not two", twice.length, 1);
@@ -368,6 +381,34 @@ try {
     [await evaluate(approving.sessionId, "[document.getElementById('for').textContent, document.getElementById('for').parentNode.hidden]"), await approving.close()],
     [["nek_ng on Discord", false], true]);
 
+  expect("the real extension comes with the maimai site alone, and asks for missless.net only when it is needed", asks, [`${new URL(GATEWAY_PAGE).origin}/*`, "*://missless.net/*"]);
+  consent = await asking("/oauth/authorize?missless");
+  approving = await approval(consent);
+  expect("a Missless request names Missless, and what its sign-in opens",
+    await evaluate(approving.sessionId, "[document.getElementById('title').textContent, document.getElementById('gets').textContent.includes('whole Missless account'), document.getElementById('gets').textContent.includes('maimai')]"),
+    ["Test <i>app</i> wants your Missless sign-in", true, false]);
+  expect("signed in to maimai alone, approving sends nothing and points at missless.net",
+    [await approving.press("go"), await evaluate(approving.sessionId, "document.querySelector('#said a').href"), decided.length], ["Not signed in. Sign in", "https://missless.net/home", 2]);
+  const session = `s%3A${"a".repeat(32)}.${"B%2Fc%2B".repeat(8)}`;
+  await send("Network.setCookie", { name: "UserSession", value: session, url: "http://missless.net/", domain: ".missless.net", path: "/", httpOnly: true, secure: false }, connect.sessionId);
+  await approving.press("go", false);
+  await landed(consent.sessionId);
+  expect("signed in there, it sends that sign-in as the browser keeps it, and no maimai one", [decided.pop(), await gone()], [["approve", { ticket: MISSLESS, session }], true]);
+
+  consent = await asking("/oauth/authorize?unknown");
+  approving = await approval(consent);
+  expect("a request for something this version can't read is not shown",
+    [await approving.said(), await evaluate(approving.sessionId, "document.getElementById('ask').hidden"), await approving.close()], ["This version can't do that. Update the extension and try again.", true, true]);
+
+  consent = await asking("/oauth/authorize?client_id=test");
+  approving = await approval(consent);
+  const grounds = [];
+  for (const theme of ["light", "dark"]) {
+    await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: theme }] }, approving.sessionId);
+    grounds.push(await evaluate(approving.sessionId, "[getComputedStyle(document.body).backgroundColor, getComputedStyle(document.body).color]"));
+  }
+  expect("the approval follows the device's light or dark setting", [grounds, await approving.close()], [[["rgb(249, 249, 249)", "rgb(0, 0, 0)"], ["rgb(27, 28, 31)", "rgb(241, 241, 241)"]], true]);
+
   const drawn = [];
   for (const how of Object.keys(ICONS)) {
     consent = await asking(`/oauth/authorize?icon=${how}`);
@@ -388,8 +429,45 @@ try {
     [{ ok: false, error: "This page can't ask for that." }, 0, 2]);
 
   // a browser on iPhone: `windows` is there, `windows.create` is not
-  const { targetId: worker } = await until(async () => (await send("Target.getTargets")).targetInfos.find((target) => target.type === "service_worker" && target.url.startsWith(`chrome-extension://${id}/`)), Boolean);
-  const { sessionId: background } = await send("Target.attachToTarget", { targetId: worker, flatten: true });
+  await evaluate(background, "api.action.openPopup = openPopup; 0");
+  const inside = (session, element) => evaluate(session, `(({ top, bottom, height }) => height > 0 && top >= 0 && bottom <= innerHeight)(document.getElementById('${element}').getBoundingClientRect())`);
+  consent = await asking("/oauth/authorize?missless");
+  approving = await approval(consent);
+  expect("a press on the consent page opens the approval inside the extension's popup, with both buttons in view and nothing cut off at the side",
+    [await evaluate(approving.sessionId, "chrome.tabs.getCurrent().then((each) => each === undefined)"), await until(() => inside(approving.sessionId, "go"), Boolean, 2000), await inside(approving.sessionId, "no"),
+      await evaluate(approving.sessionId, "document.documentElement.scrollWidth <= innerWidth"), await evaluate(approving.sessionId, "document.getElementById('title').textContent")],
+    [true, true, true, true, "Test <i>app</i> wants your Missless sign-in"]);
+  await approving.press("go", false);
+  expect("approving there taps the card, says so in place, sends the tab on and then closes the popup",
+    [await until(() => evaluate(approving.sessionId, "document.getElementById('ask').dataset.state"), (state) => state === "sending", 700), await until(() => evaluate(approving.sessionId, "document.getElementById('ask').dataset.state + document.getElementById('go').textContent"), (state) => state.startsWith("done"), 2500),
+      await landed(consent.sessionId), decided.pop()[1].session?.slice(0, 4), await gone()], ["sending", "doneApproved ✓", "/connected/?code=c1&state=s1", "s%3A", true]);
+  consent = await asking("/oauth/authorize?client_id=test");
+  approving = await approval(consent);
+  await approving.press("no", false);
+  expect("and so does declining", [await landed(consent.sessionId), decided.pop()[0], await gone()], ["/connected/?error=access_denied&state=s1", "deny", true]);
+  consent = await asking("/oauth/authorize?client_id=test");
+  const byIcon = await open(`chrome-extension://${id}/popup.html`, true);
+  await send("Target.activateTarget", { targetId: consent.targetId });
+  await until(() => evaluate(byIcon.sessionId, "typeof approval === 'function' ? approval() : location.pathname === '/approve.html'"), Boolean, 3000);
+  expect("the extension's own button on the consent page leads to the same approval", await until(() => evaluate(byIcon.sessionId, "location.pathname + (document.getElementById('app')?.textContent ?? '')"), (text) => text.includes("app<"), 3000).then((text) => text.startsWith("/approve.html")) || await evaluate(byIcon.sessionId, "location.pathname"), true);
+  await send("Target.closeTarget", { targetId: byIcon.targetId });
+  await gone();
+  consent = await asking("/oauth/authorize?client_id=test");
+  await evaluate(background, "globalThis.reopened = 0; api.action.openPopup = async () => { reopened++; }; api.permissions.onAdded.dispatch({ origins: [] }); 0");
+  const onConsent = await until(() => evaluate(background, "reopened"), Boolean, 2000);
+  await send("Target.activateTarget", { targetId: bare.targetId });
+  await sleep(300);
+  await evaluate(background, "api.permissions.onAdded.dispatch({ origins: [] }); 0");
+  await sleep(500);
+  expect("a permission given during an approval opens the popup again, and one given anywhere else doesn't", [onConsent, await evaluate(background, "reopened")], [1, 1]);
+  consent = await asking("/oauth/authorize?client_id=test");
+  await really(consent.sessionId, "yes");
+  await sleep(3200);
+  await really(consent.sessionId, "yes");
+  expect("where the popup was said to open and never did, the next press opens a window", [await evaluate(background, "reopened"), (await until(windows, (all) => all.length > 0, 3000)).length], [2, 1]);
+  await send("Target.closeTarget", { targetId: (await windows())[0].targetId });
+  await gone();
+  await evaluate(background, "api.action.openPopup = () => Promise.reject(new Error('no popup')); 0");
   await evaluate(background, "globalThis.kept = [api.windows.create, api.tabs.create]; api.windows.create = undefined; typeof api.windows");
   consent = await asking("/oauth/authorize?client_id=test");
   approving = await approval(consent);
@@ -402,7 +480,8 @@ try {
     consent = await asking("/oauth/authorize?client_id=test");
     approving = await approval(consent);
     await evaluate(approving.sessionId, "api.windows.create = undefined; 0");
-    const done = await approving.press(which);
+    await approving.press(which);
+    const done = await until(() => evaluate(approving.sessionId, "document.getElementById('said').textContent"), (words) => words.startsWith("Done."), 5000);
     expect(`on iPhone the approval tab stays open after "${which}", so the browser doesn't go to its home page, and the app comes to the front`,
       [done, await landed(consent.sessionId), await evaluate(approving.sessionId, "document.getElementById('ask').hidden"), await until(() => evaluate(consent.sessionId, "document.visibilityState"), (seen) => seen === "visible", 2000)],
       ["Done. The app is open in your other tab. You can close this one.", back, true, "visible"]);

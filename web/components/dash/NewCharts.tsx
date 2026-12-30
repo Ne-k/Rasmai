@@ -1,8 +1,8 @@
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { useLocale } from "@/components/I18n";
 import { traitName } from "@/lib/i18n/traits";
-import { getJSON, type NewPick } from "./api";
+import { Viewing, forServer, getJSON, type NewPick } from "./api";
 import { Chip, Empty, Jacket, Label, LoadError, pct } from "./bits";
 import { TitleLink, type OpenChart } from "./bits";
 import { FavoriteButton } from "./Favorites";
@@ -43,6 +43,7 @@ export function NewCharts({ initialChallenge, initialDifficulty, onOpen, favorit
   const [level, setLevel] = useState("any");
   const [focus, setFocus] = useState("none");
   const [data, setData] = useState<Record<string, NewData>>({});
+  const server = useContext(Viewing);
   const [error, setError] = useState("");
   const key = `${challenge}|${difficulty}|${level}|${focus}`;
   const current = data[key];
@@ -50,10 +51,10 @@ export function NewCharts({ initialChallenge, initialDifficulty, onOpen, favorit
   useEffect(() => {
     if (data[key] || error) return;
     const query = `challenge=${challenge}&difficulty=${difficulty}${level !== "any" ? `&level=${encodeURIComponent(level)}` : ""}${focus !== "none" ? `&focus=${focus}` : ""}`;
-    getJSON<NewData>(`/api/me/new?${query}`)
+    getJSON<NewData>(forServer(`/api/me/new?${query}`, server))
       .then((d) => setData((prev) => ({ ...prev, [key]: d })))
       .catch((e: Error) => setError(e.message));
-  }, [key, challenge, difficulty, level, focus, data, error]);
+  }, [key, challenge, difficulty, level, focus, data, error, server]);
 
   const mode = { label: ch(`label.${challenge}` as never), note: ch(`newNote.${challenge}` as never) };
   return (

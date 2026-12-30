@@ -258,6 +258,7 @@ export function Application({ id }: { id: string }) {
               ))}
               <Field label={t("scope")}>
                 <code>maimai:clal</code>
+                <code>missless:session</code>
               </Field>
               <Field label={t("example")} hint={example ? t("exampleNote") : undefined}>
                 {example ? (

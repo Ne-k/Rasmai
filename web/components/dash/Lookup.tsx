@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { useTranslations } from "next-intl";
-import { ApiError, getJSON, type ChartDetail, type LookupTarget, type Overview, type SearchHit, type SongLookup } from "./api";
+import { ApiError, Viewing, forServer, getJSON, type ChartDetail, type LookupTarget, type Overview, type SearchHit, type SongLookup } from "./api";
 import { Chip, Empty, Jacket, chartHref, openInPlace, pct } from "./bits";
 import { Detail } from "./Detail";
 import { PatternBrowser } from "./PatternBrowser";
@@ -33,11 +33,12 @@ import { PatternBrowser } from "./PatternBrowser";
 // }
 
 /** The Look up tab: find any song, then one chart the way /chart shows it. */
-export function Lookup({ target, settings, favorites, friends }: { target: LookupTarget | null; settings?: Overview["settings"]; favorites?: boolean; friends?: boolean }) {
+export function Lookup({ target, onShown, settings, favorites, friends }: { target: LookupTarget | null; onShown: (chart: LookupTarget) => void; settings?: Overview["settings"]; favorites?: boolean; friends?: boolean }) {
   const t = useTranslations("lookupTab");
   const list = useTranslations("list");
   const [query, setQuery] = useState(target?.title ?? "");
   const [hits, setHits] = useState<SearchHit[] | null>(null);
+  const server = useContext(Viewing);
   const [song, setSong] = useState<SongLookup | null>(null);
   const [selected, setSelected] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -56,7 +57,7 @@ export function Lookup({ target, settings, favorites, friends }: { target: Looku
     setBrowseOpen(true);
   };
   const searchNow = (wanted: string) =>
-    getJSON<{ songs: SearchHit[] }>(`/api/me/search?q=${encodeURIComponent(wanted)}`);
+    getJSON<{ songs: SearchHit[] }>(forServer(`/api/me/search?q=${encodeURIComponent(wanted)}`, server));
 
   const open = (title: string, type?: string, difficulty?: string, cover?: string) => {
     const mine = ++opening.current;
@@ -65,7 +66,7 @@ export function Lookup({ target, settings, favorites, friends }: { target: Looku
     const params = new URLSearchParams(cover ? { cover } : { title });
     if (type) params.set("type", type);
     if (difficulty) params.set("difficulty", difficulty);
-    getJSON<SongLookup>(`/api/me/chart?${params}`)
+    getJSON<SongLookup>(forServer(`/api/me/chart?${params}`, server))
       .then((d) => {
         if (mine !== opening.current) return;
         setSong(d);
@@ -73,11 +74,9 @@ export function Lookup({ target, settings, favorites, friends }: { target: Looku
         setHits(null);
         setQuery(d.title);
         const chart = d.charts[d.selected];
-        window.history.replaceState(
-          null,
-          "",
-          `${window.location.pathname}?chart=${encodeURIComponent(d.title)}&type=${chart?.chart_type ?? ""}&difficulty=${chart?.difficulty ?? ""}#chart`,
-        );
+        onShown({ title: d.title, type: chart?.chart_type, difficulty: chart?.difficulty });
+        // a switch of server opens the chart again behind whatever tab is up, and the address is that tab's
+        if (window.location.hash === "#chart") window.history.replaceState(null, "", chartHref(d.title, chart?.chart_type ?? "", chart?.difficulty ?? "", server));
       })
       .catch((e: ApiError) => {
         if (mine !== opening.current) return;
@@ -92,6 +91,9 @@ export function Lookup({ target, settings, favorites, friends }: { target: Looku
         if (mine === opening.current) setBusy(false);
       });
   };
+
+  // an answer for the server that was on show before must not touch the address
+  useEffect(() => () => { opening.current++; }, []);
 
   // a title handed over from another tab, or from the address bar
   useEffect(() => {
@@ -129,6 +131,10 @@ export function Lookup({ target, settings, favorites, friends }: { target: Looku
   };
 
   const chart = song?.charts[selected];
+  const select = (index: number) => {
+    setSelected(index);
+    if (song) onShown({ title: song.title, type: song.charts[index]?.chart_type, difficulty: song.charts[index]?.difficulty });
+  };
   return (
     <div className="lookup">
       <div className="search-row">
@@ -161,7 +167,7 @@ export function Lookup({ target, settings, favorites, friends }: { target: Looku
           {hits.map((h) => (
             <li key={h.title} className="hit">
               <Jacket cover={h.cover} size={44} />
-              <a className="hit-title" href={chartHref(h.title, "", "")} onClick={(e) => openInPlace(e, () => open(h.title))}>
+              <a className="hit-title" href={chartHref(h.title, "", "", server)} onClick={(e) => openInPlace(e, () => open(h.title))}>
                 {h.title}
                 {h.alias ? <span className="alias">{h.alias}</span> : null}
                 <small>
@@ -173,7 +179,7 @@ export function Lookup({ target, settings, favorites, friends }: { target: Looku
                 {h.charts.map((c) => (
                   <a
                     key={`${c.chart_type}|${c.difficulty}`}
-                    href={chartHref(h.title, c.chart_type, c.difficulty)}
+                    href={chartHref(h.title, c.chart_type, c.difficulty, server)}
                     onClick={(e) => openInPlace(e, () => open(h.title, c.chart_type, c.difficulty))}
                     title={c.played ? `${pct(c.accuracy)} ${c.rank}` : t("neverPlayed")}
                   >
@@ -203,7 +209,7 @@ export function Lookup({ target, settings, favorites, friends }: { target: Looku
           setTag={setBrowseTag}
         />
       )}
-      {song && chart && !busy && <Detail song={song} chart={chart} selected={selected} onSelect={setSelected} onTrait={browseTrait} favorites={favorites} friends={friends} />}
+      {song && chart && !busy && <Detail song={song} chart={chart} selected={selected} onSelect={select} onTrait={browseTrait} favorites={favorites} friends={friends} />}
       {/* {song && chart && !busy && chart.viewer && <Watch key={`${song.title}|${chart.chart_type}|${chart.difficulty}`} song={song} chart={chart} settings={settings} />} */}
     </div>
   );

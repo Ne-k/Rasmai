@@ -4,7 +4,7 @@ import logging
 import traceback
 
 from rasmai.storage.db import (
-    MYTHOS, best_recorded_scores, get_connected_account, get_mythos_account, load_judgements, load_play_history, load_recorded_plays,
+    LINKED, best_recorded_scores, get_connected_account, get_linked, load_judgements, load_play_history, load_recorded_plays,
     record_area_progress, record_chart_scores, record_rating_point, recorded_play_times, move_scores, save_first_play_guesses, scores_elsewhere, scores_under,
     server_bests, update_account_snapshot,
 )
@@ -469,7 +469,7 @@ def analyzer_from_server(user_id: str, server: str) -> Optional[Any]:
     analyzer.songs = list(songs_from_bests(analyzer, server_bests(user_id, server)).values())
     if not analyzer.songs:
         return None
-    name = str((get_mythos_account(user_id) or {}).get("player") or "") if server == MYTHOS else ""
+    name = str((get_linked(user_id, server) or {}).get("player") or "") if server in LINKED else ""
     analyzer.player = PlayerInfo(name=f"{name or account.get('kamaitachi') or 'You'} · {server}",
                                  avatar_base64=str(profile.get("avatar_base64") or ""), icon_url=str(profile.get("icon_url") or ""))
     analyzer.recorded_plays = load_recorded_plays(user_id)

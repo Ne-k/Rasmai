@@ -13,11 +13,38 @@ import { getTranslations } from "next-intl/server";
 import "./landing.css";
 
 const SAMPLE = [
-  { tier: "expert", label: "EXPERT 13+", title: "Dragoon", from: "99.12", to: "100.50", ranks: "SS → SSS+", odds: "14%", gain: "+22" },
+  { tier: "master", label: "MASTER 13+", title: "Dragoon", from: "99.12", to: "100.50", ranks: "SS → SSS+", odds: "14%", gain: "+22" },
   { tier: "master", label: "MASTER 13", title: "Starlight Disco", from: "98.60", to: "100.50", ranks: "S+ → SSS+", odds: "11%", gain: "+19" },
-  { tier: "expert", label: "EXPERT 12+", title: "Oshama Scramble!", from: "99.71", to: "100.50", ranks: "SS+ → SSS+", odds: "19%", gain: "+11" },
+  { tier: "master", label: "MASTER 13+", title: "Oshama Scramble!", from: "99.71", to: "100.50", ranks: "SS+ → SSS+", odds: "19%", gain: "+11" },
   { tier: "master", label: "MASTER 13+", title: "Imitation:Loud Lounge", from: "97.94", to: "99.00", ranks: "S → SS", odds: "26%", gain: "+9" },
 ];
+
+// the same made-up player's best 50 on each server, to show that the scores stay apart
+const SERVER_SAMPLE = [
+  { id: "official", server: "", rating: "14,380", rows: [
+    { tier: "master", label: "MASTER 13+", title: "Oshama Scramble!", score: "100.50", rating: 306 },
+    { tier: "master", label: "MASTER 13", title: "conflict", score: "100.50", rating: 303 },
+    { tier: "master", label: "MASTER 13+", title: "Dragoon", score: "100.12", rating: 296 },
+  ] },
+  { id: "mythos", server: "Mythos", rating: "14,710", rows: [
+    { tier: "master", label: "MASTER 13+", title: "Imitation:Loud Lounge", score: "100.50", rating: 312 },
+    { tier: "master", label: "MASTER 14", title: "conflict", score: "100.07", rating: 306 },
+    { tier: "master", label: "MASTER 14", title: "Garakuta Doll Play", score: "99.61", rating: 298 },
+  ] },
+  { id: "missless", server: "Missless", rating: "13,920", rows: [
+    { tier: "master", label: "MASTER 13", title: "Starlight Disco", score: "100.50", rating: 301 },
+    { tier: "expert", label: "EXPERT 13", title: "Glorious Crown", score: "100.50", rating: 297 },
+    { tier: "expert", label: "EXPERT 13+", title: "PANDORA PARADOXXX", score: "99.20", rating: 286 },
+  ] },
+];
+
+// where scores can come from, and the command that links each; names, so only the words about them are translated
+const SOURCES = [
+  { key: "official", name: "maimai DX NET", command: "/login" },
+  { key: "kamaitachi", name: "Kamaitachi", command: "/login region:Kamaitachi" },
+  { key: "mythos", name: "Mythos", command: "/login region:Mythos" },
+  { key: "missless", name: "Missless", command: "/login region:Missless" },
+] as const;
 
 export async function generateMetadata(): Promise<Metadata> {
   const home = await getTranslations("home");
@@ -38,7 +65,7 @@ const FEATURES = [
   { key: "session", mark: "plays", command: "/session" },
   { key: "new", mark: "new", command: "/new" },
   { key: "profile", mark: "pb", command: "/profile" },
-  { key: "plates", mark: "plate", command: "/plates  /area" },
+  { key: "plates", mark: "plate", command: "/plates /area" },
 ] as const;
 
 // the accounts every server can pick (SOURCES in rasmai/scraping/news.py); names, so not translated
@@ -67,7 +94,7 @@ const STRUCTURED = {
       operatingSystem: "Any",
       url: "https://rasmai.lol/",
       description:
-        "Rasmai looks at your maimai DX NET scores and tells you which charts to play to raise your rating.",
+        "A maimai DX score tracker for Discord and the web: best 50, rating history, strong and weak patterns, and charts to play next. It reads maimai DX NET, Kamaitachi, Mythos and Missless.",
       isAccessibleForFree: true,
       offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
       author: { "@type": "Person", name: "nek_ng" },
@@ -82,10 +109,12 @@ const SITE = env.publicUrl();
 const UNFURL = embed("#ff3d8f", [
   headline("Rasmai", `${SITE}/`, ["A maimai DX bot for Discord."], { image: `${SITE}/app/icon-512.png` }),
   say(
-    "Looks at your maimai DX NET scores and tells you which charts to play to raise your rating.\n\n"
+    "All your maimai DX scores in one place, in Discord or on the web.\n\n"
+    + "- **Best 50 and rating history**\n"
     + "- **What to play**, with the odds for each target\n"
     + "- **A plan** for your next thousand rating\n"
     + "- **Your strong and weak patterns**\n"
+    + "- **Kamaitachi, Mythos and Missless** as well as maimai DX NET\n"
     + "- **maimai news** posted in your server as it's out\n"
     + "- **A web dashboard** with all your scores",
   ),
@@ -104,6 +133,7 @@ export default async function LandingPage() {
   const signedIn = hasSession(await cookies());
   const tags = { b: (c: React.ReactNode) => <b>{c}</b>, em: (c: React.ReactNode) => <em>{c}</em>, code: (c: React.ReactNode) => <code>{c}</code> };
   const paper = { link: (c: React.ReactNode) => <a href="/whitepaper.pdf">{c}</a> };
+  const helper = { ...tags, link: (c: React.ReactNode) => <a href="/extension/">{c}</a> };
   return (
     <>
       <DiscordEmbed embed={UNFURL} />
@@ -134,72 +164,139 @@ export default async function LandingPage() {
               {signedIn ? t("openDashboard") : t("signInButton")}
             </a>
           </div>
+          <p className="reads">
+            {t("reads")} <a href="#servers">{SOURCES.map((source) => <b key={source.key}>{source.name}</b>)}</a>
+          </p>
         </div>
-        <div className="hero-ring" aria-hidden="true">
-          <Ring size={260} chase />
-        </div>
-      </section>
-
-      <section className="image-demo" aria-label={t("demoLabel")}>
-        <div className="image">
-          <div className="image-head">
-            <span className="image-eyebrow">{t("demoEyebrow")}</span>
-            <span className="image-name">{t("demoName")}</span>
-            <span className="image-figure">
-              <span className="count" role="img" aria-label="+61" />
-              <small>{t("demoTotal")}</small>
-            </span>
-          </div>
-          <table>
-            <thead>
-              <tr>
-                <th>#</th>
-                <th>{t("columns.chart")}</th>
-                <th>{t("columns.achievement")}</th>
-                <th>{t("columns.rank")}</th>
-                <th>{t("columns.odds")}</th>
-                <th>{t("columns.gain")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {SAMPLE.map((row, i) => (
-                <tr key={row.title} style={{ "--i": i } as React.CSSProperties}>
-                  <td className="n">{i + 1}</td>
-                  <td>
-                    <span className="t">{row.title}</span>
-                    <span className={`tier ${row.tier}`}>{row.label}</span>
-                  </td>
-                  <td className="num">
-                    {row.from} → <b>{row.to}</b>
-                  </td>
-                  <td className="num">{row.ranks}</td>
-                  <td className="num">{row.odds}</td>
-                  <td className="num gain">{row.gain}</td>
+        <div className="hero-shot" role="group" aria-label={t("demoLabel")}>
+          <div className="image">
+            <div className="image-head">
+              <span className="image-eyebrow">{t("demoEyebrow")}</span>
+              <span className="image-name">{t("demoName")}</span>
+              <span className="image-figure">
+                <span className="count" role="img" aria-label="+61" />
+                <small>{t("demoTotal")}</small>
+              </span>
+            </div>
+            <table>
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>{t("columns.chart")}</th>
+                  <th>{t("columns.achievement")}</th>
+                  <th>{t("columns.rank")}</th>
+                  <th>{t("columns.odds")}</th>
+                  <th>{t("columns.gain")}</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-          <div className="image-foot">
-            <span>rasmai · maimai DX</span>
-            <span>{t("demoFoot")}</span>
+              </thead>
+              <tbody>
+                {SAMPLE.map((row, i) => (
+                  <tr key={row.title} style={{ "--i": i } as React.CSSProperties}>
+                    <td className="n">{i + 1}</td>
+                    <td>
+                      <span className="t">{row.title}</span>
+                      <span className={`tier ${row.tier}`}>{row.label}</span>
+                    </td>
+                    <td className="num">
+                      {row.from} → <b>{row.to}</b>
+                    </td>
+                    <td className="num">{row.ranks}</td>
+                    <td className="num">{row.odds}</td>
+                    <td className="num gain">{row.gain}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <div className="image-foot">
+              <span>rasmai · maimai DX</span>
+              <span>{t("demoFoot")}</span>
+            </div>
           </div>
+          <p className="hint method">{t.rich("method", paper)}</p>
         </div>
-        <p className="hint method">{t.rich("method", paper)}</p>
       </section>
 
-      <section className="features">
-        {FEATURES.map((f) => (
-          <article key={f.key} className="feature">
-            <img src={`/marks/${f.mark}.svg`} alt="" width={44} height={44} />
-            <h2>{t(`features.${f.key}.title`)}</h2>
-            <p>{t(`features.${f.key}.body`)}</p>
-            <code>{f.command}</code>
-          </article>
-        ))}
+      <section className="servers" id="servers" aria-labelledby="servers-title">
+        <div className="servers-list">
+          <h2 className="section-title" id="servers-title">{t("serversTitle")}</h2>
+          <p>{t.rich("servers", tags)}</p>
+          <dl>
+            {SOURCES.map((source) => (
+              <div key={source.key}>
+                <dt>
+                  {source.name}
+                  <small>{t(`sources.${source.key}.kind`)}</small>
+                </dt>
+                <dd>
+                  <p>{t.rich(`sources.${source.key}.body`, helper)}</p>
+                  <code>{source.command}</code>
+                </dd>
+              </div>
+            ))}
+          </dl>
+          <a className="button ghost" href="/link/">{t("linkingButton")}</a>
+        </div>
+        <div className="servers-shot">
+          <fieldset className="image">
+            <legend>{t("switchLabel")}</legend>
+            <div className="switch">
+              {SERVER_SAMPLE.map((each, i) => (
+                <label key={each.id}>
+                  <input type="radio" name="server" value={each.id} defaultChecked={i === 0} />
+                  {each.server || t("official")}
+                </label>
+              ))}
+            </div>
+            {SERVER_SAMPLE.map((each) => (
+              <div key={each.id} className={`on-server ${each.id}`}>
+                <div className="image-head">
+                  <span className="command">/b50{each.server && ` server:${each.server}`}</span>
+                  <span className="image-figure">
+                    {each.rating}
+                    <small>{t("rating")}</small>
+                  </span>
+                </div>
+                <ol>
+                  {each.rows.map((row) => (
+                    <li key={row.title}>
+                      <span>
+                        <span className="t">{row.title}</span>
+                        <span className={`tier ${row.tier}`}>{row.label}</span>
+                      </span>
+                      <span>{row.score}%</span>
+                      <b>{row.rating}</b>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            ))}
+            <div className="image-foot">
+              <span>rasmai · maimai DX</span>
+              <span>{t("switchFoot")}</span>
+            </div>
+          </fieldset>
+          <p className="hint">{t.rich("apart", tags)}</p>
+        </div>
       </section>
-      <p className="all-commands">
-        <a href="/commands/">{t("allCommands")} →</a>
-      </p>
+
+      <section className="commands" aria-labelledby="commands-title">
+        <h2 className="section-title" id="commands-title">{t("commandsTitle")}</h2>
+        <div className="features">
+          {FEATURES.map((f) => (
+            <article key={f.key} className="feature">
+              <img src={`/marks/${f.mark}.svg`} alt="" width={44} height={44} />
+              <div>
+                <h3>{t(`features.${f.key}.title`)}</h3>
+                <p>{t(`features.${f.key}.body`)}</p>
+              </div>
+              <code>{f.command}</code>
+            </article>
+          ))}
+        </div>
+        <p className="all-commands">
+          <a href="/commands/">{t("allCommands")}</a>
+        </p>
+      </section>
 
       <section className="news" aria-labelledby="news-title">
         <div className="news-copy">
@@ -225,20 +322,16 @@ export default async function LandingPage() {
         </figure>
       </section>
 
-      <section className="split">
-        <div>
-          <h2 className="section-title">{t("linkingTitle")}</h2>
-          <p>{t.rich("linking", tags)}</p>
-          <a className="button" href="/link/">
-            {t("linkingButton")}
-          </a>
-        </div>
+      <section className="closing">
         <div>
           <h2 className="section-title">{t("dashboardTitle")}</h2>
           <p>{t("dashboard")}</p>
           <a className="button ghost" href="/me/">
             {signedIn ? t("dashboardButton") : t("signInMore")}
           </a>
+        </div>
+        <div className="hero-ring" aria-hidden="true">
+          <Ring size={260} chase />
         </div>
       </section>
       </main>

@@ -116,7 +116,7 @@ export function SkillCurve({ curve, charts, comfort, reach, playedCeiling }: Pro
         <polygon points={band} className="curve-band" />
         {scored.map((chart) => (
           <circle
-            key={`${chart.title}|${chart.type}|${chart.difficulty}`}
+            key={`${chart.title}|${chart.artist}|${chart.type}|${chart.difficulty}`}
             cx={x(chart.constant + nudge(`${chart.title}|${chart.type}|${chart.difficulty}`))}
             cy={y(chart.accuracy)}
             r={chart.recent ? 3.2 : 2}

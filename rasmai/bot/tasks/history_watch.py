@@ -197,7 +197,7 @@ _titles: Tuple[Any, Dict[str, str]] = (None, {})
 
 
 def _title_lookup() -> Dict[str, str]:
-    """Database titles by their casefolded name, to print a chart key's song the way the game spells it."""
+    """Database titles by the name scores are stored under, to print a chart key's song the way the game spells it."""
     global _titles
     try:
         from rasmai.bot.builders.charts.index import shared_index
@@ -205,7 +205,7 @@ def _title_lookup() -> Dict[str, str]:
         if _titles[0] != index.stamp:      # the daily update brings new songs in a new index
             found: Dict[str, str] = {}
             for chart in index.values():
-                found.setdefault(index.own_name(chart) or str(chart.title).casefold(), str(chart.title))
+                found.setdefault(index.stored_as(chart.key, chart)[0], str(chart.title))
             _titles = (index.stamp, found)
     except Exception:
         logger.exception("title lookup failed")

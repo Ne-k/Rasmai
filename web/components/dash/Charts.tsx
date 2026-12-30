@@ -217,7 +217,7 @@ export function Charts({ rows, onOpen }: { rows: ChartRow[]; onOpen?: OpenChart 
           </thead>
           <tbody>
             {filtered.slice(0, shown).map((r) => (
-              <tr key={`${r.title}|${r.type}|${r.difficulty}`} className={r.inBest50 ? "in-b50" : ""}>
+              <tr key={`${r.title}|${r.artist}|${r.type}|${r.difficulty}`} className={r.inBest50 ? "in-b50" : ""}>
                 <td className="c-jacket">
                   <Jacket cover={r.cover} size={32} />
                 </td>

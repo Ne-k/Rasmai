@@ -97,7 +97,7 @@ def generate_recommendations(
 
         candidates.append(ScoredCandidate(
             key=key,
-            title=song.name,
+            title=song.shown,
             chart_type=chart_type,
             difficulty_type=difficulty_type,
             level=str(getattr(song, "level", "") or (chart.level if chart else "")),

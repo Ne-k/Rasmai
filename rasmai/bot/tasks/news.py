@@ -14,8 +14,8 @@ from rasmai.scraping import news
 from rasmai.scraping.news import Post, SOURCES, Source
 from rasmai.storage.db import (
     followed_news_keys, jetstream_alive, news_channel_filters, news_copy_seen, news_copy_sent, news_mark_seen, news_seen_any, news_sources, news_subscribers, news_unseen, remove_channel_webhook,
-    remove_unknown_news_sources, save_jetstream_alive, news_message_gone, news_sent_messages, news_sent_moved, news_sent_recent, news_sent_root, news_sent_save, news_sent_thread,
-    news_webhook,
+    remove_unknown_news_sources, save_jetstream_alive, news_message_gone, news_sent_english, news_sent_messages, news_sent_moved, news_sent_recent, news_sent_root, news_sent_save, news_sent_thread,
+    news_sent_untranslated, news_webhook,
 )
 
 logger = logging.getLogger(__name__)
@@ -82,13 +82,16 @@ def _extension(data: bytes) -> str:
     return "jpg"
 
 
-def _note(post: Post, attached: bool, unfurl: bool) -> str:
-    """The line a card says about media it does not show: a card carries no link for Discord to preview, so without its media it says where that is."""
+def _note(post: Post, attached: bool, unfurl: bool, names: List[str] = ()) -> str:
+    """The line a card says about media it does not show: a card carries no link for Discord to preview, so without its media it says where that is.
+
+    ``names`` are the files an edited message holds: a post built again for the edit comes without its video, which may still be there.
+    """
     posts = [post, *post.thread]
     if not attached and not unfurl and any(each.images or each.videos for each in posts):
         return "The pictures did not fit here"
     # any post of the thread: one past the thread's five fetched videos says so too, or it would vanish without a word
-    if unfurl or any(each.wanted_video and not each.videos for each in posts):
+    if unfurl or any(each.wanted_video and not each.videos and not any(name.startswith(f"{each.tag}_video_") for name in names) for each in posts):
         return f"The {'video is' if any(each.wanted_video for each in posts) else 'pictures are'} on {post.platform}"
     return ""
 
@@ -134,6 +137,7 @@ class NewsWatch:
         self._running: Set[asyncio.Task] = set()
         self._inflight: Set[str] = set()        # Bluesky posts being waited on, built or sent right now
         self._translating: Dict[str, asyncio.Task] = {}      # a sent X post's translation still running, by the post, so a thread taking the card over can stop it
+        self._caught_up: Set[str] = set()       # X accounts whose posts left in Japanese by the last run were taken up again
         self._queued: Dict[str, int] = {}       # of those, how many each account has
         self._copy_turn = asyncio.Lock()        # the two copies of a post, on Bluesky and on X, are decided one after the other
         self._bluesky_turn = asyncio.Lock()     # Bluesky posts are built and sent one at a time, in the order they finish waiting
@@ -319,7 +323,10 @@ class NewsWatch:
                 return 0
             post, uris = await news.build_bluesky_post(self.session, source, record, uri)
             await asyncio.to_thread(news_mark_seen, source.key, uris)
-            return await self.publish(post)
+            sent = await self.publish(post)
+            if sent:
+                self.translate_behind(post, post.id)
+            return sent
 
     async def bluesky_edit(self, source: Source, uri: str, wait: bool = True) -> int:
         """Edit what a sent Bluesky post became, after the account edited it or a post in its thread; returns how many were edited."""
@@ -405,6 +412,8 @@ class NewsWatch:
         # an added account gone private or suspended is empty on every instance, so it is not worth trying all of them each round
         items, avatar = await news.fetch_feed(self.session, source.handle, len(news.RSS_INSTANCES) if source.key in SOURCES else news.LOOKUP_TRIES)
         showing = {item.id for item in items}
+        if items and source.key not in self._caught_up:
+            await self._translate_left(source, items, avatar)
         only = await self._only_maimai(source)
         items = [item for item in news.own_posts(items, source) if not only or news.is_maimai(item.text)]
         if not items:
@@ -447,6 +456,22 @@ class NewsWatch:
                 sent += 1
             await asyncio.to_thread(news_mark_seen, source.key, [item.id])
         return sent
+
+    async def _translate_left(self, source: Source, items: List[news.FeedItem], avatar: str) -> None:
+        """Take up the sent posts of an X account that were still in Japanese when the bot last stopped, as their retries stopped with it.
+
+        A post's messages are left alone until its English is there: one may show it already, and new posts are not kept waiting for it.
+        """
+        # shortcut: a Bluesky post waiting for a retry is still forgotten by a restart; rebuild those from _bluesky_loop if it happens
+        try:
+            left = await asyncio.to_thread(news_sent_untranslated, source.key)
+            self._caught_up.add(source.key)
+            for root in dict.fromkeys(root for root, body in left if root.isdigit() and news.needs_english(body)):
+                post = await self._x_whole(source, root, items, avatar, english=False)
+                if post is not None:
+                    self.translate_behind(post, root)
+        except Exception:
+            logger.exception("news: %s's posts left in Japanese could not be taken up again", source.handle)
 
     async def x_edit(self, source: Source, item: news.FeedItem, avatar: str, earlier: str, root: str, items: List[news.FeedItem]) -> int:
         """Edit what a sent X post became into its edited version, which X gave a new id; returns how many were edited."""
@@ -496,7 +521,7 @@ class NewsWatch:
         return True
 
     async def _x_whole(self, source: Source, root: str, items: List[news.FeedItem], avatar: str, adding: str = "",
-                       texts: Optional[Dict[str, str]] = None) -> Optional[Post]:
+                       texts: Optional[Dict[str, str]] = None, english: bool = True) -> Optional[Post]:
         """A sent X post and the account's answers to it as one card, oldest first, each a section of it: from the feed, or for a post
         the feed no longer shows, from ``texts`` or the syndication endpoint, without its media.
 
@@ -512,14 +537,16 @@ class NewsWatch:
         posts = []
         for i in ids:
             if i not in found:
-                words = texts.get(i)
+                words, answers = texts.get(i), ""
                 if words is None:
                     tweet = await news.syndication_tweet(self.session, i, source.handle)
                     if tweet is None:
                         return None
                     words = news.syndication_text(tweet)
-                found[i] = news.FeedItem(i, words, f"https://x.com/{source.handle}/status/{i}", "", False, source.handle)
-            posts.append(await news.build_x_post(self.session, source, found[i], avatar, media=False))
+                    above = str(((tweet.get("parent") or {}).get("user") or {}).get("screen_name", ""))
+                    answers = source.handle if i == ids[0] and above.lower() == source.handle.lower() else ""      # its card starts with what it follows up
+                found[i] = news.FeedItem(i, words, f"https://x.com/{source.handle}/status/{i}", "", False, source.handle, answers)
+            posts.append(await news.build_x_post(self.session, source, found[i], avatar, media=False, english=english))
             posts[-1].tag = sent.get(i, i)
         whole = posts[0]
         whole.thread = posts[1:]
@@ -626,7 +653,6 @@ class NewsWatch:
         Tried again after each of ``TRANSLATE_AGAIN`` while a post is still in Japanese or a message did not take the edit. ``shown`` has
         the messages that show the post as it is given; None when all of them do.
         """
-        # shortcut: a restart forgets the posts still waiting for another try; keep them in the database if that leaves many in Japanese
         def waiting(each: Post) -> bool:
             return len(each.parts) == 1 and news.needs_english(each.parts[0])
 
@@ -654,6 +680,7 @@ class NewsWatch:
                     await self.revise(post.source, root, post, shown)
                     unsent = await missing()
                 if not unsent and not any(waiting(each) for number, each in enumerate(posts) if number not in too_long):
+                    await asyncio.to_thread(news_sent_english, post.source, root)
                     return
                 if wait:
                     logger.info("news: a sent post is not in English everywhere yet, so it is tried again in %d minutes", wait // 60)
@@ -680,6 +707,7 @@ class NewsWatch:
         async def one(channel_id: str, message_id: str, unfurl: bool) -> bool:
             url = await asyncio.to_thread(news_webhook, channel_id)
             if not url:
+                await asyncio.to_thread(news_message_gone, channel_id, message_id)      # the channel follows nothing any more, so nothing can edit it
                 return False
             async with gate:
                 try:
@@ -687,12 +715,13 @@ class NewsWatch:
                     message = await asyncio.wait_for(webhook.fetch_message(int(message_id)), SEND_TIMEOUT)
                     held = _held(message)
                     kept = [name for name, _keeper in held]
-                    added = [file for each in post.thread if not any(name.startswith(each.tag + "_") for name in kept)
+                    # media too big to upload to every channel at first is not uploaded with an edit either
+                    added = [] if unfurl else [file for each in post.thread if not any(name.startswith(each.tag + "_") for name in kept)
                              for file in fresh.get(each.tag, [])][:max(0, 10 - len(kept))]
                     for adding in ([added, []] if added else [[]]):
                         uploads = [discord.File(io.BytesIO(data), filename=name) for name, data in adding]
                         try:
-                            await asyncio.wait_for(webhook.edit_message(int(message_id), content=None, embeds=[], view=post.view(kept + [name for name, _data in adding], _note(post, bool(kept), unfurl)),
+                            await asyncio.wait_for(webhook.edit_message(int(message_id), content=None, embeds=[], view=post.view(kept + [name for name, _data in adding], _note(post, bool(kept), unfurl, kept)),
                                                                         attachments=[*(keeper for _name, keeper in held), *uploads], allowed_mentions=NO_MENTIONS), SEND_TIMEOUT)
                             return True
                         except discord.HTTPException as error:
@@ -704,7 +733,7 @@ class NewsWatch:
                                 again = await self._files(post)
                                 plain = [(a.filename, a) for a in message.attachments]
                                 await asyncio.wait_for(webhook.edit_message(int(message_id), content=None, embeds=[],
-                                                                            view=post.view([name for name, _a in plain] + [name for name, _data in again], _note(post, bool(plain or again), unfurl)),
+                                                                            view=post.view([name for name, _a in plain] + [name for name, _data in again], _note(post, bool(plain or again), unfurl, [name for name, _a in plain])),
                                                                             attachments=[*(a for _name, a in plain), *(discord.File(io.BytesIO(data), filename=name) for name, data in again)],
                                                                             allowed_mentions=NO_MENTIONS), SEND_TIMEOUT)
                                 return True

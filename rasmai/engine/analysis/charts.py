@@ -208,8 +208,8 @@ class ChartIndex:
         return "" if same[0] is chart else loose_title(f"{chart.title} {chart.artist}")
 
     def stored_as(self, key: Tuple[str, str, str], chart: Optional[ChartRef]) -> Tuple[str, str, str]:
-        """The key a score on this chart is stored under, from the one its title gives."""
-        return ((self.own_name(chart) if chart else "") or key[0], *key[1:])
+        """The key a score on this chart is stored under, from the one its title gives, spaces or not."""
+        return ((self.own_name(chart) if chart else "") or self._filed(key)[0], *key[1:])
 
     def shared(self) -> Dict[str, List[ChartRef]]:
         """The charts of every title more than one song has, by the key maimai DX NET's scores on them would all go under."""

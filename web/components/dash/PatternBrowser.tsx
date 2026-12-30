@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { useLocale } from "@/components/I18n";
 import { traitName } from "@/lib/i18n/traits";
-import { ApiError, getJSON, type PatternBrowse } from "./api";
+import { Viewing, ApiError, forServer, getJSON, type PatternBrowse } from "./api";
 import { Chip, Empty, Jacket, chartHref, openInPlace, pct } from "./bits";
 
 const LEVELS = ["", "15", "14+", "14", "13+", "13", "12+", "12", "11+", "11", "10+", "10", "9+", "9", "8+", "8", "7+", "7"];
@@ -26,6 +26,7 @@ export function PatternBrowser({ onOpen, open, setOpen, tag, setTag }: {
   const [level, setLevel] = useState("");
   const [diff, setDiff] = useState("");
   const [data, setData] = useState<PatternBrowse | null>(null);
+  const server = useContext(Viewing);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const request = useRef(0);      // only the latest request may answer: two quick clicks must not settle on the older list
@@ -35,7 +36,7 @@ export function PatternBrowser({ onOpen, open, setOpen, tag, setTag }: {
     setBusy(true);
     setError("");
     const params = new URLSearchParams({ tag, level, difficulty: diff });
-    getJSON<PatternBrowse>(`/api/me/patterns?${params}`)
+    getJSON<PatternBrowse>(forServer(`/api/me/patterns?${params}`, server))
       .then((d) => {
         if (mine === request.current) setData(d);
       })
@@ -45,7 +46,7 @@ export function PatternBrowser({ onOpen, open, setOpen, tag, setTag }: {
       .finally(() => {
         if (mine === request.current) setBusy(false);
       });
-  }, [open, tag, level, diff]);
+  }, [open, tag, level, diff, server]);
   if (!open) {
     return (
       <button type="button" className="linkish browse-toggle" onClick={() => setOpen(true)}>
@@ -129,7 +130,7 @@ export function PatternBrowser({ onOpen, open, setOpen, tag, setTag }: {
               {data.charts.map((c) => (
                 <li key={`${c.title}|${c.chart_type}|${c.difficulty}`} className="hit">
                   <Jacket cover={c.cover} size={44} />
-                  <a className="hit-title" href={chartHref(c.title, c.chart_type, c.difficulty)} onClick={(e) => openInPlace(e, () => onOpen(c.title, c.chart_type, c.difficulty))}>
+                  <a className="hit-title" href={chartHref(c.title, c.chart_type, c.difficulty, server)} onClick={(e) => openInPlace(e, () => onOpen(c.title, c.chart_type, c.difficulty))}>
                     {c.title}
                     <small>
                       {c.played ? `${pct(c.accuracy)} ${c.rank} · ${c.rating}${c.note ? ` · ${c.note}` : ""}` : t("neverPlayed")}

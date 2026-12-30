@@ -10,7 +10,7 @@ import sqlite3
 from rasmai.security import decrypt_token, encrypt_token, get_master_secret
 from rasmai.storage.db.accounts import _account_tables, _erase_debug_exports, _erase_from_backup
 from rasmai.storage.db.connection import _load_json_column, get_database_connection
-from rasmai.storage.db.servers import MYTHOS
+from rasmai.storage.db.servers import LINKED
 
 PROVIDERS = ("discord", "google")
 _DISCORD_ID = re.compile(r"\d{5,25}")
@@ -155,13 +155,13 @@ def _attach(connection: sqlite3.Connection, provider: str, subject: str, user_id
 
 def _clear_data(connection: sqlite3.Connection, user_id: str) -> None:
     """Delete an account's data but not the rows naming it, which go on to the account that stays."""
-    # the choice was between maimai accounts, so a Mythos profile beside one stays with its scores, a lapsed one too
-    mythos = connection.execute("SELECT 1 FROM mythos_accounts WHERE user_id = ?", (user_id,)).fetchone()
+    # the choice was between maimai accounts, so a private server's profile beside one stays with its scores, a lapsed one too
+    linked = {server: table for server, table in LINKED.items() if connection.execute(f"SELECT 1 FROM {table} WHERE user_id = ?", (user_id,)).fetchone()}
     for table in _account_tables(connection):
         # an application is other people's way in, not this person's maimai data: it moves with the rest instead
-        if table in _NOT_DATA or table == "oauth_apps" or (mythos and table == "mythos_accounts"):
+        if table in _NOT_DATA or table == "oauth_apps" or table in linked.values():
             continue
-        theirs = f" AND server != '{MYTHOS}'" if mythos and table == "chart_scores" else ""
+        theirs = "".join(f" AND server != '{server}'" for server in linked) if table == "chart_scores" else ""
         connection.execute(f'DELETE FROM "{table}" WHERE user_id = ?{theirs}', (user_id,))
 
 
@@ -179,11 +179,14 @@ def _merge(connection: sqlite3.Connection, source: str, target: str, keep: Optio
         _clear_data(connection, target if keep == "from" else source)
     held = connection.execute("SELECT token, kamaitachi_key FROM connected_accounts WHERE user_id = ?", (source,)).fetchone()
     # the link already on the account that stays wins, with its own sign-in, unless that has lapsed and the other's has not
-    connection.execute("DELETE FROM mythos_accounts WHERE user_id = ? AND session = '' AND EXISTS (SELECT 1 FROM mythos_accounts WHERE user_id = ? AND session != '')",
-                       (target, source))
-    linked = connection.execute("SELECT session FROM mythos_accounts WHERE user_id = ? AND NOT EXISTS (SELECT 1 FROM mythos_accounts WHERE user_id = ?)",
-                                (source, target)).fetchone()
-    opened_mythos = decrypt_token(str(linked["session"] or ""), source) if linked else ""
+    sessions = {}
+    for server in LINKED.values():
+        connection.execute(f"DELETE FROM {server} WHERE user_id = ? AND session = '' AND EXISTS (SELECT 1 FROM {server} WHERE user_id = ? AND session != '')",
+                           (target, source))
+        linked = connection.execute(f"SELECT session FROM {server} WHERE user_id = ? AND NOT EXISTS (SELECT 1 FROM {server} WHERE user_id = ?)",
+                                    (source, target)).fetchone()
+        if linked:
+            sessions[server] = decrypt_token(str(linked["session"] or ""), source)
     opened = decrypt_token(str(held["token"] or ""), source) if held else ""
     key = decrypt_token(str(held["kamaitachi_key"] or ""), source) if held else ""
     for table in _account_tables(connection):
@@ -195,10 +198,9 @@ def _merge(connection: sqlite3.Connection, source: str, target: str, keep: Optio
         # no sign-in stays an empty token, unsealed, which is how an account that follows Kamaitachi alone is told apart
         connection.execute("UPDATE connected_accounts SET token = ?, kamaitachi_key = ? WHERE user_id = ?",
                            (encrypt_token(opened, target) if opened else "", encrypt_token(key, target) if key else "", target))
-    if linked:
-        # the Mythos session is sealed against its owner's id too, so it has to be resealed against the id that stays
-        connection.execute("UPDATE mythos_accounts SET session = ? WHERE user_id = ?",
-                           (encrypt_token(opened_mythos, target) if opened_mythos else "", target))
+    for server, session in sessions.items():
+        # a private server's session is sealed against its owner's id too, so it has to be resealed against the id that stays
+        connection.execute(f"UPDATE {server} SET session = ? WHERE user_id = ?", (encrypt_token(session, target) if session else "", target))
     mine = connection.execute("SELECT * FROM people WHERE user_id = ?", (source,)).fetchone()
     theirs = connection.execute("SELECT * FROM people WHERE user_id = ?", (target,)).fetchone()
     if mine and (not theirs or mine["created_at"] < theirs["created_at"]):

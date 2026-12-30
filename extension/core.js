@@ -1,7 +1,11 @@
 const api = globalThis.browser ?? globalThis.chrome;
 const GATEWAY_HOST = "lng-tgk-aime-gw.am-all.net";
-const GATEWAY = `https://${GATEWAY_HOST}/*`;
 const GATEWAY_LOGIN = `https://${GATEWAY_HOST}/common_auth/login?site_id=maimaidxex&redirect_url=https://maimaidx-eng.com/maimai-mobile/&back_url=https://maimai.sega.com/`;
+// what a request can ask for, by its scope, and the field it is sent in
+const SIGN_INS = new Map([
+  ["maimai:clal", { site: "maimai", host: GATEWAY_HOST, origin: `https://${GATEWAY_HOST}/*`, cookie: "clal", shape: /^[A-Za-z0-9]{64}$/, field: "clal", login: GATEWAY_LOGIN }],
+  ["missless:session", { site: "Missless", host: "missless.net", origin: "*://missless.net/*", cookie: "UserSession", shape: /^s(%3A|:)[\w.%+/-]{60,290}$/i, field: "session", login: "https://missless.net/home" }],
+]);
 // rasmai.lol's grant keys, current then next
 const GRANT_KEYS = ["M0LrAExCamq5MP8PG5FzLsnpNxV-CYz1EB_Jw98jT2A"];
 const HOME = "https://rasmai.lol";
@@ -27,10 +31,10 @@ async function bot(grant, origin) {
   return grants?.v === 1 && grants.origin === origin && grants.exp * 1000 > Date.now() && typeof grants.name === "string" ? grants.name.slice(0, 40) : "";
 }
 
-async function signIn(tabId) {
+async function signIn(tabId, { host, cookie, shape } = SIGN_INS.get("maimai:clal")) {
   const store = (await api.cookies.getAllCookieStores()).find((each) => each.tabIds.includes(tabId));
-  const cookies = await api.cookies.getAll({ domain: GATEWAY_HOST, name: "clal", ...(store ? { storeId: store.id } : {}) });
-  return cookies.find((c) => /^[A-Za-z0-9]{64}$/.test(c.value));
+  const cookies = await api.cookies.getAll({ domain: host, name: cookie, ...(store ? { storeId: store.id } : {}) });
+  return cookies.find((c) => shape.test(c.value));
 }
 
 async function ask(url, body) {

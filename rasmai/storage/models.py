@@ -31,6 +31,12 @@ class SongInfo:
     fs_status: str = ""
     constant_estimated: bool = False   # the chart database did not know this chart, so the constant is guessed from its level
     official_idx: str = ""
+    title: str = ""        # the title as the chart database writes it, once it knows the song: `name` is what scores are stored under, less its spaces
+
+    @property
+    def shown(self) -> str:
+        """The title to show people. Look a score up by ``name`` or ``stored``, never by this."""
+        return self.title or self.name
 
 
 @dataclass

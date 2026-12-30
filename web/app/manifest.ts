@@ -6,7 +6,7 @@ export default function manifest(): MetadataRoute.Manifest {
     id: "/me/",
     name: "Rasmai",
     short_name: "Rasmai",
-    description: "Your maimai DX scores, best 50 and what to play next.",
+    description: "Your maimai DX scores, best 50 and rating history.",
     start_url: "/me/?source=app",
     scope: "/",
     display: "standalone",

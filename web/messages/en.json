@@ -237,7 +237,7 @@
     "touchSpeed": "touch speed",
     "unlink": "unlink",
     "unlinkAsk": "unlink maimai account…",
-    "unlinkHint": "Deletes your maimai session, scores, history and play counts. You stay signed in with Discord here. A linked Mythos account stays; remove it with /accounts in Discord.",
+    "unlinkHint": "Deletes your maimai session, scores, history and play counts. You stay signed in with Discord here. A linked Mythos or Missless account stays; remove it with /accounts in Discord.",
     "unlinkYes": "yes, unlink and delete"
   },
   "cols": {
@@ -979,7 +979,7 @@
         "c01": {
           "c01_login": {
             "name": "/login",
-            "what": "Links your maimai account. Every other command needs it, and you only do it once. You get a link to a setup page, and it takes about a minute. International accounts link with the Aime sign-in helper extension or, on a computer, by pasting one value from the Aime gateway. On an iPhone or iPad, the extension runs in Gear Browser. For a Japan account, run <code>/login region:Japan</code> and sign in with your SEGA ID. For Kamaitachi scores, run <code>/login region:Kamaitachi</code> and press the button in its reply to approve Rasmai on Kamaitachi. For Mythos, run <code>/login region:Mythos</code> and enter the access code from your Mythos card. Chinese version accounts can't be linked yet."
+            "what": "Links your maimai account. Every other command needs it, and you only do it once. You get a link to a setup page, and it takes about a minute. International accounts link with the Aime sign-in helper extension or, on a computer, by pasting one value from the Aime gateway. On an iPhone or iPad, the extension runs in Gear Browser. For a Japan account, run <code>/login region:Japan</code> and sign in with your SEGA ID. For Kamaitachi scores, run <code>/login region:Kamaitachi</code> and press the button in its reply to approve Rasmai on Kamaitachi. For Mythos, run <code>/login region:Mythos</code> and enter the access code from your Mythos card. For Missless, run <code>/login region:Missless</code> and approve in the same extension, or paste the sign-in your browser keeps for missless.net. Chinese version accounts can't be linked yet."
           },
           "c01b_accounts": {
             "name": "/accounts",
@@ -1195,6 +1195,7 @@
           "i13": "<b>One-time login codes</b>, stored only as hashes, with the name of the account they were made for (such as your Discord name), which the extension's approval window shows. They work once, expire after 10 minutes and are deleted within a day.",
           "i07b": "<b>Scores from Kamaitachi.</b> If you connect Kamaitachi (from the link step, <code>/login region:Kamaitachi</code> or the dashboard's <b>connect Kamaitachi</b> button), you approve Rasmai on Kamaitachi (kamai.tachi.ac) and Kamaitachi gives Rasmai a key for your profile. Rasmai keeps the key encrypted with your account, beside your Kamaitachi username, and uses it only to read your maimai DX scores, when you connect and each time your scores are refreshed. Nothing else about you is sent. A profile followed by username before connecting existed is still read from its public scores until you connect it. Rasmai also keeps which server each score came from. Official bests and plays go into your history, and scores from private servers like Mythos and Missless are kept apart from them. Stopping following removes the key, you can revoke it on Kamaitachi at any time, and all of it is deleted with your account.",
           "i07c": "<b>Your Mythos account, if you link one.</b> Rasmai swaps the access code you enter for a Mythos sign-in and doesn't keep the code. It keeps the sign-in, encrypted, with your Mythos player name and the plays it reads from Mythos, and uses it only to read those plays. Mythos scores stay out of your rating, your best 50 and everything on a public profile. They do count toward the play style and predictions Rasmai shows you.",
+          "i07d": "<b>Your Missless account, if you link one.</b> The Aime sign-in helper extension sends Rasmai the sign-in your browser keeps for missless.net once you approve, or you paste it yourself. Rasmai keeps it, encrypted, with your Missless player name and the plays it reads. That sign-in can open your whole Missless account, but Rasmai only uses it to read your name and your plays. Missless scores are kept apart the same way Mythos ones are.",
           "i06b": "<b>Anonymous statistics.</b> Rasmai counts your best score on each chart and your rating together with every other linked account's, to work out how often the people who play a chart get an SS compared with players of their rating on charts of the same level. This is on for every linked account unless you switch off <b>Count my scores in anonymous statistics</b> in the public profile box on the dashboard's Account tab. Your choice is kept with your settings. There is no separate copy on disk: the bot reads your stored scores into memory and rebuilds the count once an hour. A chart's page on the site and the bot show only totals: how many players have played the chart, how many of them got an SS and how many would be expected to. They never show a name, an account ID or any one person's score, and show nothing at all for a chart too few players have played to hide who they are. The per-chart totals also nudge the score Rasmai expects on a chart you haven't played yet: a chart most players find harder than its level is expected a little lower, for everyone. That moves predictions, recommendations and plans, never your rating, and it uses only the totals, never one person's scores. Switching it off only stops your scores counting toward other people's results.",
           "i14": "<b>Server news subscriptions.</b> When a server manager sets up <code>/news subscribe</code>, Rasmai keeps the server and channel IDs, which accounts that channel gets (including any public Bluesky or X account a manager added), and the webhook URL it made there. Rasmai encrypts the webhook URL in the database and only decrypts it to post. Rasmai deletes all of it when the channel is stopped with <code>/news unsubscribe</code> or has every account unticked, when the webhook or channel gets deleted, or when the bot leaves the server. Nothing about the people in the server is kept.",
           "i15": "<b>Apps you register.</b> If you make an app on developers.{site}, Rasmai keeps its name, description, website and privacy policy addresses, redirect addresses and picture, a one-way hash of its client secret, and your Discord handle, which players see as the app's maker. They stay until you delete the app or your account. Unlinking only maimai on the dashboard's Account tab keeps them.",
@@ -1222,9 +1223,9 @@
       },
       "extension": {
         "title": "The Aime sign-in helper extension",
-        "p01": "Aime sign-in helper is an optional browser extension for Chrome, Edge and Firefox. It links an International account without you opening your browser's developer tools. You don't need it to use Rasmai.",
+        "p01": "Aime sign-in helper is an optional browser extension for Chrome, Edge and Firefox. It links an International or Missless account without you opening your browser's developer tools. You don't need it to use Rasmai.",
         "u01": {
-          "i01": "<b>What it reads.</b> One cookie, <code>clal</code>, from SEGA's sign-in site (lng-tgk-aime-gw.am-all.net). That's the same session key described above. When you press its button, it also looks at the page you're on for a box or form to put it in. It reads nothing else from your browser.",
+          "i01": "<b>What it reads.</b> The <code>clal</code> cookie from SEGA's sign-in site (lng-tgk-aime-gw.am-all.net). That's the same session key described above. If you approve Rasmai or another app for Missless, your browser asks you to allow missless.net, and it then reads the <code>UserSession</code> cookie there when you approve. When you press its button, it also looks at the page you're on for a box or form to put it in. It reads nothing else from your browser.",
           "i02": "<b>Where it goes.</b> Only where you send it, and only when you click: into the box on the page you're on, to an app you approve in the extension's approval window, or to your clipboard. If you send it to Rasmai, Rasmai keeps it exactly like one you pasted, as described above. When you approve an app, Rasmai holds your sign-in encrypted until the app collects it (five minutes at most), then for an hour so the app can read it. After that the app can't read it any more, and Rasmai deletes it.",
           "i03": "<b>What it keeps.</b> Nothing. It has no server of its own and no analytics, and it only acts when you click.",
           "i03b": "<b>What it asks Rasmai.</b> Before you approve an app, it fetches the request and the app's picture from {site} to show you who is asking. Those requests carry nothing about you.",
@@ -1253,9 +1254,10 @@
           "i03": "<b>Cloudflare</b>, as the network in front of the website and the provider of the human check and the page counts, as described above.",
           "i04": "<b>Nobody else.</b> Rasmai does not sell your data or use it for advertising, and shares it only as listed here. There is no other analytics or telemetry.",
           "i03b": "<b>The support server.</b> If you join Rasmai's support server on Discord, what you post there can be read by its members and is subject to <discord>Discord's privacy policy</discord>. Don't post your login link, SEGA ID or password. Rasmai itself sends that server nothing about you.",
-          "i03c": "<b>Apps you approve.</b> When you approve an app in the extension's approval window, the app gets your maimai sign-in and can use it as you on maimai DX NET. What it does with it is up to the app and its own privacy policy, which the window links to when the app has one. Rasmai sends it only the sign-in, when that runs out, and an ID that is different for every app.",
+          "i03c": "<b>Apps you approve.</b> When you approve an app in the extension's approval window, the app gets the sign-in it asked for and can use it as you, on maimai DX NET or on Missless. The window says which. What it does with it is up to the app and its own privacy policy, which the window links to when the app has one. Rasmai sends it only the sign-in, when that runs out, and an ID that is different for every app.",
           "i02c": "<b>Kamaitachi</b>, only if you connect it or upload its file yourself. Connecting sends you to <kamaitachi>kamai.tachi.ac</kamaitachi> to approve Rasmai, and Rasmai then reads your scores there with the key Kamaitachi gives it. Scores you upload there are under Kamaitachi's own policy, not this one.",
           "i02e": "<b>Mythos</b>, only if you link it. Rasmai sends solips.app, the site that shows Mythos scores, your access code once and then your sign-in each time it reads your plays. You type the code into a pop-up in Discord, so it passes through Discord first.",
+          "i02f": "<b>Missless</b>, only if you link it. Rasmai sends mai.missless.net your sign-in each time it reads your plays. If you paste it into the pop-up in Discord, it passes through Discord first. The extension sends it straight to Rasmai.",
           "i02d": "<b>The news sources.</b> <code>/news</code> reads public posts from Bluesky, and from X through public Nitter mirrors. Japanese posts are translated by a model running on the bot's own machine if one is set up, or by Google Translate if not. Nothing about you or your server is sent to any of them."
         }
       },
@@ -1264,15 +1266,15 @@
         "p02": "Replies Rasmai posted in Discord stay in Discord. Delete them there if you want them gone.",
         "title": "How long it is kept, and how to delete it",
         "u01": {
-          "i01": "<b>Yourself, at once.</b> Run <code>/delete-account</code> in Discord, or press <b>unlink</b> on the dashboard's Account tab. Either immediately deletes your session key or SEGA ID sign-in, profile, profile link, stored scores, play history, judgement details, area progress, rating readings, settings, beta feedback, play-count cache, any login codes, the favorites agreement and the list of songs Rasmai added. If you linked Mythos, <code>/delete-account</code> deletes that too. <b>Unlink</b>, and the automatic deletion above, leave a Mythos link that still works, and its scores, until you remove it with <code>/accounts</code>. The way you sign in to the site stays with it. Your dashboard sign-in cookie stays until you sign out or it expires, and it only holds your Discord ID and name.",
-          "i02": "<b>How it is deleted.</b> The same way however it happens: by you, by the operator, or automatically after 30 days. Apart from a Mythos link left in place as described above, Rasmai removes every row stored under your Discord account and overwrites its space in the database file, so it can't be read back out of the file, then writes back and empties the database's change log straight after. Any copy the bot is holding in memory is dropped at the same moment, and so is your data in the one backup copy the server keeps from a past database upgrade, and in any debugging copies the operator has switched on. Once it is gone it can't be restored.",
+          "i01": "<b>Yourself, at once.</b> Run <code>/delete-account</code> in Discord, or press <b>unlink</b> on the dashboard's Account tab. Either immediately deletes your session key or SEGA ID sign-in, profile, profile link, stored scores, play history, judgement details, area progress, rating readings, settings, beta feedback, play-count cache, any login codes, the favorites agreement and the list of songs Rasmai added. If you linked Mythos or Missless, <code>/delete-account</code> deletes that too. <b>Unlink</b>, and the automatic deletion above, leave a Mythos or Missless link that still works, and its scores, until you remove it with <code>/accounts</code>. The way you sign in to the site stays with it. Your dashboard sign-in cookie stays until you sign out or it expires, and it only holds your Discord ID and name.",
+          "i02": "<b>How it is deleted.</b> The same way however it happens: by you, by the operator, or automatically after 30 days. Apart from a Mythos or Missless link left in place as described above, Rasmai removes every row stored under your Discord account and overwrites its space in the database file, so it can't be read back out of the file, then writes back and empties the database's change log straight after. Any copy the bot is holding in memory is dropped at the same moment, and so is your data in the one backup copy the server keeps from a past database upgrade, and in any debugging copies the operator has switched on. Once it is gone it can't be restored.",
           "i03": "<b>By contact.</b> If you cannot use either, for example because you no longer have access to the Discord account, or you want everything about you removed including any record that you were ever linked, write to {contact}. Say which Discord account or maimai player name the data belongs to. The operator deletes it by hand, normally within a few days, and replies when it is done. The same address handles a request for a copy of what is stored, though <code>/export</code> and the dashboard's <b>download JSON</b> button give you that at any time, except your private server scores if you have official ones too."
         }
       },
       "security": {
         "title": "Security",
         "u01": {
-          "i01": "Stored sign-ins (session keys, Mythos sign-ins, and Japan accounts' SEGA IDs and passwords) are encrypted with AES-256-GCM, which also detects any change to a stored value. The 256-bit key is derived with scrypt from a secret that lives only on the server, never in the database. Each sign-in is tied to its own account, so a copy moved onto another account can't be opened.",
+          "i01": "Stored sign-ins (session keys, Mythos and Missless sign-ins, and Japan accounts' SEGA IDs and passwords) are encrypted with AES-256-GCM, which also detects any change to a stored value. The 256-bit key is derived with scrypt from a secret that lives only on the server, never in the database. Each sign-in is tied to its own account, so a copy moved onto another account can't be opened.",
           "i02": "When a sign-in is replaced or deleted, the old copy is overwritten in the database file, not just marked free. Sign-ins stored under the older encryption were re-encrypted the same way.",
           "i03": "A Japan account's SEGA ID and password are only ever sent to maimaidx.jp, over HTTPS, to sign in. They are never shown back to you or anyone else, never written to a log and never included in <code>/export</code>.",
           "i04": "Login links are single-use, tied to your Discord account, and expire after ten minutes.",
@@ -1502,8 +1504,8 @@
     "off": "The form is off for a bit. Try again later."
   },
   "meta": {
-    "title": "Rasmai · maimai DX rating bot for Discord",
-    "tagline": "Rasmai looks at your maimai DX NET scores and tells you which charts to play to raise your rating."
+    "title": "Rasmai · maimai DX score tracker and Discord bot",
+    "tagline": "See your maimai DX best 50, rating history and charts to play next, in Discord or on the web. Works with maimai DX NET, Kamaitachi, Mythos and Missless."
   },
   "common": {
     "dismiss": "Dismiss",
@@ -1567,6 +1569,19 @@
     "android": "In Chrome open the <b>⋮</b> menu and choose <b>Install app</b> or <b>Add to Home screen</b>. It opens full screen like an app.",
     "other": "You can install this page as an app from your browser's menu. It opens full screen."
   },
+  "serverSwitch": {
+    "label": "Whose scores to show",
+    "official": "Official",
+    "from": "Scores from {names}. ",
+    "choose": "Choose which ones count",
+    "reading": "Reading {server}…",
+    "relink": "{server} no longer accepts the sign-in Rasmai had. Run <code>/login</code> in Discord and pick {server} to link it again. ",
+    "read": "Read from {server} ",
+    "through": "{server} scores, brought in by Kamaitachi. ",
+    "again": "Read again",
+    "unread": "Couldn't read {server} just now. Try again in a few minutes. ",
+    "none": "No scores from {server} yet. If you just linked it, wait a minute and read it again. Otherwise, play a few songs there first."
+  },
   "home": {
     "addToDiscord": "add to Discord",
     "allCommands": "See every command",
@@ -1577,7 +1592,7 @@
       "odds": "Odds",
       "rank": "Rank"
     },
-    "dashboard": "Sign in with Discord for your rating over time, every score with filters and the same picks as the bot.",
+    "dashboard": "Sign in with Discord for your rating over time, every score with filters and the same picks as the bot. One switch at the top changes between official, Mythos and Missless scores.",
     "dashboardButton": "open the dashboard",
     "dashboardTitle": "The dashboard",
     "demoEyebrow": "what to play next",
@@ -1612,11 +1627,9 @@
         "title": "Plates and area travel"
       }
     },
-    "lede": "Rasmai looks at your maimai DX NET scores and tells you which charts to play to raise your rating. You get the results as images in Discord or on the web dashboard.",
-    "linking": "Run <code>/login</code> in Discord and follow the link. An International account links without giving Rasmai its password, a Japan account's is kept encrypted, and <code>/delete-account</code> removes everything Rasmai has on you.",
+    "lede": "Rasmai reads your scores and shows your best 50, your rating over time, the patterns you lose points on and what to play next. Use it in Discord or on the web.",
     "linkingButton": "how linking works",
-    "linkingTitle": "Linking your account",
-    "metaTitle": "maimai DX rating bot for Discord",
+    "metaTitle": "maimai DX score tracker and Discord bot",
     "method": "How the predictions and odds are worked out: <link>read the whitepaper</link> (PDF).",
     "news": "Posts from these accounts reach your channel as soon as they're out, with English under Japanese posts. Set it up with <code>/news subscribe</code>.",
     "newsButton": "add Rasmai to your server",
@@ -1627,13 +1640,40 @@
     "openDashboard": "open your dashboard",
     "signInButton": "sign in or sign up",
     "signInMore": "sign in or sign up",
-    "title": "See which charts to <em>play next</em>."
+    "title": "All your maimai scores <em>in one place</em>.",
+    "reads": "Reads your scores from",
+    "serversTitle": "Works with Kamaitachi, Mythos and Missless",
+    "servers": "Link every place you play. Run <code>/login</code> in Discord and pick one.",
+    "sources": {
+      "official": {
+        "kind": "International and Japan",
+        "body": "An International account links without giving Rasmai its password. A Japan account's password is kept encrypted."
+      },
+      "kamaitachi": {
+        "kind": "score tracker",
+        "body": "Approve Rasmai on Kamaitachi and it brings in your maimai DX scores. You don't need a maimai sign-in."
+      },
+      "mythos": {
+        "kind": "private server",
+        "body": "Links with the access code uni.mythos.fun shows for your card. Rasmai doesn't keep the code."
+      },
+      "missless": {
+        "kind": "private server",
+        "body": "Links with the <link>browser extension</link>, or by pasting your sign-in."
+      }
+    },
+    "switchLabel": "See the example best 50 on",
+    "official": "Official",
+    "rating": "rating",
+    "switchFoot": "example best 50",
+    "apart": "Mythos and Missless scores stay out of your official rating and best 50. To see them, pick the server on a command or at the top of the dashboard. <code>/delete-account</code> removes everything Rasmai has on you.",
+    "commandsTitle": "What you can ask it"
   },
   "link": {
     "metaTitle": "Link your maimai account",
-    "metaDescription": "How to link your maimai DX NET account to Rasmai, step by step.",
+    "metaDescription": "How to link maimai DX NET, Kamaitachi, Mythos or Missless to Rasmai, step by step.",
     "title": "Link your <em>maimai</em> account.",
-    "lede": "Once you're linked, Rasmai checks your scores and tells you which charts to play to raise your rating.",
+    "lede": "Once you're linked, Rasmai reads your scores and shows your best 50, your rating over time and what to play next.",
     "step1Title": "Get your link",
     "step1": "Run <code>/login</code> in Discord. It gives you a private link to this site.",
     "step2Title": "Sign in and link",
@@ -1646,11 +1686,12 @@
     "step3": "Back in Discord, run <code>/analyze</code> to see what to play or <code>/plan</code> to plan your next thousand.",
     "japan": "<b>Japan account?</b> Run <code>/login region:Japan</code> and sign in with your SEGA ID.",
     "kamaitachi": "<b>Scores on Kamaitachi?</b> Sign in here with Discord, run <code>/login region:Kamaitachi</code> and approve Rasmai on Kamaitachi, or pick Kamaitachi on <dash>your dashboard</dash>.",
+    "private": "<b>Playing on Mythos or Missless?</b> Run <code>/login region:Mythos</code> or <code>/login region:Missless</code> and follow the card. Missless can link with the <helper>browser extension</helper>. Those scores stay out of your official rating.",
     "already": "<b>Already linked?</b> <dash>Open your dashboard</dash> and sign in with Discord."
   },
   "extension": {
     "metaTitle": "Aime sign-in helper",
-    "metaDescription": "The browser extension that hands your maimai sign-in to Rasmai. Add it to Chrome, Edge or Firefox, or to Gear Browser on iPhone and iPad.",
+    "metaDescription": "The browser extension that hands your maimai or Missless sign-in to Rasmai and other apps you approve. Add it to Chrome, Edge or Firefox, or to Gear Browser on iPhone and iPad.",
     "title": "The <em>Aime sign-in helper</em>.",
     "lede": "A browser extension that hands your maimai sign-in to Rasmai, so you never copy it by hand.",
     "chrome": "Add to Chrome",
@@ -1666,7 +1707,7 @@
     },
     "shotsTitle": "What it looks like",
     "shotPage": "The popup on your Rasmai link page",
-    "shotApproval": "Its approval window, when Rasmai asks"
+    "shotApproval": "Its approval screen, when Rasmai asks"
   },
   "flow": {
     "aimeCard": "Aime card",
@@ -2069,13 +2110,17 @@
     "for": "For {who}",
     "website": "Website",
     "privacy": "Privacy policy",
+    "titleMissless": "{name} wants to use your Missless sign-in",
+    "receivesMissless": "If you approve, the app gets your Missless sign-in. It opens your whole Missless account.",
     "receives": "If you approve, the app gets your maimai sign-in and can act as you on maimai DX NET until you sign out there.",
     "unverified": "Rasmai hasn't reviewed this app. Only continue if you trust it.",
     "trust": "Only continue if you trust this app.",
     "continue": "Continue with extension",
-    "waiting": "Waiting for the approval window. Approve or decline there.",
+    "waiting": "Approve or decline in the extension. If it closed, press the button again.",
     "openFailed": "The extension couldn't open its approval page. Reload this page and try again. If that doesn't help, use another browser.",
     "cancel": "Cancel and return to {name}",
+    "oldHelper": "Your Aime sign-in helper is too old for Missless. Update it to {version} or newer, then come back here.",
+    "updated": "I've updated it",
     "needHelper": "This needs the Aime sign-in helper extension.",
     "needPhone": "On an iPhone or iPad, start again in <gear>Gear Browser</gear> and add the Firefox version there.",
     "addChrome": "Add to Chrome",
@@ -2091,14 +2136,14 @@
   },
   "developers": {
     "metaTitle": "Developers",
-    "metaDescription": "Register an application that uses Rasmai's maimai sign-in.",
+    "metaDescription": "Register an application that asks players for their maimai DX or Missless sign-in.",
     "portal": "developers",
     "navApplications": "Applications",
     "navDocs": "Docs",
     "home": {
-      "metaDescription": "Use a player's maimai DX sign-in in your own app or bot, through Rasmai and OAuth 2.0.",
+      "metaDescription": "Use a player's maimai DX or Missless sign-in in your own app or bot, through Rasmai and OAuth 2.0.",
       "title": "Rasmai for developers",
-      "lede": "Rasmai is an OAuth 2.0 provider for one thing: a player's maimai DX sign-in. Your app asks for it, the player approves in a browser extension, and your app gets it.",
+      "lede": "Rasmai is an OAuth 2.0 provider for a player's maimai DX or Missless sign-in. Your app asks for one, the player approves in a browser extension, and your app gets it.",
       "apps": "Your applications",
       "docs": "Read the docs",
       "shot": "The <ext>Aime sign-in helper</ext>'s approval window, as the player sees it.",
@@ -2123,14 +2168,14 @@
       },
       "signIn": {
         "name": "Using the sign-in",
-        "about": "What you get back, and how to sign in to maimai DX NET with it."
+        "about": "What you get back, and how to use it on maimai DX NET or Missless."
       },
       "extension": {
         "name": "Linking without OAuth",
-        "about": "Have the extension hand a sign-in straight to your own site."
+        "about": "Have the extension hand a maimai sign-in straight to your own site."
       },
       "needsTitle": "What players need",
-      "needs": "Players need the <ext>Aime sign-in helper</ext>. It runs in Chrome, Edge and Firefox on a computer, in Firefox on Android, and in Gear Browser on iPhone and iPad. Safari can't run it. Only International accounts work."
+      "needs": "Players need the <ext>Aime sign-in helper</ext>. It runs in Chrome, Edge and Firefox on a computer, in Firefox on Android, and in Gear Browser on iPhone and iPad. Safari can't run it. For maimai DX, only International accounts work. Missless needs version 1.2.0 or newer."
     },
     "loading": "Loading…",
     "signedOutTitle": "Sign in to manage your applications",
@@ -2138,7 +2183,7 @@
     "signOut": "Sign out",
     "signIn": "Sign in",
     "applications": "Applications",
-    "lede": "An application asks a player for their maimai sign-in through Rasmai, with OAuth 2.0 and PKCE.",
+    "lede": "An application asks a player for their maimai DX or Missless sign-in through Rasmai, with OAuth 2.0 and PKCE.",
     "new": "New application",
     "none": "No applications yet.",
     "full": "You can have up to {max} applications.",

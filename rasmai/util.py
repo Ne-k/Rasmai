@@ -39,6 +39,20 @@ def instant(text: Any) -> float:
         return 0.0
 
 
+def zoned(text: Any) -> str:
+    """A stored timestamp with its offset written out, for a browser: one without an offset is read there as the reader's own time.
+
+    :param text: An ISO 8601 moment, this machine's local time when it names no offset.
+    :type text: Any
+    :returns: The same moment, or "" when it cannot be read.
+    :rtype: str
+    """
+    try:
+        return datetime.fromisoformat(str(text)).astimezone().isoformat(timespec="seconds")
+    except ValueError:
+        return ""
+
+
 def _json_safe(value: Any) -> Any:
     if hasattr(value, "__dataclass_fields__"):
         return {key: _json_safe(item) for key, item in asdict(value).items()}

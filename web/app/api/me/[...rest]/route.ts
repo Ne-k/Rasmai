@@ -42,6 +42,7 @@ const WRITES: Record<string, number> = {
   favorites: 65536,
   "favorites/change": 8192,
   friends: 8192,
+  server: 1024,
   beta: 65536,
   "beta/feedback": 65536,
   "kamaitachi/sources": 8192,

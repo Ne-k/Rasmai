@@ -29,6 +29,7 @@ export default async function LinkPage() {
     chrome: (c: React.ReactNode) => <a href="/chromeextension">{c}</a>,
     firefox: (c: React.ReactNode) => <a href="/firefoxextension">{c}</a>,
     gear: (c: React.ReactNode) => <a href="/gearbrowser">{c}</a>,
+    helper: (c: React.ReactNode) => <a href="/extension/">{c}</a>,
     // the gateway's sign-in is the same address for everyone, so this page can link it without a login link of its own
     gw: (c: React.ReactNode) => <a href={GATEWAY_LOGIN} target="_blank" rel="noopener noreferrer">{c}</a>,
   };
@@ -82,6 +83,7 @@ export default async function LinkPage() {
 
       <div className="aside">{t.rich("japan", tags)}</div>
       <div className="aside">{t.rich("kamaitachi", tags)}</div>
+      <div className="aside">{t.rich("private", tags)}</div>
       <div className="aside">{t.rich("already", tags)}</div>
     </Shell>
   );

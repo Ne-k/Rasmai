@@ -26,6 +26,7 @@ from rasmai.storage.db import (
     consume_login_code,
     get_database_connection,
     get_connected_account,
+    link_server,
     is_discord_id,
     is_web_id,
     login_code_expiry,
@@ -38,9 +39,11 @@ from rasmai.storage.db import (
 )
 from rasmai.bot.state.cache import forget_analysis
 from rasmai.web import dashboard, oauth
+from rasmai.web.dashboard.imports import read_linked
 from rasmai.errors import report
 from rasmai.web.grants import issue_grant
 from rasmai.web.links import build_login_link_payload
+from rasmai.scraping import private
 from rasmai.scraping.scraper import MaimaiRatingAnalyzer
 from rasmai.scraping.scraper.session import SessionRejected
 from rasmai.security import (decode_opaque_user_id, login_attempt_allowed, normalize_login_token,
@@ -476,17 +479,52 @@ class InternalApiServer:
 
                 :param key: The login code and user the request was started under.
                 :type key: Dict[str, str]
-                :param payload: The approval as it was sent: ``clal``, and ``requireVerified`` when the site runs its human check.
+                :param payload: The approval as it was sent: ``clal``, or ``session`` for a private server, and ``requireVerified`` when the site runs its human check.
                 :type payload: Dict[str, Any]
                 :returns: The approval window's answer: where to send the player, or why the account was not linked.
                 :rtype: Tuple[int, Dict[str, Any]]
                 """
+                if key.get("server"):
+                    return self._link_server(key, payload.get("session"))
                 status, linked = self._login({**key, "token": payload.get("clal", ""), "requireVerified": payload.get("requireVerified")})
                 if not linked.get("ok"):
                     return status, {"ok": False, "error": OWN_REFUSED.get(linked.get("kind"), linked.get("error") or "The sign-in didn't work.")}
                 player = linked.get("player") or {}
                 landed = urlencode({"player": player.get("name", ""), "region": linked.get("region", "intl"), "rating": player.get("rating", "")})
                 return 200, {"ok": True, "redirect": f"{get_public_base_url()}/connected/?{landed}"}
+
+            def _link_server(self, key: Dict[str, str], session: Any) -> Tuple[int, Dict[str, Any]]:
+                """A private server's sign-in, approved in the extension: proved against the server, then kept for whoever the login code is for.
+
+                :param key: The login code, the user and the server the request was started for.
+                :type key: Dict[str, str]
+                :param session: The sign-in the extension read, as the browser keeps it.
+                :type session: Any
+                :returns: The approval window's answer.
+                :rtype: Tuple[int, Dict[str, Any]]
+                """
+                server, user_id = key["server"], decode_opaque_user_id(key["user"])
+                record = peek_login_code(key["code"])
+                if not user_id or not record or record[:2] != (user_id, server):
+                    return 400, {"ok": False, "error": "expired"}
+                if not session or not isinstance(session, str):
+                    return 400, {"ok": False, "error": "Update the Aime sign-in helper, then try again."}
+                if not login_attempt_allowed(f"{server.lower()}:{user_id}"):
+                    return 429, {"ok": False, "error": "Too many tries. Wait a few minutes, then press Approve again."}
+                try:
+                    client = private.client(server)
+                    cookie = client.link(session)
+                    player = client.verify(cookie)
+                except private.ServerError as error:
+                    if error.kind == "unread":
+                        return 503, {"ok": False, "error": str(error)}
+                    return 401, {"ok": False, "error": f"{server} didn't accept your sign-in. Sign in there again, then press Approve again."}
+                # spent only now, so a refusal can be tried again
+                if not consume_login_code(key["code"]):
+                    return 400, {"ok": False, "error": "expired"}
+                link_server(user_id, server, player, cookie)
+                threading.Thread(target=read_linked, args=(user_id, server), daemon=True).start()
+                return 200, {"ok": True, "redirect": oauth.done_page()}
 
             def _login(self, payload: Dict[str, Any]) -> Tuple[int, Dict[str, Any]]:
                 """A login code plus what proves the account: for International, the gateway's sign-in cookie the

@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
-import { getJSON, type Picks as PicksData } from "./api";
+import { Viewing, forServer, getJSON, type Picks as PicksData } from "./api";
 import { Chip, Empty, Jacket, Label, LoadError, Rank, num, pct } from "./bits";
 import { TitleLink, type OpenChart } from "./bits";
 import { FavoriteButton } from "./Favorites";
@@ -18,6 +18,7 @@ export function Picks({ initial, onOpen, favorites }: { initial: string; onOpen?
   const [chartLevel, setChartLevel] = useState("");
   const [constant, setConstant] = useState("");
   const [data, setData] = useState<Record<string, PicksData>>({});
+  const server = useContext(Viewing);
   const [error, setError] = useState("");
   const typed = constant.trim();
   const scope = typed || chartLevel;
@@ -29,10 +30,10 @@ export function Picks({ initial, onOpen, favorites }: { initial: string; onOpen?
     if (data[key] || error || !scopeOk) return;
     const query = new URLSearchParams({ challenge });
     if (scope) query.set("level", scope);
-    getJSON<PicksData>(`/api/me/picks?${query}`)
+    getJSON<PicksData>(forServer(`/api/me/picks?${query}`, server))
       .then((d) => setData((prev) => ({ ...prev, [key]: d })))
       .catch((e: Error) => setError(e.message));
-  }, [key, challenge, scope, scopeOk, data, error]);
+  }, [key, challenge, scope, scopeOk, data, error, server]);
 
   const level = { label: ch(`label.${challenge}` as never), note: ch(`picksNote.${challenge}` as never) };
   return (

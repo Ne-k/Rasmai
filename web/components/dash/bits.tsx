@@ -1,8 +1,9 @@
-import { Fragment, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { Fragment, useContext, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { useDismiss } from "@/components/Term";
 import { Support } from "@/components/Support";
 import { useTranslations } from "next-intl";
 import { activeT, activeTag } from "@/lib/i18n/active";
+import { Viewing, forServer } from "./api";
 
 const TIER: Record<string, string> = {
   basic: "BASIC",
@@ -212,8 +213,8 @@ export function Label({ children, info }: { children: React.ReactNode; info?: st
 export type OpenChart = (title: string, type: string, difficulty: string) => void;
 
 /** Where a chart's Look up page lives, the same address the dashboard pushes when it opens one. */
-export function chartHref(title: string, type: string, difficulty: string): string {
-  return `?chart=${encodeURIComponent(title)}&type=${type}&difficulty=${difficulty}#chart`;
+export function chartHref(title: string, type: string, difficulty: string, server: string): string {
+  return `${forServer(`?chart=${encodeURIComponent(title)}&type=${type}&difficulty=${difficulty}`, server)}#chart`;
 }
 
 /** A plain click opens the chart in place; ctrl, cmd, shift or a middle click is left to the browser, which opens the address in a new tab. */
@@ -225,9 +226,10 @@ export function openInPlace(event: MouseEvent, open: () => void) {
 
 /** A chart title that opens the chart in the Look up tab. */
 export function TitleLink({ title, type, difficulty, onOpen }: { title: string; type: string; difficulty: string; onOpen?: OpenChart }) {
+  const server = useContext(Viewing);
   if (!onOpen) return <span className="title">{title}</span>;
   return (
-    <a className="title title-link" href={chartHref(title, type, difficulty)} onClick={(e) => openInPlace(e, () => onOpen(title, type, difficulty))}>
+    <a className="title title-link" href={chartHref(title, type, difficulty, server)} onClick={(e) => openInPlace(e, () => onOpen(title, type, difficulty))}>
       {title}
     </a>
   );
@@ -240,12 +242,13 @@ export type ImageKind = "analyze" | "profile" | "new" | "traits" | "progress" | 
 export function SaveImage({ kind, ready = true }: { kind: ImageKind; ready?: boolean }) {
   const t = useTranslations("dash");
   const label = t(`images.${kind}`);
+  const server = useContext(Viewing);
   const [state, setState] = useState<"" | "busy" | "empty" | "failed">("");
 
   const save = async () => {
     setState("busy");
     try {
-      const answer = await fetch(`/api/me/image?kind=${encodeURIComponent(kind)}`, { credentials: "same-origin" });
+      const answer = await fetch(forServer(`/api/me/image?kind=${encodeURIComponent(kind)}`, server), { credentials: "same-origin" });
       // 404 here means the bot had nothing to draw yet, which is not the same as a failure
       if (answer.status === 404) {
         setState("empty");
@@ -256,7 +259,7 @@ export function SaveImage({ kind, ready = true }: { kind: ImageKind; ready?: boo
       const href = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = href;
-      link.download = `rasmai-${kind}.png`;
+      link.download = `rasmai-${kind}${server && `-${server}`}.png`;
       document.body.appendChild(link);
       link.click();
       link.remove();

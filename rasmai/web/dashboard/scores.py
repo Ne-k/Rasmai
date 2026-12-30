@@ -81,7 +81,7 @@ def source_payload(user_id: str, server: str) -> Dict[str, Any]:
     return {"charts": charts, "total": len(held)}
 
 
-def recent_payload(user_id: str, cached: Optional[CachedAnalysis], limit: int = 400) -> List[Dict[str, Any]]:
+def recent_payload(user_id: str, cached: Optional[CachedAnalysis], limit: int = 400, server: Optional[str] = None) -> List[Dict[str, Any]]:
     """The stored play history, newest first, with titles, constants and best-50 context filled in.
 
     The bot records every play it sees on the recent-plays page, so this is the long list:
@@ -93,9 +93,11 @@ def recent_payload(user_id: str, cached: Optional[CachedAnalysis], limit: int = 
     :type cached: Optional[CachedAnalysis]
     :param limit: Most entries to return.
     :type limit: int
+    :param server: A private server, or None for the player's own list.
+    :type server: Optional[str]
     :rtype: List[Dict[str, Any]]
     """
-    plays = load_play_history(user_id, limit)
+    plays = load_play_history(user_id, limit, server)
     if not plays:
         return []
     a = cached.analyzer if cached else None
@@ -104,7 +106,7 @@ def recent_payload(user_id: str, cached: Optional[CachedAnalysis], limit: int = 
     # that scrolled off months ago still opens the judgements that were stored for it
     idx_of: Dict[Tuple[Tuple[str, str, str], str], str] = {}
     shown: Dict[Tuple[str, str, str], Tuple[str, str]] = {}      # title and level as played, for what the chart database lacks: Utage
-    for (chart_key, when), idx in judged_marks(user_id).items():
+    for (chart_key, when), idx in ({} if server else judged_marks(user_id)).items():       # judgement pages are maimai DX NET's
         parts = chart_key.split("|")
         if len(parts) == 3:
             idx_of[((parts[0], parts[1], parts[2]), when)] = idx
@@ -131,7 +133,7 @@ def recent_payload(user_id: str, cached: Optional[CachedAnalysis], limit: int = 
         played_at = str(play["played_at"])
         out.append({
             "position": position + 1, "key": key, "idx": idx_of.get((key, played_at), ""),
-            "title": song.name if song else (ref.title if ref else shown.get(key, ("",))[0] or key[0]),
+            "title": song.shown if song else (ref.title if ref else shown.get(key, ("",))[0] or key[0]),
             "difficulty": key[2], "chart_type": key[1], "level": str(song.level if song else (ref.level if ref else shown.get(key, ("", ""))[1])),
             "constant": round(constant, 1),
             "achievement": achievement, "rank": rank_for(achievement),

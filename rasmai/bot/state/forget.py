@@ -9,7 +9,7 @@ def forget_user(user_id: str) -> None:
 
     The database delete takes what is on disk; these are the copies held while the bot runs: the
     analysis and its pictures, a dashboard build waiting or just finished, a score read in progress,
-    the map data of the last light check, when Mythos last failed them, the minute they were last seen, their Discord name
+    the map data of the last light check, when a private server last failed them, the minute they were last seen, their Discord name
     and avatar on the developer page, and their row in the anonymous statistics. Each is dropped on its own, so one that is missing (a module
     never loaded in this process) does not keep the rest.
 
@@ -25,8 +25,9 @@ def forget_user(user_id: str) -> None:
     def dashboard_builds() -> None:
         from rasmai.web.dashboard import analysis as builds
         with builds._pending_guard:
-            builds._pending.pop(uid, None)
-            builds._finished.pop(uid, None)
+            for held in (builds._pending, builds._finished):
+                for key in [key for key in held if key.split("|")[0] == uid]:
+                    held.pop(key, None)
 
     def score_read() -> None:
         from rasmai.web.dashboard.refresh import refresh_jobs
@@ -41,9 +42,10 @@ def forget_user(user_id: str) -> None:
         from rasmai.bot.builders.results import stored
         stored._fresh_areas.pop(uid, None)
 
-    def mythos_pause() -> None:
+    def server_pause() -> None:
         from rasmai.bot.builders.results import servers
-        servers._failed.pop(uid, None)
+        for key in [key for key in list(servers._failed) if key[0] == uid]:
+            servers._failed.pop(key, None)
 
     def last_seen() -> None:
         from rasmai.storage.db import accounts
@@ -58,7 +60,7 @@ def forget_user(user_id: str) -> None:
         cohort.drop(uid)
 
     steps: List[Callable[[], None]] = [analysis, dashboard_builds, score_read, read_slot, light_check,
-                                       mythos_pause, last_seen, developer_page, statistics]
+                                       server_pause, last_seen, developer_page, statistics]
     for step in steps:
         try:
             step()

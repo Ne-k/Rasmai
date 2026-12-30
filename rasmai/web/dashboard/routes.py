@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Dict, List, Any, Optional
+from typing import Any, Dict, List, Optional, Tuple
 import asyncio
 import json
 import logging
@@ -8,13 +8,15 @@ import re
 
 from rasmai.bot.builders.charts.index import search_titles
 from rasmai.bot.builders.kamaitachi import kamaitachi_file
-from rasmai.security import import_limiter, kamaitachi_limiter, public_reason, refresh_limiter
+from rasmai.scraping.kamaitachi import KamaitachiError
+from rasmai.scraping.private import ServerError
+from rasmai.security import import_limiter, kamaitachi_limiter, public_reason, refresh_limiter, server_limiter
 from rasmai.storage.db import (
-    account_exists, consume_kamaitachi_state, delete_connected_account, delete_form_feedback, get_connected_account, is_discord_id, is_web_id,
-    issue_kamaitachi_state, score_servers, unfollow_kamaitachi,
+    account_exists, consume_kamaitachi_state, delete_connected_account, delete_form_feedback, get_connected_account, get_linked, is_discord_id, is_web_id,
+    LINKED, issue_kamaitachi_state, has_server, score_servers, unfollow_kamaitachi,
 )
 from rasmai.bot.state.prefs import set_speeds
-from rasmai.bot.state.cache import cache_get, forget_analysis
+from rasmai.bot.state.cache import VIEWING, cache_get, forget_analysis
 from rasmai.bot.state.forget import forget_user
 from rasmai.web.dashboard.admin import (account_detail, accounts_payload, admin_payload, guilds_payload,
                                         is_admin, start_update)
@@ -22,7 +24,7 @@ from rasmai.web.dashboard.analysis import analysis_for_user
 from rasmai.web.dashboard.areas import areas_payload
 from rasmai.web.dashboard.auth import start_link
 from rasmai.web.dashboard.lookup import chart_payload, patterns_payload, search_payload, video_payload
-from rasmai.web.dashboard.overview import favorites_payload, overview_payload
+from rasmai.web.dashboard.overview import favorites_payload, overview_payload, server_payload
 from rasmai.web.dashboard.picks import new_charts_payload, picks_payload, practice_payload
 from rasmai.web.dashboard.refresh import refresh_jobs
 from rasmai.web.dashboard.scores import charts_payload, export_payload, play_payload, recent_payload, source_payload
@@ -41,6 +43,9 @@ ANSWERED_WITHOUT_ANALYSIS = ("/internal/me/refresh", "/internal/me/beta", "/inte
                              "/internal/me/viewer", "/internal/me/track", "/internal/me/apps", "/internal/me/admin/control", "/internal/me/source")
 # opened as a plain link: the browser cannot be told to come back, so these wait out the queue
 DOWNLOADS = ("/internal/me/export", "/internal/me/kamaitachi", "/internal/me/image")
+# what can be asked of one private server, with `server` in the query; every other read is about the account itself
+PER_SERVER = ("/internal/me/server", "/internal/me/charts", "/internal/me/picks", "/internal/me/new", "/internal/me/practice", "/internal/me/recent",
+              "/internal/me/search", "/internal/me/plates", "/internal/me/patterns", "/internal/me/video", "/internal/me/chart", "/internal/me/image")
 READS_SNAPSHOT = ("/internal/me", "/internal/me/", "/internal/me/areas")
 # every write handle_post answers; one missing here is refused as not found before its branch is reached,
 # which is how beta feedback went unanswered while the site forwarded it
@@ -49,7 +54,7 @@ WRITES = ("/internal/me/refresh", "/internal/me/unlink", "/internal/me/import", 
           "/internal/me/kamaitachi/connect", "/internal/me/kamaitachi/unfollow", "/internal/me/kamaitachi/sources", "/internal/me/settings",
           "/internal/me/apps", "/internal/me/apps/update", "/internal/me/apps/secret", "/internal/me/apps/review", "/internal/me/apps/delete", "/internal/me/apps/icon",
           "/internal/me/admin/control", "/internal/me/favorites", "/internal/me/favorites/change",
-          "/internal/me/friends")
+          "/internal/me/friends", "/internal/me/server")
 
 
 def handle_get(handler: Any, path: str, query: Dict[str, List[str]], user: Dict[str, Any]) -> bool:
@@ -65,6 +70,19 @@ def handle_get(handler: Any, path: str, query: Dict[str, List[str]], user: Dict[
     :type user: Dict[str, Any]
     :rtype: bool
     """
+    server = (query.get("server") or [""])[0] if path in PER_SERVER else ""
+    if (server or path == "/internal/me/server") and not has_server(user["id"], server):
+        handler._send_json(404, {"ok": False, "error": "no_server"})
+        return True
+    # for this request alone: the thread goes on to answer others on the same connection
+    viewing = VIEWING.set(server)
+    try:
+        return _answer(handler, path, query, user, server)
+    finally:
+        VIEWING.reset(viewing)
+
+
+def _answer(handler: Any, path: str, query: Dict[str, List[str]], user: Dict[str, Any], server: str) -> bool:
     # Whether the analysis is ready is settled before the account is read: while a crowd queues,
     # most asks are answered "come back", and reading and unpacking the account first was a
     # millisecond and a half of the interpreter per ask, which starved the thread taking connections.
@@ -117,10 +135,13 @@ def handle_get(handler: Any, path: str, query: Dict[str, List[str]], user: Dict[
             return True
         handler._send_json(200, {**admin_payload(), "accounts_list": accounts_payload(), "guilds_list": guilds_payload()})
         return True
-    if account is None:
+    if account is None and not server:
         handler._send_json(404, {"ok": False, "error": "not_linked"})
         return True
 
+    if path == "/internal/me/server":
+        handler._send_json(200, server_payload(user, account, cached, server))
+        return True
     if path == "/internal/me/source":
         handler._send_json(200, source_payload(user["id"], (query.get("server") or [""])[0]))
         return True
@@ -148,7 +169,7 @@ def handle_get(handler: Any, path: str, query: Dict[str, List[str]], user: Dict[
         handler._send_json(200, practice_payload(cached, (query.get("trait") or [""])[0][:80]))
         return True
     if path == "/internal/me/recent":
-        handler._send_json(200, {"plays": recent_payload(user["id"], cached)})
+        handler._send_json(200, {"plays": recent_payload(user["id"], cached, server=server or None)})
         return True
     if path == "/internal/me/play":
         idx = (query.get("idx") or [""])[0][:64].strip()
@@ -237,10 +258,11 @@ def handle_get(handler: Any, path: str, query: Dict[str, List[str]], user: Dict[
     if path == "/internal/me/image":
         # the same picture the matching command attaches, drawn by the same builder
         from rasmai.web.dashboard.files import image_export
-        if cached is None:
+        kind = (query.get("kind") or [""])[0].strip()
+        if cached is None or (server and kind == "progress"):       # rating over time is kept for the official rating alone
             handler._send_json(404, {"ok": False, "error": "no_snapshot"})
             return True
-        image_export(handler, cached, (query.get("kind") or [""])[0].strip())
+        image_export(handler, cached, kind)
         return True
 
     if path == "/internal/me/export":
@@ -268,6 +290,36 @@ def handle_get(handler: Any, path: str, query: Dict[str, List[str]], user: Dict[
         handler.wfile.write(body)
         return True
     return False
+
+
+def _read_server(user_id: str, server: Any) -> Tuple[int, Dict[str, Any]]:
+    """Read one private server's scores again: from the server where it is linked, else through the Kamaitachi profile that brings them.
+
+    :param user_id: The signed-in person's id.
+    :type user_id: str
+    :param server: The server's name, as the page sent it.
+    :type server: Any
+    :returns: The status and body to answer with; ``changed`` when a best went up, so the page knows to load its scores again.
+    :rtype: Tuple[int, Dict[str, Any]]
+    """
+    from rasmai.bot.builders.results.servers import read_linked_server
+    if not isinstance(server, str) or not has_server(user_id, server):
+        return 404, {"ok": False, "error": "no_server"}
+    linked = server in LINKED and (get_linked(user_id, server) or {}).get("linked")
+    if not linked and not (get_connected_account(user_id, False) or {}).get("kamaitachi"):
+        return 409, {"ok": False, "error": "relink"}
+    if not (server_limiter if linked else kamaitachi_limiter).allow(user_id):
+        return 429, {"ok": False, "error": "rate_limited"}
+    try:
+        if linked:
+            return 200, {"ok": True, "changed": read_linked_server(user_id, server)["bests"] > 0}
+        kamaitachi_account(user_id)
+        return 200, {"ok": True, "changed": True}
+    except (ServerError, KamaitachiError) as error:
+        # only a linked server's own view says it has to be linked again
+        return (409, {"ok": False, "error": "relink"}) if linked and error.kind == "relink" else (502, {"ok": False, "error": "unread"})
+    except TimeoutError:
+        return 502, {"ok": False, "error": "unread"}
 
 
 def handle_post(handler: Any, path: str, user: Dict[str, Any], payload: Optional[Dict[str, Any]] = None) -> bool:
@@ -336,6 +388,10 @@ def handle_post(handler: Any, path: str, user: Dict[str, Any], payload: Optional
             handler._send_json(404, {"ok": False, "error": "not_found"})
             return True
         handler._send_json(200, {"ok": True, "url": authorize_url(issue_kamaitachi_state(user["id"]))})
+        return True
+    if path == "/internal/me/server":
+        # before the linked-account check: somebody with only a private server has scores to read too
+        handler._send_json(*_read_server(user["id"], (payload or {}).get("server")))
         return True
     account = get_connected_account(user["id"])
     if account is None:

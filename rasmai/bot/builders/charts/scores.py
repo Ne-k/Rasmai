@@ -41,7 +41,7 @@ def dxscore_rows(cached: CachedAnalysis) -> Tuple[Dict[int, int], List[Dict[str,
         if stars < 5:
             threshold = next(t for t, count in STAR_STEPS if count == stars + 1)
             rows.append({
-                "title": song.name, "difficulty": key[2], "chart_type": key[1], "level": song.level,
+                "title": song.shown, "difficulty": key[2], "chart_type": key[1], "level": song.level,
                 "constant": float(song.difficulty or 0),
                 "dx": dx, "max_dx": max_dx, "ratio": ratio, "stars": stars,
                 "short": max(1, math.ceil(threshold * max_dx) - dx), "cover": song.cover_url or ref.cover,
@@ -98,7 +98,7 @@ def score_entry(cached: CachedAnalysis, key: Tuple[str, str, str], song: Any, ra
     """One of the player's scores as the images and lists take it."""
     ref = cached.analyzer.chart_index.get(key, song.level)
     return {
-        "title": song.name, "difficulty": key[2], "chart_type": key[1], "level": song.level,
+        "title": song.shown, "difficulty": key[2], "chart_type": key[1], "level": song.level,
         "constant": float(song.difficulty or 0), "accuracy": float(song.accuracy or 0),
         "rank": song.current_rank or rank_for(float(song.accuracy or 0)), "rating": rating,
         "fc": song.fc_status, "fs": song.fs_status, "cover": song.cover_url or (ref.cover if ref else ""),

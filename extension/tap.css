@@ -2,12 +2,12 @@
 .tap { flex: none; width: 30px; height: 30px; margin-block: -5px; overflow: visible; color: #0074e0; fill: currentColor; }
 .tap .band { fill: #0053a6; }
 .tap .slot { fill: #fff; }
-.tap .wave { --lag: calc(.32s + var(--n) * .09s); transform-origin: 78px 52px; animation: wave .4s var(--lag) cubic-bezier(.2, 1.6, .4, 1) both; }
+.tap .wave { --lag: calc(.32s + var(--n) * .09s); transform-origin: 78px 52px; animation: wave .4s var(--lag) cubic-bezier(.2, 0, 0, 1) both; }
 .tap .arc { fill: none; stroke: currentColor; stroke-width: 9; }
 .tap .card { transform-origin: 30px 118px; animation: tap .5s ease-out both; }
-body:has([aria-busy="true"]) .tap .wave { animation: wave .4s var(--lag) cubic-bezier(.2, 1.6, .4, 1) both, ripple 1.1s calc(var(--n) * .16s) ease-in-out infinite; }
+body:has([aria-busy="true"]) .tap .wave { animation: wave .4s var(--lag) cubic-bezier(.2, 0, 0, 1) both, ripple 1.1s calc(var(--n) * .16s) ease-in-out infinite; }
 [data-state="sent"] .tap .card { animation: tap .5s ease-out both, again .5s ease-out; }
-[data-state="sent"] .tap .wave { color: var(--done); transition: color .2s var(--lag); }
+[data-state="sent"] .tap .wave { color: var(--lit); transition: color .2s var(--lag); }
 @keyframes tap { from { opacity: 0; transform: translate(-14px, 26px) rotate(-14deg); } 60% { opacity: 1; transform: translate(3px, -7px) rotate(3deg); } }
 @keyframes again { 45% { transform: translate(4px, -9px) rotate(4deg); } }
 @keyframes wave { from { opacity: 0; transform: scale(.4); } }

@@ -41,7 +41,7 @@ def level_rows(cached: CachedAnalysis, level: str, sort: str) -> List[Dict[str, 
             continue
         ref = a.chart_index.get(key)
         rows.append({
-            "title": song.name, "difficulty": key[2], "chart_type": key[1], "level": level,
+            "title": song.shown, "difficulty": key[2], "chart_type": key[1], "level": level,
             "constant": float(song.difficulty or (ref.constant if ref else 0)),
             "accuracy": float(song.accuracy or 0), "rank": song.current_rank or rank_for(float(song.accuracy or 0)),
             "rating": int(song.rating or 0), "fc": song.fc_status, "fs": song.fs_status, "unplayed": False,

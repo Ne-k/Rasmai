@@ -1,6 +1,6 @@
 # Rasmai
 
-> Rasmai is a free, fan-made Discord bot and web dashboard for the arcade rhythm game maimai DX. It reads a player's scores from maimai DX NET, SEGA's official score site, and tells them which charts to play to raise their rating, worked out from how that player actually scores.
+> Rasmai is a free, fan-made Discord bot and web dashboard for the arcade rhythm game maimai DX. It reads a player's scores from maimai DX NET, SEGA's official score site, and from Kamaitachi, Mythos and Missless, and keeps them in one place: best 50, rating history, strong and weak patterns, and which charts to play next, worked out from how that player actually scores.
 
 Site: https://rasmai.lol. Source code: https://github.com/Ne-k/Rasmai (public). Rasmai is not made by or affiliated with SEGA.
 
@@ -31,14 +31,14 @@ Site: https://rasmai.lol. Source code: https://github.com/Ne-k/Rasmai (public). 
 - It ranks charts by the rating a run would actually add after the best 50 is recounted, with the odds for one run, and it learns from each player's own plays. A table of chart constants gives everyone the same answer.
 - It plans: a route to the next rating milestone, or how to spend tonight's credits.
 - It works where maimai players already talk, in Discord servers, DMs and group DMs, and as a user install that follows the player anywhere. The dashboard covers the same ground in a browser.
-- It supports International and Japan accounts, and players whose scores are on Kamaitachi.
-- It is careful with accounts. An International account links without giving Rasmai its password. A Japan account's sign-in is stored encrypted. Player data goes only to SEGA's maimai DX NET sites and, for accounts linked through it, Kamaitachi. `/delete-account` removes everything Rasmai stores about a player.
+- It supports International and Japan accounts, players whose scores are on Kamaitachi, and the private servers Mythos and Missless. Scores from a private server stay out of the player's official rating and best 50.
+- It is careful with accounts. An International account links without giving Rasmai its password. A Japan account's sign-in is stored encrypted. Player data goes only to SEGA's maimai DX NET sites and, for players who link them, Kamaitachi, Mythos and Missless. `/delete-account` removes everything Rasmai stores about a player.
 - It is free, its source is public, and the method behind the predictions is published.
 
 ## Getting started
 
 - [Add Rasmai to Discord](https://rasmai.lol/invite): add it to a server or to your own account.
-- [Link your maimai account](https://rasmai.lol/link/): run `/login` in Discord and follow the private link it gives. An International account links in about a minute with the Aime sign-in helper extension, or by pasting a cookie. Japan accounts sign in with a SEGA ID (`/login region:Japan`). Kamaitachi players approve Rasmai on Kamaitachi (`/login region:Kamaitachi`).
+- [Link your maimai account](https://rasmai.lol/link/): run `/login` in Discord and follow the private link it gives. An International account links in about a minute with the Aime sign-in helper extension, or by pasting a cookie. Japan accounts sign in with a SEGA ID (`/login region:Japan`). Kamaitachi players approve Rasmai on Kamaitachi (`/login region:Kamaitachi`). Mythos links with a card's access code (`/login region:Mythos`) and Missless with the extension or a pasted sign-in (`/login region:Missless`).
 - [Aime sign-in helper](https://rasmai.lol/extension/): the browser extension for Chrome, Edge and Firefox that hands the maimai sign-in to Rasmai. On iPhone and iPad it runs in Gear Browser.
 - [Every command](https://rasmai.lol/commands/), with the maimai terms explained.
 - [Dashboard](https://rasmai.lol/me/)
@@ -52,7 +52,7 @@ Site: https://rasmai.lol. Source code: https://github.com/Ne-k/Rasmai (public). 
 
 ## For developers
 
-- [Rasmai for developers](https://developers.rasmai.lol/): Rasmai is an OAuth 2.0 provider for a player's maimai DX sign-in. An app asks for it, the player approves in the browser extension, and the app gets it.
+- [Rasmai for developers](https://developers.rasmai.lol/): Rasmai is an OAuth 2.0 provider for a player's maimai DX or Missless sign-in. An app asks for one, the player approves in the browser extension, and the app gets it.
 - [Developer docs](https://developers.rasmai.lol/docs/)
 
 ## Limits

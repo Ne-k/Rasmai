@@ -260,7 +260,7 @@ class DeleteAccountView(OwnerOnlyLayout):
         super().__init__(owner_id, timeout=120)
         self.said = discord.ui.TextDisplay(
             "### Delete your maimai account?\nThis removes the stored session, your profile, scores, play history, "
-            "judgement pages, areas and settings, and a linked Mythos account with them. It cannot be undone.")
+            "judgement pages, areas and settings, and any linked Mythos or Missless account with them. It cannot be undone.")
         confirm = discord.ui.Button(label="Disconnect", style=discord.ButtonStyle.danger)
         confirm.callback = self._confirm
         cancel = discord.ui.Button(label="Keep it", style=discord.ButtonStyle.secondary)

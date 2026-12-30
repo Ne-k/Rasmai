@@ -929,6 +929,14 @@ def _rolls_fit_the_frame():
             left = re.search(r'an-split" style="--left:(\d+)px', page)
             if left and not 0 < int(left[1]) < 2296:
                 problems.append(f"/analyze with {picks} picks and {steps} steps gives the picks {left[1]}px beside the road")
+    if a.plan and a.plan.steps:
+        step = a.plan.steps[0]
+        fresh = dataclasses.replace(step, option=dataclasses.replace(step.option, current_rank="-", is_unplayed=True))
+        page = generate_poster_html([], "p", 14000, 0, 0, 0, plan=dataclasses.replace(a.plan, steps=[fresh] * 20))
+        if "first 16 of 20 steps" not in page:
+            problems.append("a road longer than the 16 steps drawn does not say so")
+        if 'class="mk mk-rank_low"' in page or 'class="an-to"' in page:
+            problems.append("a chart never played shows a rank it has now")
     return problems[:8]
 
 
@@ -2944,6 +2952,13 @@ def _chart_friends():
             problems.append("the button for the next friends is missing, or stays once all are read")
         if "Rock &amp; Roll &lt;Live&gt;" not in drawn[0] or drawn[0].count('class="you"') != 1 or "<@1>" in drawn[1]:
             problems.append("the image lost the player's own row, or shows a title or name unescaped")
+        looked, friends.cache_get = friends.cache_get, lambda _user: types.SimpleNamespace(analyzer=types.SimpleNamespace(player=types.SimpleNamespace(avatar_base64="QVZBVEFS")))
+        try:
+            asyncio.run(friends.build_chart_friends(1, ref.title, ref, both))
+        finally:
+            friends.cache_get = looked
+        if "QVZBVEFS" not in drawn[-1]:
+            problems.append("the image leaves the player's avatar out")
         button = (ROOT / "rasmai/bot/builders/charts/views.py").read_text(encoding="utf-8").split("def _friends")[1].split("def ")[1]
         if "ephemeral=True" not in button:
             problems.append("friends' scores on a chart are posted where the channel can read them")

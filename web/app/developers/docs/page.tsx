@@ -6,7 +6,7 @@ export default async function GettingStarted() {
     <>
       <h1>Getting started</h1>
       <p className="dp-lede">
-        Rasmai is an OAuth 2.0 provider for one thing: a player&apos;s maimai DX sign-in. Your app sends the player to Rasmai, they
+        Rasmai is an OAuth 2.0 provider for a player&apos;s maimai DX or Missless sign-in. Your app sends the player to Rasmai, they
         approve it in the Aime sign-in helper extension, and your app gets the sign-in.
       </p>
 
@@ -22,6 +22,21 @@ export default async function GettingStarted() {
       <p>
         The player needs the Aime sign-in helper, which runs in Chrome, Edge and Firefox on a computer, in Firefox on Android,
         and in Gear Browser on iPhone and iPad. Safari cannot run it.
+      </p>
+
+      <h2 id="scopes">maimai DX or Missless</h2>
+      <p>The <code>scope</code> you send picks which sign-in the player is asked for. The rest of the flow is the same.</p>
+      <Table
+        label="Scopes"
+        head={["Scope", "What your app gets"]}
+        rows={[
+          ["maimai:clal", "The player's sign-in for maimai DX NET (International)."],
+          ["missless:session", <>The player&apos;s sign-in for the private server Missless. They need version 1.2.0 or newer of the extension; Rasmai&apos;s page asks them to update an older one.</>],
+        ]}
+      />
+      <p>
+        One request asks for one of them. If you want both, send the player through twice. Both work in an{" "}
+        <a href={`${base}/docs/oauth2/#no-website`}>app with no website</a> too.
       </p>
 
       <h2 id="quick-start">Quick start</h2>
@@ -40,11 +55,13 @@ export default async function GettingStarted() {
       </p>
       <p>
         The page below runs the whole flow in a browser so you can try it. In a real app, do the token exchange and{" "}
-        <code>userinfo</code> on your server, so the sign-in never reaches a browser.
+        <code>userinfo</code> on your server, so the sign-in never reaches a browser. For Missless, change <code>SCOPE</code> to{" "}
+        <code>missless:session</code>.
       </p>
       <Code>{`const CLIENT_ID = "<client ID>";
 const REDIRECT = "http://localhost:8080/callback";
 const AUTH = "${site}/oauth";
+const SCOPE = "maimai:clal";
 const b64url = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes)))
   .replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/, "");
 
@@ -54,7 +71,7 @@ async function start() {
   const state = b64url(crypto.getRandomValues(new Uint8Array(16)));
   sessionStorage.setItem("oauth", JSON.stringify({ verifier, state }));
   location.href = \`\${AUTH}/authorize?\` + new URLSearchParams({
-    response_type: "code", client_id: CLIENT_ID, redirect_uri: REDIRECT, scope: "maimai:clal",
+    response_type: "code", client_id: CLIENT_ID, redirect_uri: REDIRECT, scope: SCOPE,
     state, code_challenge: challenge, code_challenge_method: "S256",
   });
 }
@@ -72,7 +89,7 @@ async function finish() {
   }).then((response) => response.json());
   if (!token.access_token) throw new Error(token.error_description ?? token.error);
   const answer = await fetch(\`\${AUTH}/userinfo\`, { headers: { Authorization: \`Bearer \${token.access_token}\` } });
-  return answer.json(); // { sub, maimai_clal, maimai_clal_expires_at }
+  return answer.json(); // { sub, maimai_clal, maimai_clal_expires_at }, or missless_session and missless_session_expires_at
 }`}</Code>
 
       <h2 id="limits">Limits</h2>
