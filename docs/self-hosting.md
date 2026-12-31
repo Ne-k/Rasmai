@@ -13,7 +13,7 @@ You need a Discord application with a bot token. In the Developer Portal, turn o
 
 Two containers from one Dockerfile, `bot` and `web`, run with rootless Podman. A third, [Anubis](https://github.com/TecharoHQ/anubis), stands in front of the site and is the only one published, on `127.0.0.1:8765` of the host. Put your https in front of it (Cloudflare tunnel, Caddy, nginx).
 
-Anubis has a browser solve a short proof of work before a sign-in, an account link page or the feedback form, and remembers it for a week. `anubis.yaml` lists those paths; every other request goes straight to the site. It needs three things from you:
+Anubis has a browser solve a short proof of work before a sign-in, an account link page or the feedback form, and remembers it for a week. `anubis.yaml` lists those paths; every other request goes straight to the site. It reads that file only when it starts, so after a change to it run `podman compose restart anubis`. It needs three things from you:
 
 - `ANUBIS_REDIRECT_DOMAINS` in `.env` set to your own host, or nobody gets past the check
 - an https address, since a browser drops its cookie over plain http

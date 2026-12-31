@@ -1,8 +1,8 @@
-# Anubis' policy (docker-compose.yml mounts it): which requests have to solve a proof of work before they reach the website.
-# Only what a bot could abuse is challenged. Everything matched by no rule goes straight through, so link previews, search engines,
-# the extension, other apps' OAuth calls and the status page never meet it. The site checks for the pass itself on the same
-# paths (passedCheck in web/lib/http.ts), and web/scripts/signin.test.mjs fails when the two lists differ.
 bots:
+  # Only what a bot could abuse is challenged. A request no rule matches goes straight through, so link previews, search engines,
+  # the extension, other apps' OAuth calls and the status page never meet it. The site checks for the pass itself on the same
+  # paths (passedCheck in web/lib/http.ts), and web/scripts/signin.test.mjs fails when the two lists differ.
+
   # the form's page may be indexed and previewed; its answers are posted to /api/feedback, which these are not let past
   - name: feedback-previews
     action: ALLOW

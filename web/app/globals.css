@@ -187,8 +187,6 @@ h1 em { font-style: normal; }
 .button:focus-visible { outline: 3px solid var(--cyan-edge); outline-offset: 3px; }
 .button:disabled { opacity: .5; cursor: not-allowed; }
 .button.ghost { box-shadow: none; }
-.button.bookmarklet { cursor: grab; }
-.button.bookmarklet.dragging, .button.bookmarklet:active { cursor: grabbing; }
 .hint { font-size: 13.5px; color: var(--muted); margin: 0; text-wrap: pretty; }
 .hint.ok { color: var(--ok); font-weight: 500; }
 .hint.bad { color: var(--link); font-weight: 500; margin-top: 8px; }

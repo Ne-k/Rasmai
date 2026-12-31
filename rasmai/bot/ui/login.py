@@ -3,6 +3,7 @@ from typing import Awaitable, Callable, Dict, Optional, Tuple
 import asyncio
 import logging
 
+import aiohttp
 import discord
 
 from rasmai.bot.ui import cards
@@ -95,7 +96,11 @@ async def send_login_card(interaction: discord.Interaction, region: str = "intl"
     return view
 
 
-async def dm_login_card(bot: discord.Client, user_id: str, region: str, intro: str) -> bool:
+# Discord down or the network gone: it says nothing about the person a message was for
+OUT_OF_REACH = (discord.DiscordServerError, aiohttp.ClientError, OSError)
+
+
+async def dm_login_card(bot: discord.Client, user_id: str, region: str, intro: str) -> Optional[bool]:
     """Send the login walkthrough to someone's DMs, for when a background read finds their link dead.
 
     :param bot: The Discord client.
@@ -106,8 +111,8 @@ async def dm_login_card(bot: discord.Client, user_id: str, region: str, intro: s
     :type region: str
     :param intro: The line above the card saying why it arrived.
     :type intro: str
-    :returns: Whether the message could be delivered.
-    :rtype: bool
+    :returns: Whether the message was delivered; None when Discord could not be reached, so another try may work.
+    :rtype: Optional[bool]
     """
     if not is_discord_id(user_id):
         return False          # an account made on the site has no Discord user to message
@@ -116,6 +121,9 @@ async def dm_login_card(bot: discord.Client, user_id: str, region: str, intro: s
         login_info = build_login_session_payload(user_id, region, f"{user.name} on Discord")
         view = LoginView(int(user_id), login_info["connectUrl"], region, build_login_walkthrough_pages(region, login_info), intro)
         message = await user.send(view=view)
+    except OUT_OF_REACH as error:
+        logger.info("login card did not reach Discord for %s: %s", user_id, error)
+        return None
     except (discord.HTTPException, ValueError) as error:
         logger.info("login card could not be sent to %s: %s", user_id, error)
         return False

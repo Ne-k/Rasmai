@@ -107,6 +107,9 @@ function Connect() {
   return info.method === "segaid" ? <JapanConnect info={info} code={code} user={user} onExpired={onExpired} /> : <CookieConnect info={info} code={code} user={user} onExpired={onExpired} way={way} />;
 }
 
+/** The answer to a request from this page. Anubis sends its own page, with a 200, once the check has run out: only a reload passes it again. */
+const answerOf = (r: Response) => r.json().catch(() => (r.ok ? { kind: "verify" } : {}));
+
 /** What a sign-in refusal from the bot says on this page, where the login link is still good. */
 function useProblemCopy() {
   const t = useTranslations("flow");
@@ -176,7 +179,7 @@ function CookieConnect({ info, code, user, onExpired, way = "" }: { info: Connec
         headers: { "Content-Type": "application/json", Accept: "application/json" },
         body: JSON.stringify({ code, user, region: "intl", token }),
       });
-      const data = await r.json().catch(() => ({}));
+      const data = await answerOf(r);
       if (!r.ok || !data.ok) {
         if (data.kind === "expired" || data.kind === "invalid_user") {
           onExpired();
@@ -210,7 +213,7 @@ function CookieConnect({ info, code, user, onExpired, way = "" }: { info: Connec
         headers: { "Content-Type": "application/json", Accept: "application/json" },
         body: JSON.stringify({ code, user }),
       });
-      const data = await r.json().catch(() => ({}));
+      const data = await answerOf(r);
       if (r.ok && data.ok && typeof data.link === "string") {
         window.location.assign(data.link);
         return;
@@ -442,7 +445,7 @@ function JapanConnect({
         headers: { "Content-Type": "application/json", Accept: "application/json" },
         body: JSON.stringify({ code, user, region: "jp", segaId, password, aime }),
       });
-      const data = await r.json().catch(() => ({}));
+      const data = await answerOf(r);
       if (!r.ok || !data.ok) {
         if (data.kind === "expired" || data.kind === "invalid_user") {
           onExpired();

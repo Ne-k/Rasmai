@@ -626,6 +626,9 @@ def _seam_addresses():
 
 @check("the bot's side of the website answers, and refuses anyone without the shared secret")
 def _seam_live():
+    import pathlib
+    import sqlite3
+    import tempfile
     import json as jsonlib
     import urllib.error
     import urllib.request
@@ -662,6 +665,16 @@ def _seam_live():
         status, _ = ask("/health", secret=False)
         if status != 200:
             problems.append(f"/health answered {status} without a secret; the container check reads it")
+        # opening a database reads nothing, so one that has gone bad only shows when it is read
+        bad = pathlib.Path(tempfile.mkdtemp()) / "bad.sqlite3"
+        bad.write_bytes(b"not a database" * 100)
+        opened, web_server.get_database_connection = web_server.get_database_connection, lambda: sqlite3.connect(bad)
+        try:
+            status, _ = ask("/health", secret=False)
+        finally:
+            web_server.get_database_connection = opened
+        if status != 503:
+            problems.append(f"/health answered {status} with a database that cannot be read")
 
         # the two the site polls for every visitor, signed in or not
         for path in ("/internal/notice", "/internal/servers"):
