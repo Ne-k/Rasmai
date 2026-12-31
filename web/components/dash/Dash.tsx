@@ -69,7 +69,6 @@ export function Dash() {
   const [setup, setSetup] = useState(false);
   const [oauth, setOauth] = useState(true);
   const [google, setGoogle] = useState(false);
-  const [turnstile, setTurnstile] = useState("");
   const [error, setError] = useState("");
   // back from approving Rasmai on Kamaitachi, which may be in a browser that never signed in here
   const [connected, setConnected] = useState(false);
@@ -117,7 +116,6 @@ export function Dash() {
           setSignedOut(true);
           setOauth(Boolean(e.body?.oauth));
           setGoogle(Boolean(e.body?.google));
-          setTurnstile(String(e.body?.turnstile ?? ""));
         } else setError(e.message);
       });
   }, []);
@@ -137,7 +135,6 @@ export function Dash() {
       setSignedOut(true);
       if ("oauth" in body) setOauth(Boolean(body.oauth));
       if ("google" in body) setGoogle(Boolean(body.google));
-      if ("turnstile" in body) setTurnstile(String(body.turnstile ?? ""));
     };
     window.addEventListener(SIGNED_OUT_EVENT, onSignedOut);
     return () => window.removeEventListener(SIGNED_OUT_EVENT, onSignedOut);
@@ -369,7 +366,7 @@ export function Dash() {
   if (signedOut) {
     return (
       <Frame>
-        <SignInGate oauth={oauth} google={google} turnstile={turnstile} error={error} onError={setError} notice={connected ? kamai("connectedSignedOut") : ""} />
+        <SignInGate oauth={oauth} google={google} error={error} notice={connected ? kamai("connectedSignedOut") : ""} />
       </Frame>
     );
   }

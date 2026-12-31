@@ -18,7 +18,7 @@ from rasmai.config import get_public_base_url
 from rasmai.scraping import missless
 from rasmai.scraping.private import ServerError
 from rasmai.security import _hash_code, create_opaque_user_id, decode_opaque_user_id, decrypt_token, encrypt_token, get_master_secret
-from rasmai.storage.db import (MISSLESS, account_exists, is_discord_id, issue_login_code, login_code_name, login_code_verified, peek_login_code, oauth_app_add, oauth_app_delete, oauth_app_get, oauth_app_set, oauth_apps, oauth_code_add, oauth_code_get,
+from rasmai.storage.db import (MISSLESS, account_exists, is_discord_id, issue_login_code, login_code_name, peek_login_code, oauth_app_add, oauth_app_delete, oauth_app_get, oauth_app_set, oauth_apps, oauth_code_add, oauth_code_get,
                                oauth_code_spend, oauth_code_waiting, oauth_icon_get, oauth_icon_set, oauth_purge, oauth_ticket_add, oauth_ticket_get, oauth_token_get,
                                oauth_tokens_drop)
 from rasmai.web.grants import OAUTH_PREFIX, clean_origin, signed
@@ -518,7 +518,7 @@ def rasmai_link(payload: Dict[str, Any]) -> Answer:
 
     It is the login code that is trusted, as it is when the sign-in is pasted: the ticket only carries it to the answer.
 
-    :param payload: ``code`` and ``user`` as the link page holds them, and ``requireVerified`` when the site runs its human check.
+    :param payload: ``code`` and ``user`` as the link page holds them.
     :type payload: Dict[str, Any]
     :rtype: Answer
     """
@@ -532,8 +532,6 @@ def rasmai_link(payload: Dict[str, Any]) -> Answer:
         return 400, {"ok": False, "kind": "expired", "error": "invalid or expired login code"}
     if record[1] == "jp":
         return 400, {"ok": False, "kind": "region", "error": "a Japan account is linked with its SEGA ID"}
-    if payload.get("requireVerified") and not login_code_verified(code):
-        return 403, {"ok": False, "kind": "verify", "error": "complete the check on the connect page first"}
     if rasmai_app()["blocked"]:
         return 403, {"ok": False, "kind": "blocked", "error": "linking with the extension is switched off"}
     return 200, {"ok": True, "link": _own_request(code, user, "maimai:clal")}

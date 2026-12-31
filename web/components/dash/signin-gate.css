@@ -7,7 +7,6 @@
 .sg-new b { color: var(--ink); font-weight: 700; }
 
 .sg-way { display: grid; gap: 12px; max-width: 380px; margin: 0; }
-.signin-gate .sg-way .turnstile { margin: 0 0 4px; max-width: none; }
 /* the mark sits at the left edge and the words in the middle, so the two buttons line up whatever their labels */
 .signin-gate .provider { display: grid; grid-template-columns: 20px 1fr 20px; gap: 10px; width: 100%; margin: 0; padding: 13px 18px; font-size: 16px; }
 /* brand colours, fixed in both themes: Discord's blurple with white, and Google's light button so its G stays on white */

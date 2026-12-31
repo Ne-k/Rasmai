@@ -47,8 +47,45 @@ services:
       options:
         max-size: "20m"
 
-  # the website: pages, Discord sign-in, the Turnstile check, and the API the pages call.
-  # point your https front (Cloudflare tunnel, Caddy, nginx) at 127.0.0.1:8765, the same port the old single container used
+  # what the internet reaches: Anubis passes requests on to the website, and has a browser solve a proof of work before a sign-in,
+  # a link page or the feedback form (anubis.yaml says which paths).
+  # point your https front (Cloudflare tunnel, Caddy, nginx) at 127.0.0.1:8765; it has to send X-Forwarded-For, since Anubis
+  # answers 500 to a request with no public address in it
+  anubis:
+    image: ghcr.io/techarohq/anubis:v1.29.1
+    container_name: rasmai-anubis
+    environment:
+      BIND: ":8923"
+      TARGET: http://web:3000
+      METRICS_BIND: 127.0.0.1:9090      # for its own health check only
+      POLICY_FNAME: /data/cfg/anubis.yaml
+      # the hosts it may send a visitor back to after the check: your site's own, without https://
+      REDIRECT_DOMAINS: ${ANUBIS_REDIRECT_DOMAINS:-rasmai.lol,*.rasmai.lol}
+      # a pass is tied to the browser rather than the address, which changes when a phone leaves Wi-Fi
+      JWT_RESTRICTION_HEADER: User-Agent
+      # each of its log lines holds the visitor's address, which the privacy page says is never written to disk
+      SLOG_LEVEL: ERROR+4
+    volumes:
+      - ./anubis.yaml:/data/cfg/anubis.yaml:ro
+    ports:
+      - "127.0.0.1:8765:8923"
+    depends_on:
+      - web
+    healthcheck:
+      test: ["CMD", "anubis", "--healthcheck"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: always
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+
+  # the website: pages, Discord sign-in, and the API the pages call. Reached through Anubis, never published itself
   web:
     image: ghcr.io/ne-k/rasmai-web:latest
     build:
@@ -60,6 +97,8 @@ services:
     environment:
       MAIMAI_PUBLIC_URL: ${MAIMAI_PUBLIC_URL:-https://rasmai.lol}
       MAIMAI_BEHIND_CLOUDFLARE: ${MAIMAI_BEHIND_CLOUDFLARE:-}
+      # sign-ins, link pages and the feedback form are refused unless Anubis says the check was passed
+      MAIMAI_BEHIND_ANUBIS: "true"
       # signs the session cookies; unset, every restart would sign everyone out, so compose refuses to start without it
       RASMAI_SESSION_SECRET: ${RASMAI_SESSION_SECRET:?set RASMAI_SESSION_SECRET in .env (openssl rand -hex 32)}
       DISCORD_CLIENT_ID: ${DISCORD_CLIENT_ID:-}
@@ -68,14 +107,10 @@ services:
       DISCORD_SUPPORT_INVITE: ${DISCORD_SUPPORT_INVITE:-}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
-      CF_KEY: ${CF_KEY:-}
-      CF_SECRET: ${CF_SECRET:-}
       STATUSPAGE_TOKEN: ${STATUSPAGE_TOKEN:-}
       MAIMAI_INTERNAL_URL: http://bot:8765
       # must match the bot's; the same required check, so neither half starts with it unset
       RASMAI_INTERNAL_SECRET: ${RASMAI_INTERNAL_SECRET:?set RASMAI_INTERNAL_SECRET in .env (openssl rand -hex 32)}
-    ports:
-      - "127.0.0.1:8765:3000"
     depends_on:
       - bot
     init: true

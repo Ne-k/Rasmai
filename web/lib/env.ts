@@ -1,3 +1,4 @@
+const on = (value: string | undefined) => ["1", "true", "yes"].includes((value ?? "").trim().toLowerCase());
 const trim = (value: string | undefined, fallback = "") => (value ?? fallback).trim().replace(/\/+$/, "");
 
 /** Runtime configuration, read from the environment on every call so the standalone server picks up .env as deployed. */
@@ -12,12 +13,10 @@ export const env = {
   googleClientSecret: () => (process.env.GOOGLE_CLIENT_SECRET ?? "").trim(),
   botInvite: () => (process.env.DISCORD_BOT_INVITE ?? "").trim(),
   supportInvite: () => (process.env.DISCORD_SUPPORT_INVITE ?? "").trim() || "https://discord.gg/EhfdWeK8Aq",
-  turnstileSiteKey: () => (process.env.CF_KEY ?? "").trim(),
-  turnstileSecret: () => (process.env.CF_SECRET ?? "").trim(),
-  behindCloudflare: () => ["1", "true", "yes"].includes((process.env.MAIMAI_BEHIND_CLOUDFLARE ?? "").trim().toLowerCase()),
+  behindCloudflare: () => on(process.env.MAIMAI_BEHIND_CLOUDFLARE),
+  behindAnubis: () => on(process.env.MAIMAI_BEHIND_ANUBIS),
 };
 
 export const oauthReady = () => Boolean(env.discordClientId() && env.discordClientSecret());
 export const googleReady = () => Boolean(env.googleClientId() && env.googleClientSecret());
-export const turnstileReady = () => Boolean(env.turnstileSiteKey() && env.turnstileSecret());
 export const isSecure = () => env.publicUrl().startsWith("https://");

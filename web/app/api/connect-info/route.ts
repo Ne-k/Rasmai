@@ -1,25 +1,15 @@
-import { env, turnstileReady } from "@/lib/env";
-import { clientKey, json } from "@/lib/http";
-import { internal, passthroughJson, unavailable } from "@/lib/internal";
+import { clientKey, json, passedCheck } from "@/lib/http";
+import { internal, passthrough, unavailable } from "@/lib/internal";
 import { apiLimiter } from "@/lib/limiter";
 
-/** What the connect page needs. The gateway link waits until the human check has passed. */
+/** What the connect page needs. The gateway link is only for someone who passed the human check. */
 export async function GET(request: Request) {
   if (!apiLimiter.allow(clientKey(request))) return json(429, { ok: false, kind: "rate_limited" });
+  if (!passedCheck(request)) return json(403, { ok: false, kind: "verify" });
   const query = new URL(request.url).searchParams;
-  let upstream: Response;
   try {
-    upstream = await internal("/internal/connect-info", { query });
+    return passthrough(await internal("/internal/connect-info", { query }));
   } catch {
     return unavailable();
   }
-  if (!upstream.ok) return passthroughJson(upstream);
-  const info = (await upstream.json()) as Record<string, unknown>;
-  const gated = turnstileReady() && !info.verified;
-  return json(200, {
-    ...info,
-    loginLink: gated ? "" : info.loginLink,
-    verified: !gated,
-    turnstile: turnstileReady() ? env.turnstileSiteKey() : "",
-  });
 }

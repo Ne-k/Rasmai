@@ -11,7 +11,15 @@ You need a Discord application with a bot token. In the Developer Portal, turn o
 
 ## With Podman
 
-Two containers from one Dockerfile, `bot` and `web`, run with rootless Podman. Only the site is published, on `127.0.0.1:8765` of the host. Put your https in front of it (Cloudflare tunnel, Caddy, nginx).
+Two containers from one Dockerfile, `bot` and `web`, run with rootless Podman. A third, [Anubis](https://github.com/TecharoHQ/anubis), stands in front of the site and is the only one published, on `127.0.0.1:8765` of the host. Put your https in front of it (Cloudflare tunnel, Caddy, nginx).
+
+Anubis has a browser solve a short proof of work before a sign-in, an account link page or the feedback form, and remembers it for a week. `anubis.yaml` lists those paths; every other request goes straight to the site. It needs three things from you:
+
+- `ANUBIS_REDIRECT_DOMAINS` in `.env` set to your own host, or nobody gets past the check
+- an https address, since a browser drops its cookie over plain http
+- `X-Forwarded-For` from whatever is in front. A Cloudflare tunnel and Caddy send it; in nginx add `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`
+
+Opening `127.0.0.1:8765` directly gives an error page, because the request has no public address in it.
 
 On a Mac, Podman runs the containers in a small Linux VM, the machine. You set it up once. Keep the checkout under your home folder, which the machine shares:
 
@@ -47,7 +55,7 @@ podman compose up -d --build
 Pushes to `main` build `ghcr.io/ne-k/rasmai` and `ghcr.io/ne-k/rasmai-web`, so on the server you run:
 
 ```bash
-podman compose pull && podman compose up -d && podman image prune -f
+git pull && podman compose pull && podman compose up -d && podman image prune -f
 ```
 
 The prune drops the images the update replaced, so they don't fill the machine's disk.
@@ -125,7 +133,7 @@ Settings go in `.env`; `.env.example` has the full list. The main ones:
 | `DISCORD_CLIENT_ID` / `DISCORD_CLIENT_SECRET` | Dashboard sign-in. Add `<MAIMAI_PUBLIC_URL>/auth/callback` as a redirect in the portal. |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | The same sign-in with Google. The button is hidden when empty. |
 | `KAMAITACHI_CLIENT_ID` / `KAMAITACHI_CLIENT_SECRET` | Linking a Kamaitachi account. Off when empty. |
-| `CF_KEY` / `CF_SECRET` | Cloudflare Turnstile on both sign-ins. Off when empty. |
+| `ANUBIS_REDIRECT_DOMAINS` | The hosts Anubis may send a visitor back to after its check: your site's own, without `https://`. |
 | `MAIMAI_GUILD_ID` | Your server id, so new commands show up there at once. |
 | `DISCORD_BOT_INVITE` | The install link `/invite` sends people to. |
 | `DISCORD_SUPPORT_INVITE` | The support server link `/support` sends people to. Defaults to the Rasmai server. |

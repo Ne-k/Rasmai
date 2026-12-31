@@ -12,8 +12,8 @@ export default function robots(): MetadataRoute.Robots {
         userAgent: "*",
         allow: "/",
         // a shared profile is for whoever was given the link, the rest is someone's own data or
-        // a sign-in step. None of it should turn up in a search result.
-        disallow: ["/me", "/me/", "/p/", "/connect", "/connected", "/oauth", "/developers", "/link/?", "/api/", "/auth/", "/invite"],
+        // a sign-in step. None of it should turn up in a search result. The last is Anubis' maze for scrapers that ignore this file.
+        disallow: ["/me", "/me/", "/p/", "/connect", "/connected", "/oauth", "/developers", "/link/?", "/api/", "/auth/", "/invite", "/.within.website/"],
       },
       { userAgent: AI_CRAWLERS, allow: "/llms.txt", disallow: "/" },
     ],

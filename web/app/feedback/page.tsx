@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Doc } from "@/components/Doc";
 import { FeedbackForm } from "@/components/FeedbackForm";
-import { env, turnstileReady } from "@/lib/env";
+import { env } from "@/lib/env";
 import { getTranslations } from "next-intl/server";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -16,11 +16,11 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function FeedbackPage() {
   const t = await getTranslations("feedback");
-  // matches the route: with no human check set up in production it takes nothing, so the page does not offer a form
-  const off = !turnstileReady() && process.env.NODE_ENV === "production";
+  // matches the route: with no human check in front of it in production it takes nothing, so the page does not offer a form
+  const off = !env.behindAnubis() && process.env.NODE_ENV === "production";
   return (
     <Doc tag="feedback" title={t.rich("title", { em: (c) => <em>{c}</em> })} intro={t("intro")} dated={false}>
-      {off ? <p>{t("off")}</p> : <FeedbackForm siteKey={turnstileReady() ? env.turnstileSiteKey() : ""} />}
+      {off ? <p>{t("off")}</p> : <FeedbackForm />}
     </Doc>
   );
 }

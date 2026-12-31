@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
 import { registerHooks } from "node:module";
 import test from "node:test";
 
@@ -13,7 +14,8 @@ process.env.RASMAI_SESSION_SECRET = "a secret for the test alone";
 
 const { NextResponse } = await import("next/server");
 const { SESSION_COOKIE, currentUser, sign, verify } = await import("../lib/session.ts");
-const { newFlow, readFlow, withFlow } = await import("../lib/signin.ts");
+const { passedCheck } = await import("../lib/http.ts");
+const { newFlow, readFlow, startSignIn, withFlow } = await import("../lib/signin.ts");
 
 const now = () => Date.now() / 1000;
 const asking = (cookie) => new Request("https://rasmai.lol/me/", { headers: { cookie } });
@@ -43,4 +45,26 @@ test("a sign-in is finished only by the browser, the provider and the state that
   assert.equal(readFlow(asking(cookie), "google", ""), null);
   assert.equal(readFlow(asking(cookie), "discord", flow.state), null);
   assert.equal(readFlow(asking(""), "google", flow.state), null);
+});
+
+test("behind Anubis, only a request that passed its check gets through, and Anubis challenges every path that asks for one", async () => {
+  const asked = (status) => new Request("https://rasmai.lol/auth/discord", { headers: status ? { "x-anubis-status": status } : {} });
+  assert.equal(passedCheck(asked("")), true, "with no Anubis in front there is no check");
+  process.env.MAIMAI_BEHIND_ANUBIS = "true";
+  assert.equal(passedCheck(asked("PASS")), true);
+  for (const status of ["", "CHALLENGE", "pass"]) assert.equal(passedCheck(asked(status)), false, status);
+  const refused = startSignIn(asked(""), "discord", true, () => "https://discord.com/");
+  assert.equal(refused.headers.get("location"), "/me/?error=verify");
+  assert.equal(startSignIn(asked("PASS"), "discord", true, () => "https://discord.com/").headers.get("location"), "https://discord.com/");
+  delete process.env.MAIMAI_BEHIND_ANUBIS;
+
+  const rule = new RegExp(/name: human-check\s+path_regex: (\S+)/.exec(readFileSync(new URL("../../anubis.yaml", import.meta.url), "utf8"))[1]);
+  const app = new URL("../app/", import.meta.url);
+  const guarded = readdirSync(app, { recursive: true })
+    .map((file) => file.replaceAll("\\", "/"))
+    .filter((file) => file.endsWith("route.ts") && /passedCheck\(|startSignIn\(/.test(readFileSync(new URL(file, app), "utf8")))
+    .map((file) => `/${file.replace("/route.ts", "")}`);
+  assert.equal(guarded.length, 6, guarded.join(" "));
+  for (const path of [...guarded, "/connect", "/feedback"]) assert.ok(rule.test(path) && rule.test(`${path}/`), path);
+  for (const path of ["/", "/me/", "/connected/", "/auth/callback", "/auth/google/callback/", "/api/health", "/api/oauth/approve", "/oauth/token", "/p/abc/card.png", "/sitemap.xml"]) assert.ok(!rule.test(path), path);
 });

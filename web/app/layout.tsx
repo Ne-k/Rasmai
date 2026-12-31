@@ -108,6 +108,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             </SignedInProvider>
           </LocaleProvider>
         </Intl>
+        {/* the way into Anubis' maze (anubis.yaml): a browser takes this for a script it cannot run, a careless scraper for a link */}
+        <script type="ignore" dangerouslySetInnerHTML={{ __html: '<a href="/.within.website/x/cmd/anubis/api/honeypot/rasmai/init" rel="nofollow">archive</a>' }} />
       </body>
     </html>
   );

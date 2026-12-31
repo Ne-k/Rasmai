@@ -1,8 +1,6 @@
 "use client";
 
-import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { Turnstile } from "@/components/Turnstile";
 import { InstallHint } from "@/components/Pwa";
 import { Support } from "@/components/Support";
 import { ProviderIcon } from "@/components/ProviderIcon";
@@ -10,13 +8,12 @@ import { Ring } from "@/components/Ring";
 import { RatingPlate } from "./RatingPlate";
 import "./signin-gate.css";
 
-type Props = { oauth: boolean; google: boolean; turnstile: string; error: string; onError: (message: string) => void; notice?: string };
+type Props = { oauth: boolean; google: boolean; error: string; notice?: string };
 
 /** The dashboard for someone who is not signed in: the way in with Discord or Google, which also makes a new account. */
-export function SignInGate({ oauth, google, turnstile, error, onError, notice }: Props) {
+export function SignInGate({ oauth, google, error, notice }: Props) {
   const t = useTranslations("dash");
   const auth = useTranslations("auth");
-  const [human, setHuman] = useState("");
   const providers = [...(oauth ? ["discord" as const] : []), ...(google ? ["google" as const] : [])];
   const label = (p: "discord" | "google") => (p === "discord" ? t("signInDiscord") : auth("signInGoogle"));
   const inner = (p: "discord" | "google") => (
@@ -36,17 +33,7 @@ export function SignInGate({ oauth, google, turnstile, error, onError, notice }:
             <b>{t("gateNew")}</b> {t("gateBot")}
           </p>
         )}
-        {providers.length > 0 && turnstile ? (
-          <form method="post" action={oauth ? "/auth/discord" : "/auth/google"} className="sg-way">
-            <Turnstile siteKey={turnstile} action="dashboard" onToken={setHuman} onError={() => onError(t("turnstileFailed"))} />
-            <input type="hidden" name="cf-turnstile-response" value={human} />
-            {providers.map((p) => (
-              <button key={p} className={`button provider ${p}`} type="submit" formAction={`/auth/${p}`} disabled={!human}>
-                {inner(p)}
-              </button>
-            ))}
-          </form>
-        ) : providers.length > 0 ? (
+        {providers.length > 0 ? (
           <div className="sg-way">
             {providers.map((p) => (
               <a key={p} className={`button provider ${p}`} href={`/auth/${p}`}>

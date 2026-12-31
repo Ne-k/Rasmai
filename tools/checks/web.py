@@ -1223,8 +1223,7 @@ def _oauth():
         own = "/internal/oauth/rasmai"
         refused = [call(own, {"code": code, "user": "nobody"})[1].get("kind"), call(own, {"code": "c" * 32, "user": opaque})[1].get("kind"),
                    call(own, {"code": db.issue_login_code("100000000000000062", "intl"), "user": opaque})[1].get("kind"),
-                   call(own, {"code": db.issue_login_code(player, "jp"), "user": opaque})[1].get("kind"),
-                   call(own, {"code": code, "user": opaque, "requireVerified": True})[1].get("kind")]
+                   call(own, {"code": db.issue_login_code(player, "jp"), "user": opaque})[1].get("kind")]
         code = db.issue_login_code(player, "intl", "  player   on Discord ")
 
         def started():
@@ -1237,7 +1236,7 @@ def _oauth():
         link_page = f"https://rasmai.lol/connect/?{urlencode({'code': code, 'user': opaque})}"
         made_by = stored("SELECT user_id, review, secret_hash != '' FROM oauth_apps WHERE id = ?", oauth.RASMAI_APP)
         at_rest = jsonlib.dumps(stored("SELECT * FROM oauth_tickets WHERE client_id = ?", oauth.RASMAI_APP))
-        if refused != ["invalid_user", "expired", "expired", "region", "verify"] or status != 200 or len(own_ticket) != 32 \
+        if refused != ["invalid_user", "expired", "expired", "region"] or status != 200 or len(own_ticket) != 32 \
                 or (told.get("ok"), told.get("app", {}).get("name"), told.get("app", {}).get("verified"), told.get("for"), told.get("cancel")) != (True, "Rasmai", True, "player on Discord", link_page) \
                 or signed_for.get("for") != "player on Discord" or code in jsonlib.dumps(signed_for) or made_by != [("", "verified", 1)] \
                 or code in at_rest or opaque in at_rest or "enc2:" not in at_rest or call("/internal/me/apps", user=maker)[1].get("apps") != []:
@@ -1261,21 +1260,19 @@ def _oauth():
         web_server.dashboard.refresh_jobs.start = lambda *given, **named: None
         web_server.login_attempt_allowed = lambda client: True
         try:
-            unchecked = call("/internal/oauth/approve", {"ticket": own_ticket, "clal": clal, "requireVerified": True})
             turned_down = call("/internal/oauth/approve", {"ticket": own_ticket, "clal": clal})
             maimai["accepts"] = True
             # a refusal did not spend the request: the same one is approved again
             linked = call("/internal/oauth/approve", {"ticket": own_ticket, "clal": clal})
             account = db.get_connected_account(player) or {}
             again = call("/internal/oauth/approve", {"ticket": own_ticket, "clal": clal})
-            if unchecked != (403, {"ok": False, "error": "Pass the check on your Rasmai link page first."}) \
-                    or turned_down[0] != 401 or "press Approve again" not in turned_down[1].get("error", "") or turned_down[1].get("ok") is not False \
+            if turned_down[0] != 401 or "press Approve again" not in turned_down[1].get("error", "") or turned_down[1].get("ok") is not False \
                     or linked != (200, {"ok": True, "redirect": "https://rasmai.lol/connected/?player=Checker&region=intl&rating=12345"}) \
                     or [clal in token for token in maimai["asked"]] != [True, True] or (account.get("region"), (account.get("officialProfile") or {}).get("name")) != ("intl", "Checker") \
                     or not db.login_code_used(code, player) or again != (401, {"ok": False, "error": "expired"}) \
                     or stored("SELECT COUNT(*) FROM oauth_codes WHERE client_id = ?", oauth.RASMAI_APP) != [(0,)] or clal in jsonlib.dumps(stored("SELECT * FROM oauth_tickets")):
                 problems.append(f"approving this site's own request did not link the account under its login code, a refusal spent the request, or the sign-in was kept: "
-                                f"{unchecked} {turned_down} {linked} {again} {len(maimai['asked'])} {account.get('region')}")
+                                f"{turned_down} {linked} {again} {len(maimai['asked'])} {account.get('region')}")
             # declining ends the request and sends the player back to their link page
             code = db.issue_login_code(player, "intl")
             link_page = f"https://rasmai.lol/connect/?{urlencode({'code': code, 'user': opaque})}"

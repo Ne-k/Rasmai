@@ -1,12 +1,10 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
-import { turnstileReady } from "./env";
-import { clientKey, parseBody, redirect, sameOrigin } from "./http";
+import { clientKey, passedCheck, redirect } from "./http";
 import { isUserId, isWebId } from "./ids";
 import { internal } from "./internal";
 import { clearPendingCookie, pendingCookie, pendingOf, type Pending, type PendingIdentity, type Summary } from "./pending";
 import { SESSION_COOKIE, SESSION_TTL, STATE_COOKIE, STATE_TTL, cookieHeader, currentUser, readCookies, sign, verify, type DiscordUser } from "./session";
-import { verifyTurnstile } from "./turnstile";
 
 export type Provider = "discord" | "google";
 
@@ -51,34 +49,14 @@ export function back(error = ""): NextResponse {
   return response;
 }
 
-function begin(provider: Provider, link: string, keep: boolean, authorize: (flow: Flow) => string): NextResponse {
-  const flow = newFlow(provider, link, keep);
-  return withFlow(redirect(authorize(flow)), flow);
-}
-
-/** Start a sign-in. Linking from a signed-in session and carrying on after /welcome/ skip the human check, because
- * a session or a signed pending cookie already proves one was passed. */
-export async function startSignIn(request: Request, provider: Provider, ready: boolean, authorize: (flow: Flow) => string): Promise<NextResponse> {
-  const post = request.method === "POST";
-  if (post && !sameOrigin(request)) return redirect("/me/?error=state");
+/** Start a sign-in, link another to the session's account, or carry on after /welcome/. */
+export function startSignIn(request: Request, provider: Provider, ready: boolean, authorize: (flow: Flow) => string): NextResponse {
+  if (!passedCheck(request)) return redirect("/me/?error=verify");
   if (!ready) return redirect("/me/?error=oauth_unconfigured");
   const query = new URL(request.url).searchParams;
   const link = query.get("link") === "1" ? (currentUser(request)?.id ?? "") : "";
-  const keep = query.get("keep") === "pending" && pendingOf(request) !== null;
-  if (link || keep) return begin(provider, link, keep, authorize);
-  if (!post) return turnstileReady() ? redirect("/me/") : begin(provider, "", false, authorize); // with the widget on, a sign-in is a form post carrying its token
-  let body: Record<string, string> = {};
-  try {
-    body = await parseBody(request);
-  } catch {
-    body = {};
-  }
-  const verdict = await verifyTurnstile(body["cf-turnstile-response"] ?? "", clientKey(request), "dashboard");
-  if (!verdict.ok) {
-    console.info("turnstile rejected a dashboard sign-in:", verdict.codes.join(","));
-    return redirect("/me/?error=verify");
-  }
-  return begin(provider, "", false, authorize);
+  const flow = newFlow(provider, link, query.get("keep") === "pending" && pendingOf(request) !== null);
+  return withFlow(redirect(authorize(flow)), flow);
 }
 
 type Resolved =

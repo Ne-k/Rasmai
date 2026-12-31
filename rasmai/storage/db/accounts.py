@@ -103,37 +103,6 @@ def peek_login_code(code: str) -> Optional[Tuple[str, str, str]]:
     return _lookup_login_code(code, consume=False)
 
 
-def mark_login_code_verified(code: str) -> bool:
-    """Record that the person holding this code passed the human check.
-
-    :param code: The login code.
-    :type code: str
-    :rtype: bool
-    """
-    if not code or not re.fullmatch(r"[A-Za-z0-9_-]{20,64}", code):
-        return False
-    connection = get_database_connection()
-    try:
-        with connection:
-            return bool(connection.execute(
-                "UPDATE login_codes SET verified_at = ? WHERE code_hash = ? AND used_at IS NULL",
-                (datetime.now().isoformat(), _hash_code(code)),
-            ).rowcount)
-    finally:
-        connection.close()
-
-
-def login_code_verified(code: str) -> bool:
-    if not code or not re.fullmatch(r"[A-Za-z0-9_-]{20,64}", code):
-        return False
-    connection = get_database_connection()
-    try:
-        row = connection.execute("SELECT verified_at FROM login_codes WHERE code_hash = ?", (_hash_code(code),)).fetchone()
-    finally:
-        connection.close()
-    return bool(row and row["verified_at"])
-
-
 def consume_login_code(code: str) -> Optional[Tuple[str, str, str]]:
     return _lookup_login_code(code, consume=True)
 

@@ -1,5 +1,4 @@
 import { NextResponse } from "next/server";
-import { turnstileReady } from "./env";
 import { clientKey, json, parseBody } from "./http";
 import { internal, passthrough, unavailable } from "./internal";
 import { apiLimiter } from "./limiter";
@@ -27,9 +26,8 @@ export async function decide(request: Request, step: "approve" | "deny"): Promis
     return open(json(400, { ok: false, error: "bad_request" }));
   }
   const expires = Math.floor(Number(form.expires));
-  // the human check counts for a request of Rasmai's own, which links an account, as it does for a pasted sign-in
   const body = step === "deny" ? { ticket: form.ticket ?? "" }
-    : { ticket: form.ticket ?? "", clal: (form.clal ?? "").trim(), session: (form.session ?? "").trim(), ...(expires > 0 ? { expires } : {}), requireVerified: turnstileReady() };
+    : { ticket: form.ticket ?? "", clal: (form.clal ?? "").trim(), session: (form.session ?? "").trim(), ...(expires > 0 ? { expires } : {}) };
   try {
     return open(passthrough(await internal(`/internal/oauth/${step}`, { method: "POST", client: clientKey(request), body })));
   } catch {

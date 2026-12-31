@@ -133,7 +133,6 @@
       "traits": "Traits"
     },
     "tryAgain": "try again",
-    "turnstileFailed": "The human check didn't load. Reload the page.",
     "updated": "updated ",
     "yourCharts": "your charts",
     "yourHistory": "your play history"
@@ -1230,7 +1229,7 @@
           "i01": "<b>Dashboard sign-in.</b> Signing in with Discord sets one cookie holding a signed copy of your Discord ID, name and avatar address, valid for 30 days, plus a short-lived cookie during the sign-in handshake. Rasmai requests only your Discord ID and name. It doesn't ask for your server list and doesn't post anything. Signing out clears the cookie.",
           "i01b": "<b>Signing in with Google.</b> Your browser goes to Google's sign-in page, and then Rasmai's server asks Google once for your name, your email address and the stable ID Google gives you. It does not ask for your avatar, contacts or anything else, uses no Google service after you are signed in, and keeps no Google token. Google learns that you signed in to Rasmai and is covered by <google>Google's privacy policy</google>.",
           "i01c": "<b>While you create an account.</b> If you are new, the sign-in details the provider sent (including your email address) wait in a short-lived cookie in your browser for up to 10 minutes while you read the welcome page. It is deleted when you agree or after 10 minutes, and nothing is saved on the server until you agree.",
-          "i02": "<b>Human check.</b> The sign-in and account-connect pages show a Cloudflare Turnstile check, which loads a script from Cloudflare. Cloudflare also fronts this site, so it handles requests to it the way any content network does. Both are covered by <cloudflare>Cloudflare's privacy policy</cloudflare>.",
+          "i02": "<b>Human check.</b> Before you sign in, link an account or open the feedback form, your browser solves a short puzzle for Anubis, a program on Rasmai's own server. A cookie remembers for 7 days that it did, and nothing is sent anywhere else. Cloudflare fronts this site, so it handles requests to it the way any content network does, under <cloudflare>Cloudflare's privacy policy</cloudflare>.",
           "i03": "<b>Saved login (Japan accounts, optional).</b> If you tick <b>Save my login for next time</b> on the SEGA ID sign-in, your browser keeps your SEGA ID and Aime card number in its local storage so the form is filled in next time. It stays on your device and is never sent anywhere until you sign in. Your password is never saved there. Unticking the box removes it.",
           "i04": "<b>Home-screen app.</b> The site can be installed on a phone. Its service worker caches only the site's own static files (scripts, styles, fonts and icons) so the site opens offline. Scores, sign-in and anything about you are never cached on the device.",
           "i04b": "<b>Your choices on this device.</b> The language switch saves a cookie, <code>rasmai-lang</code>, holding <code>en</code> or <code>ja</code> for a year. The light or dark theme and the notices and install tips you have closed are kept in your browser's local storage. None of it identifies you and none of it is used for anything but remembering your choice. The cookie is sent to this site with your requests so the page comes in your language; the rest never leaves your browser. Without the cookie the site follows your browser's language.",
@@ -1268,7 +1267,7 @@
           "i01": "<b>SEGA (maimai DX NET).</b> Rasmai uses your session key, or for a Japan account your SEGA ID, to load your score pages from the official site, the same pages you see when you sign in yourself. If you use <code>/friends</code>, the dashboard's Friends tab or the friends button on a chart, it also loads your friend list and your friends' scores on the charts you ask about. Only you see them, and Rasmai doesn't keep them.",
           "i02": "<b>Discord.</b> Rasmai posts its replies, including the images it makes from your scores, in the Discord channel where you ran the command, and they are subject to <discord>Discord's privacy policy</discord>. Use commands in a private channel if you would rather other members did not see your results.",
           "i02b": "<b>Google</b>, if you sign in with it. Google sees that you signed in to Rasmai, under <google>Google's privacy policy</google>. Rasmai sends it nothing else about you.",
-          "i03": "<b>Cloudflare</b>, as the network in front of the website and the provider of the human check and the page counts, as described above.",
+          "i03": "<b>Cloudflare</b>, as the network in front of the website and the provider of the page counts, as described above.",
           "i04": "<b>Nobody else.</b> Rasmai does not sell your data or use it for advertising, and shares it only as listed here. There is no other analytics or telemetry.",
           "i03b": "<b>The support server.</b> If you join Rasmai's support server on Discord, what you post there can be read by its members and is subject to <discord>Discord's privacy policy</discord>. Don't post your login link, SEGA ID or password. Rasmai itself sends that server nothing about you.",
           "i03c": "<b>Apps you approve.</b> When you approve an app in the extension's approval window, the app gets the sign-in it asked for and can use it as you, on maimai DX NET or on Missless. The window says which. What it does with it is up to the app and its own privacy policy, which the window links to when the app has one. Rasmai sends it only the sign-in, when that runs out, and an ID that is different for every app.",
@@ -1477,7 +1476,7 @@
     "verify": {
       "detail": "You need to pass the human check on the connect page before signing in.",
       "headline": "One check was <em>skipped</em>",
-      "hint": "Go back to the connect page, pass the check, then paste the value again."
+      "hint": "Go back to the connect page and reload it, then try again."
     }
   },
   "feedback": {
@@ -1508,16 +1507,14 @@
     "thanks": "That got through. I read every one.",
     "another": "send another",
     "errors": {
-      "check_failed": "The check didn't load. Reload the page, or turn off anything that blocks Cloudflare.",
+      "check_failed": "The human check has run out. Open this page in another tab to pass it again, then press Send here.",
       "check_unavailable": "The check isn't working right now. Try again later.",
       "full": "The form is full right now. Try again later.",
       "generic": "Couldn't send that. Try again in a minute.",
       "invalid_rating": "Pick how you're enjoying it first.",
       "needRating": "Pick how you're enjoying it first.",
-      "rate_limited": "That's a lot of feedback. Try again in a few minutes.",
-      "turnstile_failed": "The human check didn't pass. Reload the page and try again."
+      "rate_limited": "That's a lot of feedback. Try again in a few minutes."
     },
-    "checkHint": "Beep Boop?",
     "off": "The form is off for a bit. Try again later."
   },
   "meta": {
@@ -1731,11 +1728,6 @@
     "aimeHint": "One SEGA ID can hold several Aime cards, each its own player. Leave this at 1 unless yours has more than one.",
     "backInDiscord": "Back in Discord",
     "backToLink": "back to your login link",
-    "checkFailed": "The check failed. Reload the page and try again.",
-    "checkLede": "Pass the human check to get the sign-in steps.",
-    "checkLedeJapan": "Pass the human check to get the sign-in form.",
-    "checkTitle": "One quick <em>check</em>.",
-    "checkWhy": "<b>Why?</b> It stops bots from grabbing {japan, select, true {your maimaidx.jp sign-in} other {your maimai session}}.",
     "closeTab": "You can close this tab.",
     "connected": "Connected.",
     "connectedAs": "Connected as {name}.",

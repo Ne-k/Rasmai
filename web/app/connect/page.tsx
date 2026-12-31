@@ -1,10 +1,9 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Shell } from "@/components/Shell";
 import { Support } from "@/components/Support";
-import { Turnstile } from "@/components/Turnstile";
 import { Tutorial } from "@/components/Tutorial";
 import { GATEWAY_HOST } from "@/lib/gateway";
 import { errorCopy } from "@/components/copy";
@@ -15,8 +14,6 @@ type ConnectInfo = {
   loginLink: string;
   expiresDisplay: string;
   region: string;
-  turnstile: string;
-  verified: boolean;
   grant?: string;
   login_code_name?: string;
 };
@@ -69,9 +66,8 @@ function Connect() {
   const way = params.get("way") ?? "";
   const [info, setInfo] = useState<ConnectInfo | null>(null);
   const [errorKind, setErrorKind] = useState<string | null>(null);
-  const [checkFailed, setCheckFailed] = useState("");
 
-  const loadInfo = useCallback(() => {
+  useEffect(() => {
     if (!code || !user) {
       setErrorKind("invalid_user");
       return;
@@ -84,27 +80,6 @@ function Connect() {
       })
       .catch((e: Error) => setErrorKind(e.message || "unknown"));
   }, [code, user]);
-
-  useEffect(() => {
-    loadInfo();
-  }, [loadInfo]);
-
-  // the widget's token goes to the server, which remembers the verdict on the login code
-  const passCheck = (token: string) => {
-    if (!token) return;
-    setCheckFailed("");
-    fetch("/api/verify", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ code, user, token }),
-    })
-      .then(async (r) => {
-        const data = await r.json();
-        if (!r.ok) throw new Error(data.error ?? "unknown");
-        loadInfo();
-      })
-      .catch((e: Error) => (e.message === "expired" ? setErrorKind("expired") : setCheckFailed("failed")));
-  };
 
   if (errorKind) {
     const copy = errorCopy(errorKind, e);
@@ -121,27 +96,6 @@ function Connect() {
     );
   }
 
-  const japan = info?.method === "segaid";
-
-  if (info && !info.verified) {
-    return (
-      <Shell
-        tag="step 2 of 3"
-        lit={2}
-        footLeft={japan ? t("segaIdEncrypted") : t("neverSeesPassword")}
-        footRight={t("validUntil", { time: info.expiresDisplay })}
-      >
-        <h1>{t.rich("checkTitle", tags)}</h1>
-        <p className="lede">{japan ? t("checkLedeJapan") : t("checkLede")}</p>
-        <div className="check">
-          <Turnstile siteKey={info.turnstile} action="connect" onToken={passCheck} onError={() => setCheckFailed("failed")} />
-          {checkFailed === "failed" && <p className="hint">{t("checkFailed")}</p>}
-        </div>
-        <div className="aside">{t.rich("checkWhy", { ...tags, japan: String(japan) })}</div>
-      </Shell>
-    );
-  }
-
   if (!info) {
     return (
       <Shell tag="step 2 of 3" lit={2} footLeft={t("neverSeesPassword")}>
@@ -150,7 +104,7 @@ function Connect() {
     );
   }
   const onExpired = () => setErrorKind("expired");
-  return japan ? <JapanConnect info={info} code={code} user={user} onExpired={onExpired} /> : <CookieConnect info={info} code={code} user={user} onExpired={onExpired} way={way} />;
+  return info.method === "segaid" ? <JapanConnect info={info} code={code} user={user} onExpired={onExpired} /> : <CookieConnect info={info} code={code} user={user} onExpired={onExpired} way={way} />;
 }
 
 /** What a sign-in refusal from the bot says on this page, where the login link is still good. */

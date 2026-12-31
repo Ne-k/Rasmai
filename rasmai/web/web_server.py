@@ -32,8 +32,6 @@ from rasmai.storage.db import (
     login_code_expiry,
     login_code_name,
     login_code_used,
-    login_code_verified,
-    mark_login_code_verified,
     peek_login_code,
     upsert_connected_account,
 )
@@ -111,14 +109,13 @@ class _QueueingServer(ThreadingHTTPServer):
 OWN_REFUSED = {
     "expired": "expired",
     "upstream": "maimai didn't accept your sign-in. Sign in on the maimai site again, then press Approve again.",
-    "verify": "Pass the check on your Rasmai link page first.",
 }
 
 
 class InternalApiServer:
     """The bot's side of the website: JSON only, for the Next.js server to call.
 
-    The public site (pages, Discord sign-in, sessions, the Turnstile check, headers and
+    The public site (pages, Discord sign-in, sessions, the human check, headers and
     rate limits) is the Next.js app in `web/`. It talks to this server over the local
     network with a shared secret and tells it who the signed-in person is."""
 
@@ -376,7 +373,6 @@ class InternalApiServer:
                     "expiresAt": expires_at.isoformat(),
                     "expiresDisplay": expires_at.strftime("%H:%M"),
                     "region": region,
-                    "verified": login_code_verified(code),   # the web server passed the human check for this code
                     # whose Rasmai account the code links, as it was named when it was made: a link sent on to someone
                     # else still says whose it is, before they send their sign-in to it
                     "login_code_name": login_code_name(code),
@@ -420,9 +416,6 @@ class InternalApiServer:
                         else:
                             self._send_json(404, {"ok": False, "error": "not_found"})
                         return
-                    if path == "/internal/verify":
-                        self._verify(payload)
-                        return
                     if path == "/internal/feedback":
                         self._feedback(payload)
                         return
@@ -457,36 +450,20 @@ class InternalApiServer:
                     return
                 self._send_json(200, {"ok": True})
 
-            def _verify(self, payload: Dict[str, Any]) -> None:
-                """The web server verified a Turnstile token for this code; remember it on the code.
-
-                :param payload: The request body.
-                :type payload: Dict[str, Any]
-                """
-                opaque_user = str(payload.get("user", "")).strip()
-                code = str(payload.get("code", "")).strip()
-                user_id = decode_opaque_user_id(opaque_user) if opaque_user else None
-                record = peek_login_code(code)
-                if not user_id or not record or record[0] != user_id:
-                    self._send_json(401, {"ok": False, "kind": "expired", "error": "invalid or expired login code"})
-                    return
-                mark_login_code_verified(code)
-                self._send_json(200, {"ok": True, "verified": True})
-
             def _link_own(self, key: Dict[str, str], payload: Dict[str, Any]) -> Tuple[int, Dict[str, Any]]:
                 """A request of this site's own, approved in the extension: the account is linked with the sign-in that came with
                 the approval, under the login code the player's link page holds, exactly as a pasted sign-in is.
 
                 :param key: The login code and user the request was started under.
                 :type key: Dict[str, str]
-                :param payload: The approval as it was sent: ``clal``, or ``session`` for a private server, and ``requireVerified`` when the site runs its human check.
+                :param payload: The approval as it was sent: ``clal``, or ``session`` for a private server.
                 :type payload: Dict[str, Any]
                 :returns: The approval window's answer: where to send the player, or why the account was not linked.
                 :rtype: Tuple[int, Dict[str, Any]]
                 """
                 if key.get("server"):
                     return self._link_server(key, payload.get("session"))
-                status, linked = self._login({**key, "token": payload.get("clal", ""), "requireVerified": payload.get("requireVerified")})
+                status, linked = self._login({**key, "token": payload.get("clal", "")})
                 if not linked.get("ok"):
                     return status, {"ok": False, "error": OWN_REFUSED.get(linked.get("kind"), linked.get("error") or "The sign-in didn't work.")}
                 player = linked.get("player") or {}
@@ -541,7 +518,6 @@ class InternalApiServer:
                 token = str(payload.get("token", "")).strip().removeprefix("clal=").strip()
                 sega_id = str(payload.get("segaId", "")).strip()
                 password = str(payload.get("password", ""))
-                require_verified = bool(payload.get("requireVerified"))
 
                 def fail(status: int, kind: str, message: str) -> Tuple[int, Dict[str, Any]]:
                     return status, {"ok": False, "kind": kind, "error": message}
@@ -556,8 +532,6 @@ class InternalApiServer:
                 record = peek_login_code(code)
                 if not record or record[0] != user_id:
                     return fail(401, "expired", "invalid or expired login code")
-                if require_verified and not login_code_verified(code):
-                    return fail(403, "verify", "complete the check on the connect page first")
                 region = record[1] if record[1] in MAIMAI_BASE_URLS else "intl"
                 if not region_supported(region):
                     # before the maintenance check: a server coming back would not make this one work

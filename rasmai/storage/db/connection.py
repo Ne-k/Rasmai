@@ -203,11 +203,10 @@ def get_database_connection() -> sqlite3.Connection:
                     )
                     """
                 )
-                for column in ("verified_at TEXT", "name TEXT NOT NULL DEFAULT ''"):
-                    try:
-                        setup.execute(f"ALTER TABLE login_codes ADD COLUMN {column}")
-                    except sqlite3.OperationalError:
-                        pass          # already there
+                try:
+                    setup.execute("ALTER TABLE login_codes ADD COLUMN name TEXT NOT NULL DEFAULT ''")
+                except sqlite3.OperationalError:
+                    pass          # already there
                 setup.execute(
                     """
                     CREATE TABLE IF NOT EXISTS guild_settings (

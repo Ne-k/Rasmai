@@ -1,5 +1,4 @@
-import { turnstileReady } from "@/lib/env";
-import { clientKey, json, parseBody, redirect, wantsHtml } from "@/lib/http";
+import { clientKey, json, parseBody, passedCheck, redirect, wantsHtml } from "@/lib/http";
 import { internal, unavailable } from "@/lib/internal";
 import { apiLimiter } from "@/lib/limiter";
 
@@ -27,6 +26,7 @@ export async function POST(request: Request) {
 
   // before the body is read: this is open to anyone, and each call is a body to hold and a request to the bot
   if (!apiLimiter.allow(client)) return fail(429, "rate_limited", "too many requests");
+  if (!passedCheck(request)) return fail(403, "verify", "complete the check on the connect page first");
   try {
     body = await parseBody(request);
   } catch (error) {
@@ -46,7 +46,6 @@ export async function POST(request: Request) {
         segaId: body.segaId ?? "",
         password: body.password ?? "",
         aime: body.aime ?? "",
-        requireVerified: turnstileReady(),
       },
     });
   } catch {

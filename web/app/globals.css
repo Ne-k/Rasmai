@@ -186,8 +186,6 @@ h1 em { font-style: normal; }
 }
 .button:focus-visible { outline: 3px solid var(--cyan-edge); outline-offset: 3px; }
 .button:disabled { opacity: .5; cursor: not-allowed; }
-.turnstile { min-height: 65px; margin: 18px 0; max-width: 420px; }
-.check { margin: 8px 0 20px; }
 .button.ghost { box-shadow: none; }
 .button.bookmarklet { cursor: grab; }
 .button.bookmarklet.dragging, .button.bookmarklet:active { cursor: grabbing; }

@@ -22,6 +22,12 @@ export function clientKey(request: Request): string {
   return clientKeyFromHeaders(request.headers);
 }
 
+/** True when Anubis had this visitor solve its challenge. It writes this header itself on every request it passes on, so nobody
+ *  can send their own. Without Anubis in front, as in development, there is no check to pass. */
+export function passedCheck(request: Request): boolean {
+  return !env.behindAnubis() || request.headers.get("x-anubis-status") === "PASS";
+}
+
 /** True when a POST came from our own pages.
 
  * Browsers state the relationship outright in Sec-Fetch-Site, which is the reliable signal:
