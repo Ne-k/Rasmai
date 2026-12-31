@@ -1059,6 +1059,54 @@
   .pl-ticket .track-score > b.dim { color: var(--dim); font-weight: 700; }
   .pl-ticket .track-score small { font-size: 15px; }
 
+/* ---------------------------------------------------------------- /wrapped: the year's share picture, a 1080×1920 portrait
+  The one board that floods colour and sets figures this large (rasmai/images/DESIGN.md). The disc is the cabinet's round screen, cut off
+  by the top edge, with the year on it; a holiday swaps its pink for the colour of that holiday's tags */
+  body.wrapped { width: 1080px; height: 1920px; min-height: 1920px; padding: 0; overflow: hidden; --flood: var(--pink); --flood-ink: var(--on-bright); }
+  body.wrapped[class*="holiday-"] { --flood: var(--h-tag); --flood-ink: var(--h-tag-ink); }
+  /* one ring of the versions' mark, round the same centre as the disc, so its outer stroke is the disc's rim */
+  body.wrapped::before { background: var(--rings) -360px -980px / 1800px no-repeat; }
+  .wr-disc { position: absolute; left: -280px; top: -900px; width: 1640px; height: 1640px; border-radius: 50%; background: var(--flood); }
+  .wr-top { position: relative; flex: none; height: 780px; padding: 44px 56px 0; color: var(--flood-ink); text-align: center; }
+  .wr-who { display: flex; align-items: center; gap: 20px; text-align: left; }
+  .wr-emblem { flex: none; width: 84px; height: 84px; }
+  .wr-name { flex: 1; min-width: 0; font-family: var(--font-display); font-size: 46px; font-weight: 900; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  body.wrapped[class*="holiday-"] :is(.wr-name, .wr-style b) { font-family: var(--h-font), var(--font-display); }
+  .wr-who > span { flex: none; font-size: 26px; font-weight: 700; }
+  .wr-year { margin-top: 6px; font-family: var(--font-display); font-size: 400px; font-weight: 900; line-height: .84; letter-spacing: -.03em; white-space: nowrap; }
+  .wr-style b { display: block; margin-top: 14px; font-family: var(--font-display); font-size: 68px; font-weight: 900; line-height: 1.1; }
+  .wr-style span { display: block; font-size: 26px; font-weight: 700; }
+  .wr-sums { flex: none; display: flex; justify-content: space-between; padding: 0 56px; }
+  .wr-sums > :last-child { text-align: right; }
+  .wr-sums b { display: block; font-family: var(--font-display); font-size: 140px; font-weight: 900; line-height: 1; white-space: nowrap; }
+  .wr-sums span { display: block; font-size: 28px; font-weight: 700; color: var(--muted); white-space: nowrap; }
+  /* the list gives way before the board grows: a picture taller than 1920 is cut off in a phone story */
+  .wr-list { flex: 0 1 auto; min-height: 0; overflow: hidden; margin-top: 36px; padding: 0 56px; }
+  .wr-jk { aspect-ratio: 1; border: 6px solid var(--tier); border-radius: 10px; overflow: hidden; background: var(--tile); }
+  .wr-jk.big { flex: none; width: 250px; }
+  .wr-art { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .wr-first { display: flex; align-items: center; gap: 32px; }
+  .wr-first-words { flex: 1; min-width: 0; }
+  .wr-first-words > span { display: block; font-size: 26px; font-weight: 700; color: var(--muted); }
+  .wr-first-words > b { display: block; overflow: hidden; max-height: 2.4em; font-family: var(--font-display);
+                        font-size: 46px; font-weight: 900; line-height: 1.2; }
+  .wr-first-words > small { display: block; margin-top: 6px; font-size: 28px; font-weight: 700; white-space: nowrap; }
+  .wr-first-words > small .mk { margin-right: 8px; }
+  .wr-first-words > strong { display: block; margin-top: 4px; font-family: var(--font-display); font-size: 88px; font-weight: 900; line-height: 1; white-space: nowrap; }
+  .wr-first-words > strong i { font-family: var(--font-body); font-size: 28px; font-style: normal; font-weight: 700; color: var(--muted); }
+  .wr-rest { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px; margin-top: 26px; }
+  .wr-chart b { display: block; margin-top: 8px; font-size: 24px; font-weight: 700; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .wr-chart span { display: block; font-family: var(--font-display); font-size: 26px; font-weight: 900; line-height: 1.2; color: var(--muted); }
+  .wr-figs { flex: none; display: flex; margin: auto 56px 0; padding-top: 20px; border-top: 2px solid var(--ink); }
+  .wr-fig { flex: 1; min-width: 0; }
+  .wr-fig + .wr-fig { padding-left: 24px; border-left: 1px solid var(--rule); }
+  .wr-fig dt { font-size: 24px; font-weight: 700; color: var(--muted); white-space: nowrap; }
+  .wr-fig dd { font-family: var(--font-display); font-size: 84px; font-weight: 900; line-height: 1.1; white-space: nowrap; }
+  .wr-fig small { display: block; font-size: 22px; font-weight: 700; color: var(--muted); white-space: nowrap; }
+  .wr-fig .rplate.sm { font-size: 24px; margin-left: 4px; }
+  .wr-foot { flex: none; display: flex; justify-content: space-between; align-items: baseline; padding: 22px 56px 36px; font-size: 22px; font-weight: 700; color: var(--muted); }
+  .wr-foot > :first-child { font-family: var(--font-display); font-size: 30px; font-weight: 900; color: var(--ink); }
+
 /* ---------------------------------------------------------------- holiday themes (the developer page's switch, as on the website)
   posters._page adds body.holiday-<name> and drops the backdrop layout, since each holiday draws its own ground. The five carry over the
   site's night themes (web/app/holiday.css): its colours, ground and rule, with the same line drawing (web/public/holiday) in the

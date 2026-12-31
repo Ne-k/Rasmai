@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 import base64
 import json
 import re
@@ -12,6 +12,28 @@ from rasmai.security import LOGIN_CODE_TTL, _hash_code, decrypt_token, encrypt_t
 from rasmai.storage.db.connection import _dump_json_column, _load_json_column, get_database_connection
 from rasmai.storage.db.servers import LINKED, score_servers, server_flags, sort_servers
 from rasmai.util import _json_safe
+
+
+def tally(connection: Any, what: str, n: int = 1) -> None:
+    """Add to today's count of ``lapsed``, ``returned``, ``expired`` (deleted for inactivity) or ``left`` (deleted by the owner), for the developer page."""
+    connection.execute("INSERT INTO account_events (day, what, n) VALUES (?, ?, ?) ON CONFLICT(day, what) DO UPDATE SET n = n + excluded.n",
+                       (datetime.now().strftime("%Y-%m-%d"), what, n))
+
+
+def source_linked(connection: Any, user_id: str) -> None:
+    """Take an account off the idle count as a source is linked, before that is written; if this source lapses too, the count starts over."""
+    if _clock(connection, user_id):
+        tally(connection, "returned")
+    connection.execute("DELETE FROM idle_accounts WHERE user_id = ?", (user_id,))
+
+
+def source_stopped(connection: Any, user_id: str) -> None:
+    """Start the count towards deletion now, if the source that just stopped was the last that worked and maimai DX NET had refused the
+    sign-in long before; without such a sign-in the sweep starts it."""
+    if _clock(connection, user_id):
+        connection.execute("UPDATE connected_accounts SET session_expired = ?, deletion_warned = '' WHERE user_id = ? AND session_expired <> ''",
+                           (datetime.now().isoformat(timespec="seconds"), user_id))
+        tally(connection, "lapsed")
 
 
 def issue_login_code(user_id: str, region: str, name: str = "") -> str:
@@ -150,6 +172,7 @@ def upsert_connected_account(user_id: str, region: str, token: str, official_pro
     connection = get_database_connection()
     try:
         with connection:
+            source_linked(connection, user_id)
             connection.execute(
                 """
                 INSERT INTO connected_accounts
@@ -179,7 +202,6 @@ def upsert_connected_account(user_id: str, region: str, token: str, official_pro
                     now,
                 ),
             )
-            connection.execute("DELETE FROM idle_accounts WHERE user_id = ?", (user_id,))       # if this one lapses too, the count starts over
     finally:
         connection.close()
     # a source nobody knows is official only for an account with nothing but Kamaitachi, which this may have been until now: sorted
@@ -255,6 +277,7 @@ def follow_kamaitachi(user_id: str, username: str, region: str, key: str = "") -
     connection = get_database_connection()
     try:
         with connection:
+            source_linked(connection, user_id)
             connection.execute(
                 """
                 INSERT INTO connected_accounts (user_id, region, token, official_profile, created_at, updated_at, kamaitachi, kamaitachi_key)
@@ -268,7 +291,6 @@ def follow_kamaitachi(user_id: str, username: str, region: str, key: str = "") -
                 """,
                 (user_id, region, _dump_json_column({"name": username}), now, now, username, encrypt_token(key, user_id) if key else ""),
             )
-            connection.execute("DELETE FROM idle_accounts WHERE user_id = ?", (user_id,))
     finally:
         connection.close()
 
@@ -359,7 +381,11 @@ def unfollow_kamaitachi(user_id: str) -> bool:
     connection = get_database_connection()
     try:
         with connection:
-            return connection.execute("UPDATE connected_accounts SET kamaitachi = '', kamaitachi_key = '' WHERE user_id = ? AND token != ''", (user_id,)).rowcount > 0
+            worked = _works(connection, user_id)
+            unfollowed = connection.execute("UPDATE connected_accounts SET kamaitachi = '', kamaitachi_key = '' WHERE user_id = ? AND token != ''", (user_id,)).rowcount > 0
+            if worked:
+                source_stopped(connection, user_id)
+            return unfollowed
     finally:
         connection.close()
 
@@ -443,11 +469,13 @@ def mark_session_expired(user_id: str, when: str = "", token: str = "") -> None:
                 row = connection.execute("SELECT token FROM connected_accounts WHERE user_id = ?", (user_id,)).fetchone()
                 if row is None or decrypt_token(str(row["token"] or ""), user_id) != token:
                     return
-            connection.execute(
+            lapsed = connection.execute(
                 # a warning noted just after the account was linked again is not about this count
                 "UPDATE connected_accounts SET session_expired = ?, deletion_warned = '' WHERE user_id = ? AND session_expired = ''",
                 (when or datetime.now().isoformat(timespec="seconds"), user_id),
-            )
+            ).rowcount
+            if lapsed and _clock(connection, user_id):
+                tally(connection, "lapsed")
     finally:
         connection.close()
 
@@ -463,6 +491,7 @@ def mark_session_working(user_id: str) -> None:
     connection = get_database_connection()
     try:
         with connection:
+            source_linked(connection, user_id)
             connection.execute("UPDATE connected_accounts SET session_expired = '', deletion_warned = '' "
                                "WHERE user_id = ? AND session_expired <> ''", (user_id,))
     finally:
@@ -500,7 +529,7 @@ def _delete_account_rows(connection: Any, user_id: str, keep: Tuple[str, ...] = 
     return deleted
 
 
-def _erase(connection: Any, user_id: str, keep_if: Optional[Any] = None, keep: Any = ()) -> bool:
+def _erase(connection: Any, user_id: str, count: str, keep_if: Optional[Any] = None, keep: Any = ()) -> bool:
     """Delete one account so its data cannot be read back out of the file.
 
     SQLite marks deleted rows free and leaves their bytes on disk until something else happens to
@@ -510,7 +539,7 @@ def _erase(connection: Any, user_id: str, keep_if: Optional[Any] = None, keep: A
     emptying; ``_empty_log`` notes it, and the hourly sweep tries again until the log is empty.
 
     `keep_if` is asked inside the delete's own transaction, so a check it makes cannot go stale first; so is `keep`, when it is
-    a function rather than the tables themselves.
+    a function rather than the tables themselves. `count` is what to call it on the developer page, when no source is left after it.
     """
     connection.execute("PRAGMA secure_delete = ON")
     with connection:
@@ -518,6 +547,8 @@ def _erase(connection: Any, user_id: str, keep_if: Optional[Any] = None, keep: A
         if keep_if is not None and keep_if(connection):
             return False
         deleted = _delete_account_rows(connection, user_id, keep(connection) if callable(keep) else keep)
+        if deleted and not _held(connection, user_id):
+            tally(connection, count)
     _empty_log(connection)
     _erase_from_backup(user_id)
     _erase_debug_exports(user_id)
@@ -593,7 +624,7 @@ def delete_connected_account(user_id: str, maimai_only: bool = False) -> bool:
     """Delete one account and everything stored against it; with ``maimai_only``, only its maimai side (see ``_not_maimai``)."""
     connection = get_database_connection()
     try:
-        return _erase(connection, user_id, keep=(lambda inside: _not_maimai(inside, user_id)) if maimai_only else ())
+        return _erase(connection, user_id, "left", keep=(lambda inside: _not_maimai(inside, user_id)) if maimai_only else ())
     finally:
         connection.close()
 
@@ -614,6 +645,7 @@ def remove_kamaitachi(user_id: str) -> Set[Tuple[str, float]]:
         connection.execute("PRAGMA secure_delete = ON")
         with connection:
             connection.execute("BEGIN IMMEDIATE")
+            worked = _works(connection, user_id)
             linked = [server for server, table in LINKED.items() if connection.execute(f"SELECT 1 FROM {table} WHERE user_id = ?", (user_id,)).fetchone()]
             theirs = f"user_id = ? AND server NOT IN ('', {', '.join('?' for _ in linked)})" if linked else "user_id = ? AND server != ''"
             gone = {(str(row["chart_key"]), round(float(row["achievement"]), 4)) for row in
@@ -629,6 +661,8 @@ def remove_kamaitachi(user_id: str) -> Set[Tuple[str, float]]:
             if connection.execute("SELECT 1 FROM connected_accounts WHERE user_id = ? AND token = ''", (user_id,)).fetchone() and not connection.execute(
                     "SELECT 1 FROM chart_scores WHERE user_id = ? AND server = '' LIMIT 1", (user_id,)).fetchone():
                 _delete_account_rows(connection, user_id, _not_maimai(connection, user_id))
+            if worked:
+                source_stopped(connection, user_id)
         _empty_log(connection)          # the sealed key waits there too, as when an account is deleted
         return gone
     finally:
@@ -676,19 +710,20 @@ def _works(connection: Any, user_id: str) -> bool:
 def _clock(connection: Any, user_id: str) -> Optional[Dict[str, Any]]:
     """The count towards deletion an account is on; None while a source of it works, or when it has none stored.
 
-    It runs from the moment maimai DX NET refused the sign-in, and with no such sign-in from when the sweep first saw the account idle.
+    It runs from the moment maimai DX NET refused the sign-in, or the last other source stopped after that (see ``source_stopped``), and with no
+    such sign-in from when the sweep first saw the account idle.
 
-    :returns: ``since`` as stored and ``when`` as a moment, ``warned``, ``region``, and ``idle``, true for the second kind.
+    :returns: ``since`` as stored and ``when`` as a moment, ``lead``, how many days ahead the last warning sent was for (0 for none), ``region``, and ``idle``, true for the second kind.
     """
     if _works(connection, user_id) or not _held(connection, user_id):
         return None
-    row = connection.execute("SELECT region, session_expired AS since, deletion_warned AS warned FROM connected_accounts WHERE user_id = ?", (user_id,)).fetchone()
+    row = connection.execute("SELECT region, session_expired AS since, deletion_warned AS warned, deletion_warned_lead AS lead FROM connected_accounts WHERE user_id = ?", (user_id,)).fetchone()
     lapsed = bool(row and row["since"])
-    found = row if lapsed else connection.execute("SELECT since, warned FROM idle_accounts WHERE user_id = ?", (user_id,)).fetchone()
+    found = row if lapsed else connection.execute("SELECT since, warned, warned_lead AS lead FROM idle_accounts WHERE user_id = ?", (user_id,)).fetchone()
     when = _expired_moment(found["since"]) if found else None
     if when is None:
         return None
-    return {"since": str(found["since"]), "when": when, "warned": str(found["warned"] or ""), "region": str(row["region"] or "intl") if row else "", "idle": not lapsed}
+    return {"since": str(found["since"]), "when": when, "lead": int(found["lead"]) if found["warned"] else 0, "region": str(row["region"] or "intl") if row else "", "idle": not lapsed}
 
 
 def _counting(connection: Any) -> List[Dict[str, Any]]:
@@ -713,23 +748,23 @@ def account_deletes_at(user_id: str) -> str:
     return session_deletes_at(clock["since"]) if clock else ""
 
 
-def note_idle_accounts(now: Optional[datetime] = None, days: Optional[int] = None, warn_days: Optional[int] = None) -> List[str]:
+def note_idle_accounts(now: Optional[datetime] = None, days: Optional[int] = None, warn_days: Optional[Sequence[int]] = None) -> List[str]:
     """What the hourly sweep settles before it warns or deletes anybody.
 
     An account no source of which can be read, with no refused maimai sign-in to date that from, is noted with this moment: its
     count towards deletion starts here, and the note goes again once a source works. A refused maimai sign-in beside a source
-    that works is never counted. Once it reaches the moment its warning would have gone out, the dead sign-in alone is given up,
+    that works is never counted. Once it reaches the moment its last warning would have gone out, the dead sign-in alone is given up,
     as following a Kamaitachi profile gives one up, and every score stays.
 
-    An owner not warned by the moment that was due, because the bot was off or Discord out of reach, gets the full ``warn_days``
-    from now: the count is moved, so the warning, the deletion and the date the site shows all agree.
+    An owner not sent the last warning by the moment that was due, because the bot was off or Discord out of reach, gets the full
+    notice from now: the count is moved, so the warning, the deletion and the date the site shows all agree.
 
     :param now: The moment to measure from.
     :type now: Optional[datetime]
     :param days: How long an account may stay expired; the configured allowance by default.
     :type days: Optional[int]
-    :param warn_days: How far ahead of the deletion the warning goes; the configured lead by default.
-    :type warn_days: Optional[int]
+    :param warn_days: How far ahead of the deletion each warning goes; the configured leads by default.
+    :type warn_days: Optional[Sequence[int]]
     :returns: The ids whose dead sign-in was given up.
     :rtype: List[str]
     """
@@ -737,6 +772,7 @@ def note_idle_accounts(now: Optional[datetime] = None, days: Optional[int] = Non
     warn_days = EXPIRED_ACCOUNT_WARN_DAYS if warn_days is None else warn_days
     if days <= 0:
         return []
+    notice = min(warn_days, default=0)
     now = now or datetime.now()
     given_up: List[str] = []
     connection = get_database_connection()
@@ -746,7 +782,7 @@ def note_idle_accounts(now: Optional[datetime] = None, days: Optional[int] = Non
             connection.execute("BEGIN IMMEDIATE")
             for row in connection.execute("SELECT user_id, session_expired FROM connected_accounts WHERE session_expired <> ''").fetchall():
                 when = _expired_moment(row["session_expired"])
-                if when is not None and when + timedelta(days=max(0, days - warn_days)) <= now and _works(connection, row["user_id"]):
+                if when is not None and when + timedelta(days=max(0, days - notice)) <= now and _works(connection, row["user_id"]):
                     connection.execute("UPDATE connected_accounts SET token = '', session_expired = '', deletion_warned = '' WHERE user_id = ?", (row["user_id"],))
                     given_up.append(str(row["user_id"]))
             everyone = "SELECT user_id FROM connected_accounts UNION SELECT user_id FROM idle_accounts" + "".join(f" UNION SELECT user_id FROM {table}" for table in LINKED.values())
@@ -755,11 +791,12 @@ def note_idle_accounts(now: Optional[datetime] = None, days: Optional[int] = Non
                 if lapsed or _works(connection, user_id) or not _held(connection, user_id):
                     connection.execute("DELETE FROM idle_accounts WHERE user_id = ?", (user_id,))
                 else:
-                    connection.execute("INSERT OR IGNORE INTO idle_accounts (user_id, since) VALUES (?, ?)", (user_id, now.isoformat(timespec="seconds")))
-            if warn_days > 0:
-                latest = now - timedelta(days=days - warn_days)
+                    if connection.execute("INSERT OR IGNORE INTO idle_accounts (user_id, since) VALUES (?, ?)", (user_id, now.isoformat(timespec="seconds"))).rowcount:
+                        tally(connection, "lapsed")
+            if notice:
+                latest = now - timedelta(days=days - notice)
                 for entry in _counting(connection):
-                    if not entry["warned"] and entry["when"] < latest:
+                    if not 0 < entry["lead"] <= notice and entry["when"] < latest:
                         table, column = ("idle_accounts", "since") if entry["idle"] else ("connected_accounts", "session_expired")
                         connection.execute(f"UPDATE {table} SET {column} = ? WHERE user_id = ?", (latest.isoformat(timespec="seconds"), entry["userId"]))
         if given_up:
@@ -824,7 +861,7 @@ def purge_expired_accounts(now: Optional[datetime] = None, days: Optional[int] =
         connection = get_database_connection()
         try:
             # an account left to lapse loses the scores and the saved sign-ins, and nothing that is not its own data
-            if _erase(connection, entry["userId"], keep_if=relinked, keep=lambda inside, user_id=entry["userId"]: _not_maimai(inside, user_id, swept=True)):
+            if _erase(connection, entry["userId"], "expired", keep_if=relinked, keep=lambda inside, user_id=entry["userId"]: _not_maimai(inside, user_id, swept=True)):
                 deleted.append(entry["userId"])
         finally:
             connection.close()
@@ -832,22 +869,22 @@ def purge_expired_accounts(now: Optional[datetime] = None, days: Optional[int] =
 
 
 def accounts_to_warn(now: Optional[datetime] = None, days: Optional[int] = None,
-                     warn_days: Optional[int] = None) -> List[Dict[str, Any]]:
-    """Accounts to be deleted within `warn_days` whose owner has not been warned yet. Reads only.
+                     warn_days: Optional[Sequence[int]] = None) -> List[Dict[str, Any]]:
+    """Accounts whose owner is due a warning not sent yet. One that missed several gets the nearest alone. Reads only.
 
     :param now: The moment to measure from.
     :type now: Optional[datetime]
     :param days: How long an account may stay expired; the configured allowance by default.
     :type days: Optional[int]
-    :param warn_days: How far ahead of the deletion to warn; the configured lead by default.
-    :type warn_days: Optional[int]
-    :returns: ``{"userId", "region", "since", "deletesAt", "idle"}`` for each account, soonest first; ``idle`` is true for one
-        with no refused maimai sign-in, whose ``region`` may name no game region.
+    :param warn_days: How far ahead of the deletion to warn; the configured leads by default.
+    :type warn_days: Optional[Sequence[int]]
+    :returns: ``{"userId", "region", "since", "deletesAt", "idle", "lead"}`` for each account, soonest first; ``idle`` is true for one
+        with no refused maimai sign-in, whose ``region`` may name no game region, and ``lead`` is which warning it is.
     :rtype: List[Dict[str, Any]]
     """
     days = EXPIRED_ACCOUNT_DAYS if days is None else days
     warn_days = EXPIRED_ACCOUNT_WARN_DAYS if warn_days is None else warn_days
-    if days <= 0 or warn_days <= 0:
+    if days <= 0:
         return []
     now = now or datetime.now()
     connection = get_database_connection()
@@ -858,26 +895,29 @@ def accounts_to_warn(now: Optional[datetime] = None, days: Optional[int] = None,
     due = []
     for entry in counting:
         deletes = entry["when"] + timedelta(days=days)
-        if not entry["warned"] and deletes - timedelta(days=warn_days) <= now < deletes:
+        lead = min((lead for lead in warn_days if deletes - timedelta(days=lead) <= now < deletes), default=0)
+        if lead and not 0 < entry["lead"] <= lead:
             due.append((deletes, {"userId": entry["userId"], "region": entry["region"], "since": entry["since"],
-                                  "deletesAt": deletes.isoformat(timespec="seconds"), "idle": entry["idle"]}))
+                                  "deletesAt": deletes.isoformat(timespec="seconds"), "idle": entry["idle"], "lead": lead}))
     return [entry for _when, entry in sorted(due, key=lambda pair: pair[0])]
 
 
-def mark_deletion_warned(user_id: str, when: str = "") -> None:
-    """Record that the owner was sent the deletion warning, or that one was tried, so it goes once.
+def mark_deletion_warned(user_id: str, when: str = "", lead: int = 1) -> None:
+    """Record that the owner was sent a deletion warning, or that one was tried, so each goes once.
 
     :param user_id: The Discord user id.
     :type user_id: str
     :param when: When, ISO 8601; now by default.
     :type when: str
+    :param lead: Which warning it was, as ``accounts_to_warn`` gives it; the last there is by default.
+    :type lead: int
     """
     when = when or datetime.now().isoformat(timespec="seconds")
     connection = get_database_connection()
     try:
         with connection:
-            connection.execute("UPDATE connected_accounts SET deletion_warned = ? WHERE user_id = ?", (when, user_id))
-            connection.execute("UPDATE idle_accounts SET warned = ? WHERE user_id = ?", (when, user_id))
+            connection.execute("UPDATE connected_accounts SET deletion_warned = ?, deletion_warned_lead = ? WHERE user_id = ?", (when, lead, user_id))
+            connection.execute("UPDATE idle_accounts SET warned = ?, warned_lead = ? WHERE user_id = ?", (when, lead, user_id))
     finally:
         connection.close()
 
@@ -932,6 +972,7 @@ def update_account_snapshot(user_id: str, official_profile: Optional[Dict[str, A
     connection = get_database_connection()
     try:
         with connection:
+            source_linked(connection, user_id)
             connection.execute(
                 """
                 UPDATE connected_accounts

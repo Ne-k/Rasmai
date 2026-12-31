@@ -204,6 +204,39 @@ def _sample_file():
     return problems
 
 
+@check("an AquaNet file is the score list that merges, never the profile that replaces an account; each chart goes by the game's id, and Utage, unknown and undecidable songs are left out")
+def _aquanet_file():
+    from rasmai.bot.builders import aquanet
+    a, _history = _fixture()
+    a.play_counts = {("oshamascramble!", "dx", "master"): 7, ("bringiton", "dx", "expert"): -1}
+    a.songs[0].fs_status, a.songs[1].fs_status, a.songs[0].dx_score = "FDX+", "SYNC", 2400
+    kept, problems = aquanet.dxdata, []
+    table = {"music": {"25": "oshamascramble|std", "10025": "oshamascramble|dx", "10111": "bringiton|dx", "10222": "bringiton|dx"},
+             "artists": {"10111": "somebody else", "10222": "nobody known"}}
+    aquanet.dxdata = lambda: table
+    try:
+        body, name, counts = aquanet.aquanet_file(SimpleNamespace(analyzer=a, user_id=USER))
+        document = json.loads(body)
+        rows = document["userMusicList"][0]["userMusicDetailList"]
+        if set(document) != {"userMusicList"}:
+            problems.append(f"the file carries more than scores, which AquaNet would replace an account with: {sorted(document)}")
+        want = [{"musicId": 10025, "level": 3, "playCount": 7, "achievement": 1009000, "comboStatus": 3, "syncStatus": 4, "deluxscoreMax": 2400, "scoreRank": 13, "extNum1": 0},
+                {"musicId": 25, "level": 3, "playCount": 1, "achievement": 790000, "comboStatus": 0, "syncStatus": 0, "deluxscoreMax": 0, "scoreRank": 4, "extNum1": 0}]
+        if rows != want or counts != {"charts": 2, "skipped": 4}:
+            problems.append(f"the scores are {rows}, {counts}")
+        # two songs share the title: the artist decides
+        table["artists"]["10222"] = a.chart_index.of(a.songs[1]).artist
+        rows = aquanet.build_music_list(a)[0]["userMusicList"][0]["userMusicDetailList"]
+        shared = {(row["musicId"], row["level"], row["syncStatus"], row["playCount"]) for row in rows if row["musicId"] in (10111, 10222)}
+        if table["artists"]["10222"] and shared != {(10222, 2, 0, 1), (10222, 3, 0, 1)}:
+            problems.append(f"of two songs with one title, the artist's was not picked: {shared}")
+        if not name.startswith("rasmai-aquanet-"):
+            problems.append(f"the file name is {name}")
+    finally:
+        aquanet.dxdata = kept
+    return problems
+
+
 class _Answer:
     def __init__(self, status=200, body=None, raw=None, location=None):
         self.status_code = status
@@ -1121,7 +1154,7 @@ def _never_official():
 
     from rasmai.bot.state.snapshots import analyzer_from_snapshot, record_scores
     from rasmai.storage.db import (best_recorded_scores, get_connected_account, get_database_connection, get_linked, home_server, home_view, link_server,
-                                   load_play_history,                                   load_rating_history, mark_session_expired, note_idle_accounts, purge_expired_accounts, record_chart_scores, score_servers,
+                                   load_play_history,                                   load_rating_history, mark_session_expired, mark_session_working, note_idle_accounts, purge_expired_accounts, record_chart_scores, score_servers,
                                    server_bests, set_user_settings, update_account_snapshot, upsert_connected_account)
     from rasmai.bot.builders.results import servers
     from rasmai.web.dashboard import imports
@@ -1210,6 +1243,7 @@ def _never_official():
         for gone in ("removed", "purged"):
             link_server(lapsed, "Mythos", "NEK", "sid=opaque")
             record_chart_scores(lapsed, [(dx, TIME, 100.5, 1, "", "", "play")], imported=True, server="Mythos", third_party=True)
+            mark_session_working(lapsed)        # removing the server started the count over from today
             mark_session_expired(lapsed, long_ago)
             if gone == "removed":
                 imports.remove_server(lapsed, "Mythos")

@@ -146,6 +146,9 @@ export function Account({ me, refresh, starting, startError, onRefresh, onFavori
           <a className="button ghost" href="/api/me/export">
             {t("download")}
           </a>
+          <a className="button ghost" href="/api/me/aquanet" download>
+            {t("downloadAqua")}
+          </a>
           <button type="button" className="button ghost" onClick={() => picker.current?.click()} disabled={busy}>
             {t("import")}
           </button>
@@ -165,6 +168,7 @@ export function Account({ me, refresh, starting, startError, onRefresh, onFavori
         <p className="hint" role="status">{said && <ErrorText message={said} />}</p>
         <p className="hint">{t(me.maimai !== false ? "takes" : me.kamaitachi ? "takesKamai" : "takesNone")}</p>
         <p className="hint">{t("importHint")}</p>
+        <p className="hint">{t("aquaHint")}</p>
         <InstallHint />
       </section>
       {me.maimai === false && (

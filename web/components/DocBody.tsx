@@ -2,6 +2,7 @@ import { getTranslations } from "next-intl/server";
 import { Cmd } from "./Cmd";
 import { CONTACT_DISCORD, CONTACT_EMAIL, SITE_URL } from "./Contact";
 import { Term } from "./Term";
+import { wrappedOpen } from "@/lib/season";
 
 // each page is an ordered list of sections, each an ordered list of blocks: pNN a paragraph,
 // uNN a bullet list, cNN a command list. The words live in messages/*.json under docs.<page>.<section>.
@@ -96,7 +97,7 @@ export async function docBody(page: keyof typeof PAGES) {
         if (block.startsWith("u")) return <ul key={key}>{ids(key).map((i) => <li key={i}>{rich(`${key}.${i}`)}</li>)}</ul>;
         return (
           <div key={key} className="cmds">
-            {ids(key).map((c) => (
+            {ids(key).filter((c) => c !== "c06b_wrapped" || wrappedOpen()).map((c) => (
               <Cmd key={c} name={t(`${key}.${c}.name` as never)} args={has(`${key}.${c}.args`) ? t(`${key}.${c}.args` as never) : undefined}>
                 {rich(`${key}.${c}.what`)}
               </Cmd>

@@ -1,6 +1,6 @@
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
-from typing import Any
+from typing import Any, Optional
 import logging
 import re
 import threading
@@ -85,7 +85,7 @@ def game_icon(handler: BaseHTTPRequestHandler, key: str) -> None:
     _send_file(handler, path, "image/png")
 
 
-def image_export(handler: Any, cached: Any, kind: str) -> None:
+def image_export(handler: Any, cached: Any, kind: str, year: Optional[int] = None) -> None:
     """Hand over the picture a command would attach, as a download.
 
     Rendering is a browser screenshot on the bot's event loop, so the request waits on that loop
@@ -97,6 +97,8 @@ def image_export(handler: Any, cached: Any, kind: str) -> None:
     :type cached: Any
     :param kind: Which picture, one of the keys in the export table.
     :type kind: str
+    :param year: The year, for the picture that looks back on one.
+    :type year: Optional[int]
     """
     import asyncio
     from rasmai.bot.builders.exports import KINDS, render_export
@@ -117,7 +119,7 @@ def image_export(handler: Any, cached: Any, kind: str) -> None:
         if loop is None or not loop.is_running():
             handler._send_json(503, {"ok": False, "error": "not_running"})
             return
-        drawing = asyncio.run_coroutine_threadsafe(render_export(cached, kind), loop)
+        drawing = asyncio.run_coroutine_threadsafe(render_export(cached, kind, **({} if year is None else {"year": year})), loop)
         png = drawing.result(timeout=60)
     except Exception:
         if drawing is not None:
@@ -134,7 +136,7 @@ def image_export(handler: Any, cached: Any, kind: str) -> None:
     handler.send_response(200)
     handler.send_header("Content-Type", "image/png")
     handler.send_header("Content-Length", str(len(png)))
-    handler.send_header("Content-Disposition", f'attachment; filename="rasmai-{kind}.png"')
+    handler.send_header("Content-Disposition", f'attachment; filename="rasmai-{kind}{"" if year is None else f"-{year}"}.png"')
     handler.send_header("Cache-Control", "no-store")
     handler.end_headers()
     handler.wfile.write(png)

@@ -7,6 +7,7 @@ import mimetypes
 import re
 
 from rasmai.bot.builders.charts.index import search_titles
+from rasmai.bot.builders.aquanet import aquanet_file
 from rasmai.bot.builders.kamaitachi import kamaitachi_file
 from rasmai.scraping.kamaitachi import KamaitachiError
 from rasmai.scraping.private import ServerError
@@ -27,6 +28,8 @@ from rasmai.web.dashboard.lookup import chart_payload, patterns_payload, search_
 from rasmai.web.dashboard.overview import favorites_payload, overview_payload, server_payload
 from rasmai.web.dashboard.picks import new_charts_payload, picks_payload, practice_payload
 from rasmai.web.dashboard.refresh import refresh_jobs
+from rasmai.engine.wrapped import open_year
+from rasmai.web.dashboard.songs import sealed, songs_of, wrapped_songs
 from rasmai.web.dashboard.scores import charts_payload, export_payload, play_payload, recent_payload, source_payload
 from rasmai.web.dashboard.imports import choose_sources, import_payload, kamaitachi_account, remove_source
 from rasmai.storage.db import FAVORITES_TERMS, VERDICTS, favorites_agree, set_beta_feedback
@@ -42,10 +45,11 @@ logger = logging.getLogger(__name__)
 ANSWERED_WITHOUT_ANALYSIS = ("/internal/me/refresh", "/internal/me/beta", "/internal/me/admin", "/internal/me/titles", "/internal/me/session",
                              "/internal/me/viewer", "/internal/me/track", "/internal/me/apps", "/internal/me/admin/control", "/internal/me/source")
 # opened as a plain link: the browser cannot be told to come back, so these wait out the queue
-DOWNLOADS = ("/internal/me/export", "/internal/me/kamaitachi", "/internal/me/image")
+DOWNLOADS = ("/internal/me/export", "/internal/me/kamaitachi", "/internal/me/aquanet", "/internal/me/image")
 # what can be asked of one private server, with `server` in the query; every other read is about the account itself
 PER_SERVER = ("/internal/me/server", "/internal/me/charts", "/internal/me/picks", "/internal/me/new", "/internal/me/practice", "/internal/me/recent",
-              "/internal/me/search", "/internal/me/plates", "/internal/me/patterns", "/internal/me/video", "/internal/me/chart", "/internal/me/image")
+              "/internal/me/search", "/internal/me/plates", "/internal/me/patterns", "/internal/me/video", "/internal/me/chart", "/internal/me/image",
+              "/internal/me/wrapped")
 READS_SNAPSHOT = ("/internal/me", "/internal/me/", "/internal/me/areas")
 # every write handle_post answers; one missing here is refused as not found before its branch is reached,
 # which is how beta feedback went unanswered while the site forwarded it
@@ -54,7 +58,7 @@ WRITES = ("/internal/me/refresh", "/internal/me/unlink", "/internal/me/import", 
           "/internal/me/kamaitachi/connect", "/internal/me/kamaitachi/unfollow", "/internal/me/kamaitachi/sources", "/internal/me/settings",
           "/internal/me/apps", "/internal/me/apps/update", "/internal/me/apps/secret", "/internal/me/apps/review", "/internal/me/apps/delete", "/internal/me/apps/icon",
           "/internal/me/admin/control", "/internal/me/favorites", "/internal/me/favorites/change",
-          "/internal/me/friends", "/internal/me/server")
+          "/internal/me/friends", "/internal/me/server", "/internal/me/wrapped/song")
 
 
 def handle_get(handler: Any, path: str, query: Dict[str, List[str]], user: Dict[str, Any]) -> bool:
@@ -80,6 +84,12 @@ def handle_get(handler: Any, path: str, query: Dict[str, List[str]], user: Dict[
         return _answer(handler, path, query, user, server)
     finally:
         VIEWING.reset(viewing)
+
+
+def _year(query: Dict[str, List[str]]) -> Optional[int]:
+    """The ``year`` asked for: 0 when none was, None for anything but four digits."""
+    asked = (query.get("year") or [""])[0]
+    return 0 if not asked else int(asked) if re.fullmatch(r"[1-9][0-9]{3}", asked) else None
 
 
 def _answer(handler: Any, path: str, query: Dict[str, List[str]], user: Dict[str, Any], server: str) -> bool:
@@ -171,6 +181,19 @@ def _answer(handler: Any, path: str, query: Dict[str, List[str]], user: Dict[str
     if path == "/internal/me/recent":
         handler._send_json(200, {"plays": recent_payload(user["id"], cached, server=server or None)})
         return True
+    if (path == "/internal/me/wrapped" or (path == "/internal/me/image" and query.get("kind") == ["wrapped"])) and not open_year(datetime.now().date()):
+        handler._send_json(404, {"ok": False, "error": "not_found"})
+        return True
+    if path == "/internal/me/wrapped":
+        from rasmai.bot.builders.history import wrapped_data
+        year = _year(query)
+        name = str(((account or {}).get("officialProfile") or {}).get("name") or "")
+        data = wrapped_data(user["id"], cached, year or None, server, name) if year is not None else None
+        if data is None:
+            handler._send_json(*((400, {"ok": False, "error": "bad_year"}) if year is None else (404, {"ok": False, "error": "no_year"})))
+            return True
+        handler._send_json(200, {**data, "songs": songs_of(data) if data["year"] == open_year(datetime.now().date()) else {}})
+        return True
     if path == "/internal/me/play":
         idx = (query.get("idx") or [""])[0][:64].strip()
         try:
@@ -259,10 +282,14 @@ def _answer(handler: Any, path: str, query: Dict[str, List[str]], user: Dict[str
         # the same picture the matching command attaches, drawn by the same builder
         from rasmai.web.dashboard.files import image_export
         kind = (query.get("kind") or [""])[0].strip()
+        year = _year(query) if kind == "wrapped" else 0
+        if year is None:
+            handler._send_json(400, {"ok": False, "error": "bad_year"})
+            return True
         if cached is None or (server and kind == "progress"):       # rating over time is kept for the official rating alone
             handler._send_json(404, {"ok": False, "error": "no_snapshot"})
             return True
-        image_export(handler, cached, kind)
+        image_export(handler, cached, kind, year or None)
         return True
 
     if path == "/internal/me/export":
@@ -277,11 +304,11 @@ def _answer(handler: Any, path: str, query: Dict[str, List[str]], user: Dict[str
         handler.end_headers()
         handler.wfile.write(body)
         return True
-    if path == "/internal/me/kamaitachi":
+    if path in ("/internal/me/kamaitachi", "/internal/me/aquanet"):
         if cached is None:
             handler._send_json(404, {"ok": False, "error": "no_snapshot"})
             return True
-        body, filename, _counts = kamaitachi_file(cached)
+        body, filename, _counts = (kamaitachi_file if path.endswith("kamaitachi") else aquanet_file)(cached)
         handler.send_response(200)
         handler.send_header("Content-Type", "application/json; charset=utf-8")
         handler.send_header("Content-Disposition", f'attachment; filename="{filename}"')
@@ -322,6 +349,36 @@ def _read_server(user_id: str, server: Any) -> Tuple[int, Dict[str, Any]]:
         return 502, {"ok": False, "error": "unread"}
 
 
+def _wrapped_song(handler: Any, user: Dict[str, Any], asked: Dict[str, Any]) -> None:
+    """One clip from the asker's own Wrapped, named by its place in it and never by a title, and sealed for the page that asked."""
+    from rasmai.bot.builders.history import wrapped_data
+    server, year = str(asked.get("server") or ""), _year({"year": [str(asked.get("year") or "")]})
+    # only the year on show: older ones would let an import of made-up plays pick many more songs
+    if not year or year != open_year(datetime.now().date()) or (server and not has_server(user["id"], server)):
+        handler._send_json(404, {"ok": False, "error": "not_found"})
+        return
+    viewing = VIEWING.set(server)
+    try:
+        data = wrapped_data(user["id"], analysis_for_user(user["id"], patient=True), year, server)
+    finally:
+        VIEWING.reset(viewing)
+    clip = wrapped_songs(data).get(str(asked.get("song"))) if data else None
+    if clip is None:
+        handler._send_json(404, {"ok": False, "error": "no_song"})
+        return
+    try:
+        body = sealed(clip.read_bytes(), str(asked.get("key") or ""))
+    except ValueError:
+        handler._send_json(400, {"ok": False, "error": "bad_key"})
+        return
+    handler.send_response(200)
+    handler.send_header("Content-Type", "application/octet-stream")
+    handler.send_header("Content-Length", str(len(body)))
+    handler.send_header("Cache-Control", "no-store")
+    handler.end_headers()
+    handler.wfile.write(body)
+
+
 def handle_post(handler: Any, path: str, user: Dict[str, Any], payload: Optional[Dict[str, Any]] = None) -> bool:
     """Dashboard writes for the signed-in person: start a score read, import an export, or unlink; True when answered.
 
@@ -341,6 +398,9 @@ def handle_post(handler: Any, path: str, user: Dict[str, Any], payload: Optional
         return False
     if path.startswith("/internal/me/apps"):
         handler._send_json(*app_write(path, user, payload or {}))
+        return True
+    if path == "/internal/me/wrapped/song":
+        _wrapped_song(handler, user, payload or {})
         return True
     if path == "/internal/me/admin/control":
         # the buttons on the dashboard's developer page: refused the same way the page itself is

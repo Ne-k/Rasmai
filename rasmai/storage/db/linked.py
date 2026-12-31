@@ -3,6 +3,7 @@ from typing import Any, Dict, Optional, Set, Tuple
 import json
 
 from rasmai.security import decrypt_token, encrypt_token
+from rasmai.storage.db.accounts import _works, source_linked, source_stopped
 from rasmai.storage.db.connection import _dump_json_column, _load_json_column, get_database_connection
 from rasmai.storage.db.servers import LINKED
 from rasmai.util import _json_safe
@@ -67,6 +68,8 @@ def link_server(user_id: str, server: str, player: str, session: str) -> None:
     connection = get_database_connection()
     try:
         with connection:
+            if session:
+                source_linked(connection, user_id)
             connection.execute(
                 f"""
                 INSERT INTO {LINKED[server]} (user_id, player, session, created_at, updated_at)
@@ -79,7 +82,6 @@ def link_server(user_id: str, server: str, player: str, session: str) -> None:
                 """,
                 (user_id, player[:32], encrypt_token(session, user_id) if session else "", now, now),
             )
-            connection.execute("DELETE FROM idle_accounts WHERE user_id = ?", (user_id,))       # if this one lapses too, the count starts over
             connection.execute("UPDATE chart_scores SET third_party = 1 WHERE user_id = ? AND server = ?", (user_id, server))
     finally:
         connection.close()
@@ -110,6 +112,7 @@ def drop_session(user_id: str, server: str, session: str) -> None:
                 return
             connection.execute(f"UPDATE {LINKED[server]} SET session = '', updated_at = ? WHERE user_id = ?",
                                (datetime.now().isoformat(), user_id))
+            source_stopped(connection, user_id)
     finally:
         connection.close()
 
@@ -152,6 +155,7 @@ def unlink_server(user_id: str, server: str) -> bool:
     try:
         with connection:
             connection.execute("BEGIN IMMEDIATE")
+            worked = _works(connection, user_id)
             row = connection.execute("SELECT settings FROM user_settings WHERE user_id = ?", (user_id,)).fetchone()
             settings = (_load_json_column(row["settings"]) or {}) if row else {}
             (settings.get("sources") or {}).pop(server, None)
@@ -160,6 +164,8 @@ def unlink_server(user_id: str, server: str) -> bool:
                                (user_id, json.dumps({**settings, _removed(server): True}, ensure_ascii=False), datetime.now().isoformat()))
             connection.execute("DELETE FROM chart_scores WHERE user_id = ? AND server = ?", (user_id, server))
             had = connection.execute(f"DELETE FROM {LINKED[server]} WHERE user_id = ?", (user_id,)).rowcount > 0
+            if worked:
+                source_stopped(connection, user_id)
         _empty_log(connection)          # the sealed sign-in waits there too, as when an account is deleted
         return had
     finally:

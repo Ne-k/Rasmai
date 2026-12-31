@@ -67,7 +67,7 @@ print("NAMES:" + ",".join(sorted(c.name for c in core.bot.tree.get_commands())))
         return ["start-up left the command tree empty: syncing that would delete every registered command"]
     if len(names) < 20:
         problems.append(f"only {len(names)} commands registered, expected the full set")
-    for wanted in ("analyze", "plan", "session", "new", "chart", "charts", "recent", "area", "refresh", "login"):
+    for wanted in ("analyze", "plan", "session", "new", "chart", "charts", "recent", "wrapped", "area", "refresh", "login"):
         if wanted not in names:
             problems.append(f"/{wanted} is missing from the tree")
     # folded into other commands: a stray registration means an old module came back
@@ -317,6 +317,48 @@ print("RESULT:", repr(config.ADMIN_USER_ID), is_admin("178277628522921984"), is_
     if line != "RESULT: '' False False False False":
         return [f"an unconfigured deployment has an admin or a /notice: {line}"]
     return []
+
+
+@check("/wrapped is in Discord and in /help while Wrapped is open, and gone from both the rest of the year")
+def _wrapped_season():
+    import asyncio
+    import pathlib
+    import tempfile
+    import types
+
+    import rasmai.bot.commands  # noqa: F401  registers the tree, as setup_hook does
+    from rasmai.bot import core
+    from rasmai.bot.commands.account import help_command
+
+    kept = core.open_year, core.DATABASE_PATH, core.bot.tree.sync, core.discord_holds_the_tree
+    said, synced, problems = [], [], []
+
+    async def sync(**_scope):
+        synced.append("wrapped" in [c.name for c in core.bot.tree.get_commands()])
+        return []
+
+    async def holds():
+        return True
+
+    async def send(view=None, **_options):
+        said.append(str(view.to_components()))
+    core.DATABASE_PATH, core.bot.tree.sync, core.discord_holds_the_tree = pathlib.Path(tempfile.mkdtemp()) / "t.sqlite3", sync, holds
+    try:
+        for year in (2026, 2026, 0, 0, 2027):
+            core.open_year = lambda _day, year=year: year
+            before = len(synced)
+            asyncio.run(core.sync_commands_if_changed())
+            asyncio.run(help_command.callback(types.SimpleNamespace(response=types.SimpleNamespace(send_message=send))))
+            there = core.bot.tree.get_command("wrapped") is not None
+            if there != bool(year) or ("/wrapped" in said[-1]) != bool(year) or "/area" not in said[-1] or "/progress" not in said[-1]:
+                problems.append(f"open for {year}: in the tree {there}, in /help {'/wrapped' in said[-1]}")
+            if synced[before:] and synced[-1] != bool(year):
+                problems.append("Discord was sent the other season's commands")
+        if [value for n, value in enumerate(synced) if n == 0 or value != synced[n - 1]] != [True, False, True]:
+            problems.append(f"the turns of the season were not sent to Discord: {synced}")
+    finally:
+        core.open_year, core.DATABASE_PATH, core.bot.tree.sync, core.discord_holds_the_tree = kept
+    return problems
 
 
 @check("a restart re-syncs when Discord's commands differ from the tree, whatever the saved fingerprint says")

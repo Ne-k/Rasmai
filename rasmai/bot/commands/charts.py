@@ -14,7 +14,7 @@ from rasmai.bot.core import bot, heavy_cooldown, light_cooldown, private_only
 from rasmai.bot.ui import cards
 from rasmai.bot.builders.areas import build_areas
 from rasmai.bot.builders.plates import build_plates
-from rasmai.bot.builders.history import build_lastplay, build_progress, build_recent
+from rasmai.bot.builders.history import build_lastplay, build_progress, build_recent, build_wrapped
 from rasmai.bot.builders.results import load_analysis, run_simple_command
 from rasmai.bot.builders.results.view import build_in_time, failure_reply
 from rasmai.storage.db import home_view
@@ -175,3 +175,10 @@ async def plates(interaction: discord.Interaction):
 @heavy_cooldown
 async def progress(interaction: discord.Interaction):
     await run_simple_command(interaction, "Something went wrong reading your history.", build_progress)
+
+
+@bot.tree.command(name="wrapped", description="Your year at the cabinet: the plays Rasmai read, your most played charts and your rating")
+@heavy_cooldown
+@app_commands.describe(year="A year you have plays in (default: this year, or the one just ended during January)", server=SERVER_HELP)
+async def wrapped(interaction: discord.Interaction, year: Optional[app_commands.Range[int, 2000, 2100]] = None, server: Optional[Server] = None):
+    await run_simple_command(interaction, "Something went wrong looking back on your year.", lambda cached: build_wrapped(cached, year))

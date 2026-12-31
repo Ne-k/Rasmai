@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "test": "node --test scripts/signin.test.mjs",
+    "test": "node --test scripts/signin.test.mjs scripts/wrapped.test.mjs",
     "i18n:push": "node scripts/i18n.mjs upload",
     "i18n:pull": "node scripts/i18n.mjs download"
   },

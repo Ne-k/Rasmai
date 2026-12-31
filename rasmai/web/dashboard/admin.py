@@ -367,6 +367,13 @@ def admin_payload() -> Dict[str, Any]:
         daily = _rows(connection, "SELECT substr(played_at, 1, 10) AS day, COUNT(*) AS plays, COUNT(DISTINCT user_id) AS people "
                                   "FROM chart_scores WHERE played_at >= ? GROUP BY day ORDER BY day", since)
         linked_on = _rows(connection, "SELECT substr(created_at, 1, 10) AS day, COUNT(*) AS n FROM connected_accounts GROUP BY day ORDER BY day")
+        # do people stay: of the accounts linked a month ago or more, how many were used in the last month, and what became of the lapsed ones
+        month = (datetime.now() - timedelta(days=30)).isoformat()
+        settled = _rows(connection, "SELECT COUNT(*) AS n, COALESCE(SUM(seen_at >= ?), 0) AS active FROM connected_accounts WHERE created_at < ?", month, month)
+        events = _rows(connection, "SELECT what, SUM(n) AS n FROM account_events WHERE day >= ? GROUP BY what",
+                       (datetime.now() - timedelta(days=89)).strftime("%Y-%m-%d"))
+        retention = {"settled": int(settled[0]["n"]) if settled else 0, "active": int(settled[0]["active"]) if settled else 0,
+                     "since": _one(connection, "SELECT MIN(day) FROM account_events") or "", **{row["what"]: int(row["n"]) for row in events}}
         page_size = _one(connection, "PRAGMA page_size") or 0
         store = {
             "bytes": int((_one(connection, "PRAGMA page_count") or 0) * page_size),
@@ -457,6 +464,7 @@ def admin_payload() -> Dict[str, Any]:
         "busiest": _named([{"userId": r["user_id"], "plays": int(r["plays"])} for r in busiest], known),
         "activity": activity,
         "growth": growth,
+        "retention": retention,
         "store": store,
         "live": live,
         # what the testers made of each beta, counted first and then said in their own words

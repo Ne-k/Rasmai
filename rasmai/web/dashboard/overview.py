@@ -7,6 +7,7 @@ import time
 from rasmai.bot.state.cache import CachedAnalysis
 from rasmai.bot.state.prefs import get_prefs
 from rasmai.engine.insights import rating_forecast
+from rasmai.engine.wrapped import open_year
 from rasmai.storage.db import (
     LINKED, count_play_history, get_linked, home_server, load_rating_history, score_servers, account_deletes_at, sign_in_providers, since_last_look,
     third_party_servers,
@@ -241,6 +242,7 @@ def server_payload(user: Dict[str, Any], account: Optional[Dict[str, Any]], cach
         # only a player with no official score has a history made of a private server's
         "history": _history(load_rating_history(user["id"])) if home_server(user["id"]) == server else [],
         "analysis": _analysis(cached) if cached else None, "playHistory": count_play_history(user["id"], server),
+        "wrapped": open_year(datetime.now().date()),
         "judgements": None, "sinceLast": None, "settings": get_prefs(user["id"]),
     }
 
@@ -297,6 +299,7 @@ def overview_payload(user: Dict[str, Any], account: Optional[Dict[str, Any]]) ->
     if cached is not None:
         payload["analysis"] = _analysis(cached)
     payload["playHistory"] = count_play_history(user["id"])
+    payload["wrapped"] = open_year(datetime.now().date())
     from rasmai.engine.judgements import judgement_profile
     from rasmai.storage.db import load_judgements
     payload["judgements"] = judgement_profile(load_judgements(user["id"]))

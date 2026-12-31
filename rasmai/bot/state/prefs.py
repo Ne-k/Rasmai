@@ -11,6 +11,7 @@ DEFAULTS: Dict[str, Any] = {
     "leaderboard": False,        # appear on server leaderboards
     "challenge": "balanced",     # how far above your usual scores targets sit
     "history": False,            # read the recent-plays page once a day so no play is missed
+    "history_offered": False,    # the bot offered the daily read once, and does not again
     "notify": False,             # DM what the daily read found: new bests and a moved rating
     # the public profile is off until asked for, and each section of it is opted into separately
     "public": False,             # a link anyone can open, with only the sections below on it

@@ -3474,3 +3474,282 @@ def _kamaitachi_state_bound():
     finally:
         store.DATABASE_PATH, store._database_ready = was, False
     return []
+
+
+@check("a picture that failed to draw is tried again the next time, and one that was drawn is not")
+def _picture_retried():
+    import asyncio
+    from types import SimpleNamespace
+    from rasmai.bot.builders.results import embeds
+    answers, was = [None, b"png", b"again"], embeds.try_render
+
+    async def render(_html):
+        return answers.pop(0)
+
+    embeds.try_render = render
+    try:
+        cached = SimpleNamespace(images={})
+        got = [asyncio.run(embeds._image(cached, "k", lambda: "")) for _ in range(3)]
+    finally:
+        embeds.try_render = was
+    return [] if got == [None, b"png", b"png"] else [f"three asks gave {got}"]
+
+
+def _wrapped_plays(rows):
+    """Plays as ``load_play_history`` gives them, from ``(key, played_at, achievement, best_before, fc)``."""
+    return [{"key": key, "played_at": when, "achievement": score, "best_before": before, "fc": fc, "fs": ""} for key, when, score, before, fc in rows]
+
+
+@check("a year looked back on holds only that year's plays, tells a first play from a new best, counts an all perfect once and not as a full combo too, "
+       "reads a title with a | in it, stands without a rating history or a known chart, and says a fallen rating as it is")
+def _wrapped_sums():
+    from datetime import date
+    from rasmai.engine.wrapped import MIN_PLAYS, default_year, open_year, wrapped, years_of
+    known = {("song|two", "dx", "master"): {"title": "Song|Two", "level": "13+", "constant": 13.7, "cover": "a.png"}}
+
+    def chart_of(key):
+        found = known.get(key, {})
+        return {"title": found.get("title", key[0]), "type": key[1], "difficulty": key[2], "level": found.get("level", ""),
+                "constant": found.get("constant", 0.0), "cover": found.get("cover", "")}
+
+    plays = _wrapped_plays([
+        ("old|std|basic", "2025-12-31T23:59:00+09:00", 99.0, 0.0, ""),
+        ("song|two|dx|master", "2026-01-01T00:00:00+09:00", 97.0, 0.0, ""),           # first play: not a new best
+        ("song|two|dx|master", "2026-02-01T10:00:00+09:00", 99.5, 97.0, "FC"),        # new best, and the biggest jump
+        ("song|two|dx|master", "2026-02-01T10:05:00+09:00", 100.6, 99.5, "AP"),       # new best; the chart's FC becomes an AP
+        ("song|two|dx|master", "2026-02-02T10:00:00+09:00", 98.0, 100.6, "FC"),       # a later FC does not take the AP back
+        ("gone|std|expert", "2026-04-01T10:00:00+09:00", 99.2, 98.0, "FC+"),          # a chart the database lacks
+    ] + [(f"fill{n}|dx|basic", f"2026-03-0{n + 1}T12:00:00+09:00", 95.0, 96.0, "") for n in range(6)])
+    points = [{"recorded_at": "2025-12-30T10:00:00", "rating": 15999}, {"recorded_at": "2026-01-02T10:00:00", "rating": 15000},
+              {"recorded_at": "2026-06-02T10:00:00", "rating": 14900}, {"recorded_at": "2027-01-02T10:00:00", "rating": 16000}]
+    problems = []
+    got = wrapped(plays, points, chart_of, 2026, date(2026, 7, 1), "P")
+    want = {"plays": 11, "days": 10, "charts": 8, "firstTime": 1, "newBests": 3, "fullCombos": 1, "allPerfects": 1, "soFar": True, "enough": True,
+            "years": [2026, 2025], "busiestMonth": 3, "busiestDay": {"date": "2026-02-01", "plays": 2}}
+    wrong = {name: got[name] for name in want if got[name] != want[name]}
+    if wrong:
+        problems.append(f"the year's sums are off: {wrong}")
+    if got["months"][:4] != [1, 3, 6, 1] or sum(got["months"]) != 11:
+        problems.append(f"the plays did not fall in their months: {got['months']}")
+    if (got["rating"] or {}).get("change") != -100 or [p["rating"] for p in (got["rating"] or {}).get("points", [])] != [15000, 14900]:
+        problems.append(f"a fallen rating is not the year's own first and last reading: {got['rating']}")
+    first = got["top"][0]
+    if first["plays"] != 4 or first["chart"] != {"title": "Song|Two", "type": "dx", "difficulty": "master", "level": "13+", "constant": 13.7, "cover": "a.png"}:
+        problems.append(f"a title with a | in it lost its chart: {first}")
+    lost = next((entry["chart"] for entry in got["top"] if entry["chart"]["title"] == "gone"), None)
+    if lost != {"title": "gone", "type": "std", "difficulty": "expert", "level": "", "constant": 0.0, "cover": ""}:
+        problems.append(f"a chart the database lacks did not come through under its stored name: {lost}")
+    if (got["jump"] or {}).get("from") != 97.0 or (got["jump"] or {}).get("to") != 99.5:
+        problems.append(f"the biggest jump is not the rise over an earlier best: {got['jump']}")
+    if got["best"][0]["achievement"] != 100.6 or got["best"][0]["fc"] != "AP" or got["level"] != {"name": "13+", "plays": 4}:
+        problems.append(f"the best run or the level played most is wrong: {got['best'][0]}, {got['level']}")
+    bare = wrapped(plays, [], chart_of, 2026, date(2027, 2, 1))
+    if bare["rating"] is not None or bare["soFar"] or wrapped(plays, points[:2], chart_of, 2026, date(2027, 2, 1))["rating"] is not None:
+        problems.append("a year with no rating history, or one reading, still gives a rating change, or a finished year is still 'so far'")
+    def style_of(new, old):
+        rows = [(f"c{n}|dx|basic", f"2026-03-{n + 1:02d}T12:00:00+09:00", 95.0, 0.0 if n < new else 96.0, "") for n in range(new + old)]
+        return wrapped(_wrapped_plays(rows), [], chart_of, 2026, date(2026, 7, 1))["style"]
+    if (style_of(12, 0), style_of(9, 3), style_of(3, 9)) != (None, "explorer", "regular"):
+        problems.append(f"a year read from nothing is given a play style, or the shares pick the wrong one: {style_of(12, 0)}, {style_of(9, 3)}, {style_of(3, 9)}")
+    few = wrapped(plays, points, chart_of, 2025, date(2026, 7, 1))
+    if few["enough"] or few["style"] is not None or few["plays"] != 1 or MIN_PLAYS != 10:
+        problems.append(f"a year with one play is summed up as if it were enough: {few['plays']} plays, style {few['style']}")
+    if (default_year(date(2027, 1, 31)), default_year(date(2027, 2, 1)), years_of([])) != (2026, 2027, []):
+        problems.append("January does not look back on the year just ended, or February still does")
+    season = [open_year(date(2026, 11, 30)), open_year(date(2026, 12, 1)), open_year(date(2027, 1, 31)), open_year(date(2027, 2, 1))]
+    if season != [0, 2026, 2026, 0]:
+        problems.append(f"Wrapped is not open from December 1 to January 31, for the year that ends in between: {season}")
+    return problems
+
+
+@check("the Wrapped read refuses a year that is not four digits, says so when the year has no plays, answers a player with no plays at all, "
+       "and keeps a private server's year apart from the official one, without a rating; its songs are only the player's own and cross the network sealed, "
+       "and out of season nothing of it answers")
+def _wrapped_route():
+    import pathlib, tempfile
+    from datetime import datetime
+    from rasmai.storage.db import connection as store
+    was, store.DATABASE_PATH = store.DATABASE_PATH, pathlib.Path(tempfile.mkdtemp()) / "t.sqlite3"
+    store._database_ready = False
+    from rasmai.bot.builders import charts
+    from rasmai.engine.analysis import ChartIndex
+    from rasmai.web.dashboard import routes
+    from rasmai.web.dashboard import songs
+    kept = routes.analysis_for_user, charts.shared_index, charts.third_party_index, routes.open_year, songs.SONGS_DIR
+    routes.open_year, songs.SONGS_DIR = (lambda _day: datetime.now().year), pathlib.Path(tempfile.mkdtemp())
+    routes.analysis_for_user = lambda *_a, **_k: None
+    charts.shared_index = charts.third_party_index = ChartIndex
+
+    class Fake:
+        def _send_json(self, status, body):
+            self.sent = (status, body)
+
+    def ask(user, path="/internal/me/wrapped", **query):
+        handler = Fake()
+        routes.handle_get(handler, path, {name: [value] for name, value in query.items()}, {"id": user})
+        return handler.sent
+
+    problems = []
+    try:
+        from rasmai.storage.db import record_chart_scores, upsert_connected_account
+        user, empty = "100000000000000071", "100000000000000072"
+        year = datetime.now().year
+        for who in (user, empty):
+            upsert_connected_account(who, "intl", "cookie://x", official_profile={"name": "<Nek>", "rating": 15000})
+        record_chart_scores(user, [(f"song {n}|dx|master", f"{year}-01-{n + 1:02d}T10:00:00+09:00", 99.0, 0, "", "", "play") for n in range(12)])
+        record_chart_scores(user, [("away|dx|master", f"{year}-01-05T10:00:00+09:00", 98.0, 0, "", "", "play")], server="Mythos", third_party=True)
+        with store.get_database_connection() as connection:
+            connection.executemany("INSERT INTO rating_history (user_id, recorded_at, rating, best50, new_total, old_total, charts, plays) "
+                                   "VALUES (?, ?, ?, 0, 0, 0, 0, 0)", [(user, f"{year}-01-02T10:00:00", 15000), (user, f"{year}-01-09T10:00:00", 15040)])
+        for asked in ("26", "20266", "abcd", "2026x", "0000", "２０２６"):
+            for path, extra in (("/internal/me/wrapped", {}), ("/internal/me/image", {"kind": "wrapped"})):
+                status, body = ask(user, path, year=asked, **extra)
+                if (status, body.get("error")) != (400, "bad_year"):
+                    problems.append(f"{path} took year={asked!r}: {status} {body.get('error')}")
+        status, body = ask(user, year="1999")
+        if (status, body.get("error")) != (404, "no_year"):
+            problems.append(f"a year with no plays answered {status} {body.get('error')}")
+        status, body = ask(empty)
+        if status != 200 or body.get("enough") or body.get("years") != [] or body.get("plays") != 0:
+            problems.append(f"a player with no plays was not answered plainly: {status} {body}")
+        status, body = ask(user, year=str(year))
+        if status != 200 or (body["plays"], body["years"], body["player"], body["enough"]) != (12, [year], "<Nek>", True):
+            problems.append(f"the official year is wrong or counts another server's play: {status} {body.get('plays')} {body.get('years')}")
+        elif not body["rating"] or body["rating"]["change"] != 40:
+            problems.append(f"the official year lost its rating change: {body['rating']}")
+        status, body = ask(user, server="Mythos")
+        if status != 200 or (body["plays"], body["rating"], body["enough"]) != (1, None, False):
+            problems.append(f"a private server's year holds official plays or a rating: {status} {body.get('plays')} {body.get('rating')}")
+        if ask(user, server="Nowhere")[0] != 404:
+            problems.append("a server the player has no scores on was answered")
+
+        # the songs: only the player's own, asked for by place, and nothing on the wire that plays
+        import base64, io
+        from cryptography.hazmat.primitives.asymmetric import ec
+        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+        from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+        clip = b"ID3" + bytes(range(256)) * 8
+        top = ask(user, year=str(year))[1]["top"][0]["chart"]
+        if ask(user, year=str(year))[1]["songs"] != {}:
+            problems.append("a year with no clips says it has songs")
+        (songs.SONGS_DIR / songs.clip_name(top["title"].upper(), "std")).write_bytes(clip)     # a standard clip serves the DX chart too
+        mine = ec.generate_private_key(ec.SECP256R1())
+        key = base64.b64encode(mine.public_key().public_bytes(Encoding.X962, PublicFormat.UncompressedPoint)).decode()
+
+        class Sent(Fake):
+            def __init__(self):
+                self.wfile, self.headers = io.BytesIO(), {}
+
+            def send_response(self, status):
+                self.sent = (status, None)
+
+            def send_header(self, name, value):
+                self.headers[name] = value
+
+            def end_headers(self):
+                pass
+
+        def song(who=user, **asked):
+            handler = Sent()
+            routes.handle_post(handler, "/internal/me/wrapped/song", {"id": who}, {"song": "top", "year": year, "server": "", "key": key, **asked})
+            return handler
+        if ask(user, year=str(year))[1]["songs"].get("top") != "top":
+            problems.append("a clip that is there is not offered")
+        same = {"enough": True, "top": [{"chart": top}, {"chart": {**top, "title": "no clip"}}], "best": [{"chart": top}], "jump": None}
+        if songs.songs_of(same) != {"top": "top", "best": "top"}:
+            problems.append(f"one song that is two parts of the year is fetched twice: {songs.songs_of(same)}")
+        got, again = song(), song()
+        body = got.wfile.getvalue()
+        shared = mine.exchange(ec.ECDH(), ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), body[:65])) if body else b""
+        if got.sent[0] != 200 or AESGCM(shared).decrypt(body[65:77], body[77:], None) != clip:
+            problems.append("the page that asked cannot open its clip")
+        if clip[:64] in body or body == again.wfile.getvalue() or got.headers.get("Cache-Control") != "no-store" or got.headers["Content-Type"] != "application/octet-stream":
+            problems.append("a clip crosses the network as a song, twice the same, or may be kept")
+        refused = {"another player": song(empty), "a title": song(song=top["title"]), "a path": song(song="../top"), "no year": song(year=""),
+                   "no key": song(key=""), "a key off the curve": song(key=base64.b64encode(b"\x04" + b"1" * 64).decode()), "a server not held": song(server="Nowhere"),
+                   "a list": song(song=["top"], key=["x"])}
+        for what, answer in refused.items():
+            if answer.sent[0] not in (400, 404) or answer.wfile.getvalue():
+                problems.append(f"a song was handed out for {what}: {answer.sent}")
+
+        routes.open_year = lambda _day: year + 1
+        if ask(user, year=str(year))[1]["songs"] or song().sent[0] != 404:
+            problems.append("a year other than the one on show plays songs")
+        routes.open_year = lambda _day: 0
+        shut = [ask(user, year=str(year))[0], ask(user, "/internal/me/image", kind="wrapped", year=str(year))[0], song().sent[0]]
+        if shut != [404, 404, 404]:
+            problems.append(f"Wrapped still answers out of season: {shut}")
+    finally:
+        routes.analysis_for_user, charts.shared_index, charts.third_party_index, routes.open_year, songs.SONGS_DIR = kept
+        store.DATABASE_PATH, store._database_ready = was, False
+    return problems
+
+
+@check("the Wrapped picture escapes the player's name and every title, keeps its portrait frame under a holiday, says 'so far' only while the year runs, "
+       "and /wrapped names the daily read under ten plays, the years that have plays for one that has none, and its figures when the picture cannot be drawn")
+def _wrapped_words():
+    import asyncio, pathlib, tempfile, types
+    from datetime import date, datetime
+    from rasmai.storage.db import connection as store
+    was, store.DATABASE_PATH = store.DATABASE_PATH, pathlib.Path(tempfile.mkdtemp()) / "t.sqlite3"
+    store._database_ready = False
+    from rasmai.bot.builders import results
+    from rasmai.storage.db import sources
+    kept_image, kept_holiday = results._image, sources._holiday
+    problems = []
+    try:
+        from rasmai.bot.builders.history import build_wrapped
+        from rasmai.engine.analysis import ChartIndex
+        from rasmai.engine.wrapped import wrapped
+        from rasmai.images.pages import wrapped_image_html
+        from rasmai.storage.db import record_chart_scores, site_holiday_set, upsert_connected_account
+        nasty = '<script>x</script>'
+
+        def chart_of(key):
+            return {"title": nasty, "type": key[1], "difficulty": key[2], "level": "13+", "constant": 13.7, "cover": '"><img src=x>'}
+        plays = _wrapped_plays([(f"song {n % 3}|dx|master", f"2026-01-{n + 1:02d}T10:00:00+09:00", 99.0 + n / 100, 98.0, "") for n in range(12)])
+        for holiday in ("off", "halloween"):
+            site_holiday_set(holiday)
+            for today in (date(2026, 6, 1), date(2027, 6, 1)):
+                data = wrapped(plays, [], chart_of, 2026, today, "<b>Nek</b>")
+                page = wrapped_image_html(data, "", lambda cover, css: f'<div class="{css}"></div>', "today")
+                body = page.split("</style>", 1)[-1]
+                if "<script" in body or "<b>Nek" in body or "<img src=x" in body or "&lt;script&gt;" not in body or "&lt;b&gt;Nek" not in body:
+                    problems.append(f"the picture carries a name or a title unescaped ({holiday})")
+                if ("so far" in body) != (today.year == 2026) or "plays Rasmai read" not in body or "all your plays" in body.lower():
+                    problems.append(f"the picture's words about what was read are wrong for {today} ({holiday})")
+                classes = body.split('<body class="', 1)[-1].split('"', 1)[0].split()
+                if classes != ["wrapped"] + (["holiday-halloween"] if holiday == "halloween" else []):
+                    problems.append(f"the picture is not the portrait board, or lost its holiday: {classes}")
+        site_holiday_set("off")
+
+        async def no_picture(*_a, **_k):
+            return None
+        results._image = no_picture
+        user = "100000000000000073"
+        year = datetime.now().year
+        upsert_connected_account(user, "intl", "cookie://x", official_profile={"name": "Nek", "rating": 15000})
+        analyzer = types.SimpleNamespace(server="", songs=[], chart_index=ChartIndex(), jacket_path="",
+                                         player=types.SimpleNamespace(name="Nek", avatar_base64=""))
+        cached = types.SimpleNamespace(user_id=user, analyzer=analyzer, images={})
+
+        def said(asked=None):
+            _, files, view = asyncio.run(build_wrapped(cached, asked))
+            return card_text(view), files, [getattr(control, "url", "") for control in card_controls(view)]
+        record_chart_scores(user, [(f"song {n}|dx|master", f"{year}-01-0{n + 1}T10:00:00+09:00", 99.0, 0, "", "", "play") for n in range(3)])
+        words, files, links = said()
+        if "/settings history:True" not in words or "**3** plays" not in words or files or links:
+            problems.append(f"under ten plays /wrapped does not name the daily read, or draws a picture anyway: {words[:160]}")
+        words, files, links = said(1999)
+        if str(year) not in words or "1999" not in words or files:
+            problems.append(f"a year with no plays is not answered with the years that have them: {words[:160]}")
+        record_chart_scores(user, [(f"song {n}|dx|master", f"{year}-02-{n + 1:02d}T10:00:00+09:00", 99.0, 0, "FC", "", "play") for n in range(9)])
+        words, files, links = said(year)
+        if "**12** plays Rasmai read" not in words or "Most played" not in words or files or links != [f"https://rasmai.lol/me/wrapped/?year={year}"]:
+            problems.append(f"with no picture /wrapped does not say its figures or link the story: {words[:200]} {links}")
+        if "—" in words or "all your plays" in words.lower():
+            problems.append("the /wrapped card has an em dash or promises all plays")
+    finally:
+        results._image, sources._holiday = kept_image, kept_holiday
+        store.DATABASE_PATH, store._database_ready = was, False
+    return problems

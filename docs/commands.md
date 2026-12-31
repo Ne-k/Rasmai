@@ -10,7 +10,7 @@ Options in `[brackets]` are optional.
 | `/accounts` | Shows what you have linked, and which scores count as official. |
 | `/refresh` | Forces a full read of your scores. |
 | `/settings` | Your daily reads, notifications and sharing options. |
-| `/export [json\|csv\|kamaitachi]` | Sends you your scores as a file. |
+| `/export [json\|csv\|kamaitachi\|aquanet]` | Sends you your scores as a file. |
 | `/delete-account` | Removes one linked account with its scores, or deletes everything stored about you. |
 
 ## What to play
@@ -36,13 +36,14 @@ When your best 50 is nearly maxed and the grind list runs short, `/analyze` adds
 | `/recent [play]` | Your recent plays. |
 | `/profile` | How you play and how well the model predicts you. The Traits button shows what your own scores confirm. |
 | `/progress` | Your rating over time, and when the next thousand lands. |
+| `/wrapped [year]` | A year looked back on, from the plays Rasmai read: most played charts, new bests and rating, as a picture to share. December and January only. |
 | `/dxscore`, `/area`, `/plates`, `/favorites` | Your DX scores, area travel, plates and DX NET favorites. |
 
 ![/scores set to Master 14: twelve jackets with the achievement and rating of each](screenshots/discord-scores.png)
 
 A long reply shows its first rows and keeps the rest under a bar you can open.
 
-`/b50`, `/top`, `/profile`, `/recent` and `/refresh` take a `server` option for your Mythos or Missless scores.
+`/b50`, `/top`, `/profile`, `/recent`, `/wrapped` and `/refresh` take a `server` option for your Mythos or Missless scores.
 
 ## Charts
 

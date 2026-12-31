@@ -959,7 +959,7 @@ def _dashboard_servers():
 
 
 @check("somebody with nothing but a Mythos link that stopped working is warned once by DM to link again from /accounts, with no word of maimai DX NET and no "
-       "login card, and is deleted with the Mythos scores at 30 days; a Mythos link that works is never counted")
+       "login card, and is deleted with the Mythos scores at 60 days; a Mythos link that works is never counted")
 def _idle_mythos():
     import asyncio
     from datetime import datetime, timedelta
@@ -988,7 +988,7 @@ def _idle_mythos():
                 link_server(user, "Mythos", "NEK", "sid=opaque")
                 record_chart_scores(user, [("song|dx|master", "2026-09-27T06:27:00+09:00", 100.5, 1, "", "", "play")], imported=True, server="Mythos", third_party=True)
             drop_session(USER, "Mythos", "sid=opaque")
-            seen = datetime.now() - timedelta(days=28, hours=1)
+            seen = datetime.now() - timedelta(days=58, hours=1)
             note_idle_accounts(seen)
             asyncio.run(core._warn_expiring_accounts())
             asyncio.run(core._warn_expiring_accounts())
@@ -996,14 +996,14 @@ def _idle_mythos():
                 problems.append(f"the warning for an account with no source left went {len(sent)} time(s), with a login card {len(cards_sent)} time(s), saying: {sent[:1]}")
             from rasmai.web.dashboard.overview import overview_payload
             dates = [overview_payload({"id": user}, None)["sessionDeletesAt"][:10] for user in (USER, works)]
-            if dates != [(seen + timedelta(days=30)).isoformat()[:10], ""]:
+            if dates != [(seen + timedelta(days=60)).isoformat()[:10], ""]:
                 problems.append(f"the dashboard has to show an idle account its deletion date, and one that works none: {dates}")
             if accounts_to_warn():
                 problems.append("an idle account already warned would be warned again")
-            if purge_expired_accounts(seen + timedelta(days=29)) or not get_linked(USER, "Mythos"):
-                problems.append("an idle account was deleted before its 30 days")
-            if purge_expired_accounts(seen + timedelta(days=30)) != [USER] or get_linked(USER, "Mythos") or server_bests(USER, "Mythos"):
-                problems.append("an account whose only link stopped working 30 days ago was not deleted with its scores")
+            if purge_expired_accounts(seen + timedelta(days=59)) or not get_linked(USER, "Mythos"):
+                problems.append("an idle account was deleted before its 60 days")
+            if purge_expired_accounts(seen + timedelta(days=60)) != [USER] or get_linked(USER, "Mythos") or server_bests(USER, "Mythos"):
+                problems.append("an account whose only link stopped working 60 days ago was not deleted with its scores")
             if not get_linked(works, "Mythos") or not server_bests(works, "Mythos"):
                 problems.append("the sweep took a Mythos link that works")
     finally:

@@ -41,6 +41,11 @@ async def _recent(cached: CachedAnalysis):
     return await build_recent(cached)
 
 
+async def _wrapped(cached: CachedAnalysis, year: Optional[int] = None):
+    from rasmai.bot.builders.history import build_wrapped
+    return await build_wrapped(cached, year)
+
+
 # what the site may ask for, and the command that already draws it. The picture the website hands
 # over is the one Discord gets, because it is made by the same builder rather than a second copy.
 KINDS: Dict[str, Tuple[str, Callable[[CachedAnalysis], Any]]] = {
@@ -51,10 +56,11 @@ KINDS: Dict[str, Tuple[str, Callable[[CachedAnalysis], Any]]] = {
     "progress": ("rating over time", _progress),
     "best50": ("best 50", _best50),
     "recent": ("recent plays", _recent),
+    "wrapped": ("the year looked back on", _wrapped),
 }
 
 
-async def render_export(cached: CachedAnalysis, kind: str) -> Optional[bytes]:
+async def render_export(cached: CachedAnalysis, kind: str, **options: Any) -> Optional[bytes]:
     """The PNG a command would attach, for the site to hand over as a download.
 
     The builders return Discord attachments, and the bytes are still in them: reading those back
@@ -64,13 +70,14 @@ async def render_export(cached: CachedAnalysis, kind: str) -> Optional[bytes]:
     :type cached: CachedAnalysis
     :param kind: Which picture, one of :data:`KINDS`.
     :type kind: str
+    :param options: What the picture's builder takes besides the analysis: ``year`` for the year looked back on.
     :returns: The PNG, or None when there was nothing to draw.
     :rtype: Optional[bytes]
     """
     entry = KINDS.get(kind)
     if entry is None:
         return None
-    built = await entry[1](cached)
+    built = await entry[1](cached, **options)
     files: List[Any] = built[1] if isinstance(built, tuple) and len(built) > 1 else []
     for attachment in files:
         name = str(getattr(attachment, "filename", ""))

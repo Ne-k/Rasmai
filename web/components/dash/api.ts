@@ -118,7 +118,7 @@ export type SourceCharts = {
 };
 
 /** The overview of one private server, laid over the account's own; its fields are the bot's `server_payload`. */
-export type ServerView = Pick<Overview, "profile" | "snapshot" | "history" | "analysis" | "playHistory" | "judgements" | "sinceLast" | "settings"> & {
+export type ServerView = Pick<Overview, "profile" | "snapshot" | "history" | "analysis" | "playHistory" | "wrapped" | "judgements" | "sinceLast" | "settings"> & {
   server: string;
   live: boolean;
   relink: boolean;
@@ -168,6 +168,8 @@ export type Overview = {
   favorites?: Favorites;
   beta?: Beta;
   playHistory?: number;
+  /** The year Wrapped shows, or 0 outside December and January. */
+  wrapped?: number;
   judgements?: JudgementProfileData | null;
   sinceLast?: { since: string; ratingDelta: number; plays: number; newBests: number } | null;
   analysis?: {

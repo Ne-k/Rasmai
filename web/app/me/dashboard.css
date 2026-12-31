@@ -225,6 +225,29 @@ html[data-theme="dark"] .tbl.judge-profile tr[data-kind="touch"] td.kind { color
 .bar > span { display: block; height: 100%; background: var(--ink); min-width: 2px; }
 .tbl.levels td.mono.strong { width: 56px; }
 
+/* the way into Wrapped: its own night whatever theme the site wears, with the cabinet running off its edges */
+.wrapped-banner {
+  position: relative; display: flex; align-items: center; min-height: 104px; margin: 6px 0 14px; padding: 18px 220px 18px 24px; overflow: hidden;
+  border-radius: 14px; box-shadow: inset 0 0 0 1px rgb(244 241 234 / .14); background: #0e1530; color: #f4f1ea; text-decoration: none;
+}
+.wrapped-banner > span { display: grid; gap: 4px; }
+.wrapped-banner b { font-family: var(--font-display), sans-serif; font-size: 26px; font-weight: 900; line-height: 1.15; text-wrap: balance; }
+.wrapped-banner span span { color: #a3acd0; font-size: 15px; line-height: 1.4; }
+.wrapped-banner svg { position: absolute; right: 24px; top: 50%; width: 176px; translate: 0 -50%; }
+.wrapped-banner circle { fill: #ff3d8f; }
+.wrapped-banner .glass { fill: #19213f; }
+.wrapped-banner .rim { fill: none; stroke: #f4f1ea; stroke-width: 2.4; }
+.wrapped-banner:hover { background: #151e42; }
+.wrapped-banner:focus-visible { outline: 3px solid var(--cyan-edge); outline-offset: 3px; }
+@media (prefers-reduced-motion: no-preference) {
+  .wrapped-banner svg { transition: rotate .6s cubic-bezier(.16, 1, .3, 1); }
+  .wrapped-banner:hover svg { rotate: 45deg; }
+}
+@media (max-width: 560px) {
+  .wrapped-banner { padding: 16px 104px 16px 18px; }
+  .wrapped-banner b { font-size: 21px; }
+  .wrapped-banner svg { right: -44px; width: 140px; }
+}
 .spark { margin-top: 6px; padding: 16px 18px 10px; }
 .spark svg { display: block; width: 100%; height: auto; margin-top: 8px; }
 .spark-head { display: flex; justify-content: space-between; align-items: baseline; gap: 4px 14px; flex-wrap: wrap; }

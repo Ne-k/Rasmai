@@ -22,7 +22,7 @@ from rasmai.bot.builders.traits import judgement_summary
 
 
 async def _image(cached: CachedAnalysis, key: str, html_factory) -> Optional[bytes]:
-    if key not in cached.images:
+    if cached.images.get(key) is None:      # a drawing that failed is tried again the next time it is asked for
         cached.images[key] = await try_render(await asyncio.to_thread(html_factory))
     return cached.images[key]
 

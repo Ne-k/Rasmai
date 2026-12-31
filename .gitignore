@@ -20,6 +20,7 @@ otoge_cache/
 game_icons/
 simai_cache/
 astrodx/
+/songs/
 __pycache__/
 *.pyc
 

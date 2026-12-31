@@ -40,14 +40,15 @@ async def help_command(interaction: discord.Interaction):
          "**`/dxscore`** - DX stars and the charts closest to the next one\n"
          "**`/recent`** - your last sessions, new bests marked; pick a play from the menu under it, or pass `play:1`, to see one in full with its judgements\n"
          "**`/progress`** - your rating over time, and when the next thousand lands at your pace\n"
-         "**`/area`** - area travel: distance in each area, the next reward, and how many plays away it is\n"
+         + ("**`/wrapped`** - a year looked back on, from the plays Rasmai read: your most played charts, new bests and rating, as a picture to share\n" if bot.tree.get_command("wrapped") else "")
+         + "**`/area`** - area travel: distance in each area, the next reward, and how many plays away it is\n"
          "**`/plates`** - version plates (FC, SSS, AP, FDX on a whole version) and what each still needs"),
         ("With others",
          "**`/compare`** - your scores against a player who opted in\n"
          "**`/friends`** - your DX NET friends' scores beside yours, by level, difficulty or song\n"
          "**`/leaderboard`** - opted-in players in this server\n"
          "**`/settings`** - defaults, a daily read that keeps your history complete, and who can see you\n"
-         "**`/export`** - your scores as JSON, CSV or a Kamaitachi file · **`/delete-account`** - remove one linked account, or delete everything stored about you\n"
+         "**`/export`** - your scores as JSON, CSV or a file for Kamaitachi or AquaNet · **`/delete-account`** - remove one linked account, or delete everything stored about you\n"
          "**`/favorites`** - your favorite songs on DX NET, and adding to them from here; off until you turn it on"),
         ("Server and more",
          "**`/invite`** - add the bot to a server or your account · **`/ping`** - is maimai DX NET up, and when the next maintenance is\n"

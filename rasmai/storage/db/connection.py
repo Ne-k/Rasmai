@@ -81,7 +81,8 @@ def get_database_connection() -> sqlite3.Connection:
                                "share_slug TEXT",                          # the public profile link, unset until asked for
                                "seen_at TEXT",                             # last time the person used the bot or the site
                                "avatar BLOB",                              # the profile picture's PNG, kept out of official_profile's JSON
-                               "deletion_warned TEXT NOT NULL DEFAULT ''",  # when the DM saying it will be deleted went out
+                               "deletion_warned TEXT NOT NULL DEFAULT ''",  # when the last DM saying it will be deleted went out
+                               "deletion_warned_lead INTEGER NOT NULL DEFAULT 0",  # and how many days ahead that one was for; 0 is not known, and does not count
                                "kamaitachi TEXT NOT NULL DEFAULT ''",       # the Kamaitachi profile followed, beside the sign-in or instead of one
                                "kamaitachi_key TEXT NOT NULL DEFAULT ''"):  # the API key Kamaitachi gave for it, sealed like the token
                     try:
@@ -558,7 +559,21 @@ def get_database_connection() -> sqlite3.Connection:
                     CREATE TABLE IF NOT EXISTS idle_accounts (   -- an account no source of which can be read any more, with no refused maimai sign-in to date that from
                         user_id TEXT PRIMARY KEY,
                         since   TEXT NOT NULL,              -- when the hourly sweep first saw it so: the count towards deletion starts here
-                        warned  TEXT NOT NULL DEFAULT ''    -- when the DM saying it will be deleted went out
+                        warned  TEXT NOT NULL DEFAULT ''    -- when the last DM saying it will be deleted went out
+                    )
+                    """
+                )
+                try:
+                    setup.execute("ALTER TABLE idle_accounts ADD COLUMN warned_lead INTEGER NOT NULL DEFAULT 0")    # as deletion_warned_lead
+                except sqlite3.OperationalError:
+                    pass      # already there
+                setup.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS account_events (   -- how many accounts lapsed, came back or were deleted each day; never whose
+                        day  TEXT NOT NULL,
+                        what TEXT NOT NULL,
+                        n    INTEGER NOT NULL,
+                        PRIMARY KEY (day, what)
                     )
                     """
                 )

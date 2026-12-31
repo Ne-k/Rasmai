@@ -89,7 +89,7 @@ async def build_song_history(cached: Optional[CachedAnalysis], title: str, page:
     player = cached.analyzer.player
 
     key = f"history:{title}:{page}:{len(points)}"
-    if key not in cached.images:
+    if cached.images.get(key) is None:
         html = await asyncio.to_thread(history_card_html, title, ref.difficulty, ref.level, ref.chart_type, ref.cover,
                                        cover_html_factory(cached.analyzer.jacket_path), points, player.name,
                                        player.avatar_base64, today(), ref.constant)

@@ -101,7 +101,7 @@ async def play_failed(interaction: discord.Interaction, owner_id: int, error: Ex
     :type sorry: str
     """
     if isinstance(error, SessionRejected):
-        relink_told(interaction)
+        relink_told(str(owner_id))
         await interaction.followup.send(view=await asyncio.to_thread(relink_notice, str(owner_id)), ephemeral=True)
         return
     if isinstance(error, SignedOutMidRead):
@@ -145,7 +145,7 @@ async def build_lastplay(cached: CachedAnalysis, owner_id: int, position: int) -
     detail = await asyncio.to_thread(play_detail, cached, play["idx"])
 
     card_key = f"playcard:{play['idx']}"
-    if card_key not in cached.images:
+    if cached.images.get(card_key) is None:
         cached.images[card_key] = await try_render(play_card_html(
             play, detail, cover_html_factory(a.jacket_path), player.name, cached.start_rating, player.avatar_base64, date_text=today(),
         ))

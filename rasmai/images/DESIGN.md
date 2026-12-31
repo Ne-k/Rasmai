@@ -71,6 +71,15 @@ figure. Labels are sentence case and not letter-spaced. Sizes: name 54, section 
   On the jacket, the place in the list at top left and the difficulty mark at top right. Over its lower part, on a dark
   fade, the title, then the score and the loud figure (rating, gain, chance) on one line, then the level, constant and marks.
 
+## The one exception: Wrapped
+
+`/wrapped` draws a share picture, not a board: 1080×1920, a phone story, read at a glance and again as a Discord thumbnail.
+It alone floods colour and sets figures this large. A flat pink disc, the cabinet's round screen cut off by the top edge, carries
+the year at 400px; the plays and days stand at 140px on the ground below. Everything else is the system's: the two faces, the
+inks, the difficulty-colour frame round each jacket, the rating plate. A holiday swaps the disc's pink for that holiday's tag
+colour and keeps its ground and margins; the head drawing has no head to sit in, so it is left out. Nothing else may borrow
+the flood.
+
 ## Signature
 
 The difficulty-colour frame. It is how the game itself tells charts apart, so a board reads as maimai at a glance.

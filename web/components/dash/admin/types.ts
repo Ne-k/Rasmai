@@ -10,6 +10,7 @@ export type AdminData = {
   busiest: ({ userId: string; plays: number } & Person)[];
   activity: { day: string; plays: number; people: number }[];
   growth: { day: string; accounts: number }[];
+  retention?: { settled: number; active: number; since: string; lapsed?: number; returned?: number; expired?: number; left?: number };
   store: {
     bytes: number; freeBytes: number; walBytes: number; tables: Table[];
     plays: number; judgements: number; ratingPoints: number; playCounts: number; oldestPlay: string | null;

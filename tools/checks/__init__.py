@@ -12,6 +12,9 @@ os.environ.setdefault("MAIMAI_ADMIN_ID", "100000000000000042")
 os.environ.setdefault("MAIMAI_CONTROL_GUILD_ID", "100000000000000043")
 # and the site is at its public address, whatever address this machine's .env gives it
 os.environ["MAIMAI_PUBLIC_URL"] = "https://rasmai.lol"
+# and accounts are kept as long as the site says, whatever this machine's .env allows
+os.environ["MAIMAI_EXPIRED_ACCOUNT_DAYS"] = "60"
+os.environ["MAIMAI_EXPIRED_ACCOUNT_WARN_DAYS"] = "14,2"
 # and nothing in the sweep may ask the real status page about maintenance
 os.environ.setdefault("INSTATUS_API", "")
 # the folder of debug exports keeps the newest forty, so the ones a check wrote would push out the real ones

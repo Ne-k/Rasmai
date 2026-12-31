@@ -7,7 +7,7 @@ import logging
 from rasmai.bot.state.cache import ANALYSIS_TTL, CachedAnalysis, cache_put
 from rasmai.bot.state.forget import Relinked, stop_if_relinked, swept_if_deleted
 from rasmai.errors import expected
-from rasmai.bot.core import relink_notice, relink_told, watch
+from rasmai.bot.core import relink_due, relink_notice, relink_told, watch
 from rasmai.bot.tasks.chart_db import resolve_unknown_later
 from rasmai.bot.tasks.presence import maintenance_at
 from rasmai.bot.ui import cards
@@ -94,9 +94,12 @@ async def _stale_analysis(interaction: discord.Interaction, user_id: str, accoun
     when = stamp(recorded, "R") if recorded else "earlier"
     try:
         if isinstance(error, SessionRejected):
-            # one message for it, the relink one, rather than this note and then the reminder after the command
-            await interaction.followup.send(view=await asyncio.to_thread(relink_notice, user_id, when), ephemeral=True)
-            relink_told(interaction)
+            # one message for it, the relink one, rather than this note and then the reminder after the command; the day's later ones are a line
+            if relink_due(user_id):
+                await interaction.followup.send(view=await asyncio.to_thread(relink_notice, user_id, when), ephemeral=True)
+                relink_told(user_id)
+            else:
+                await interaction.followup.send(f"-# From your last read {when}. `/login` links maimai again.", ephemeral=True)
         else:
             await interaction.followup.send(f"{public_reason(error)}\n-# Showing your last read from {when} instead. Try `/refresh` later.", ephemeral=True)
     except discord.HTTPException:

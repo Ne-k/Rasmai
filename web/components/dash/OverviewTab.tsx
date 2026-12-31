@@ -2,7 +2,7 @@
 
 import { useContext, useMemo } from "react";
 import { useTranslations } from "next-intl";
-import { Viewing, type ChartRow, type Overview, type RefreshStatus } from "./api";
+import { Viewing, forServer, type ChartRow, type Overview, type RefreshStatus } from "./api";
 import { Ago, Empty, ErrorText, Label, LoadError, num, pct } from "./bits";
 import { SkillCurve } from "./SkillCurve";
 import { Sparkline } from "./Sparkline";
@@ -18,6 +18,7 @@ export function OverviewTab({ me, charts, chartsError, onRetry, onAccount, refre
   const acct = useTranslations("accountTab");
   const common = useTranslations("common");
   const d = useTranslations("dash");
+  const w = useTranslations("wrapped");
   const server = useContext(Viewing);
   const stats = useMemo(() => {
     if (!charts) return null;
@@ -45,6 +46,17 @@ export function OverviewTab({ me, charts, chartsError, onRetry, onAccount, refre
   const failed = startError || (refresh?.stage === "failed" ? acct("failed", { why: refresh.error ?? "" }) : "");
   return (
     <>
+      {me.wrapped && me.playHistory ? (
+        <a className="wrapped-banner" href={forServer(`/me/wrapped/?year=${me.wrapped}`, server)}>
+          <span><b>{w("entry", { year: me.wrapped })}</b> <span>{w("entryLine")}</span></span>
+          {/* the ring Wrapped opens on */}
+          <svg viewBox="0 0 200 200" aria-hidden="true">
+            <circle className="glass" cx="100" cy="100" r="62" />
+            <circle className="rim" cx="100" cy="100" r="80" />
+            {[22.5, 67.5, 112.5, 157.5, 202.5, 247.5, 292.5, 337.5].map((a) => <circle key={a} cx="180" cy="100" r="10" transform={`rotate(${a} 100 100)`} />)}
+          </svg>
+        </a>
+      ) : null}
       {/* a private server has no rating history, and is read again from the line above the name */}
       {(!server || Boolean(me.history?.length)) && <Sparkline points={me.history ?? []} />}
       {!server && (

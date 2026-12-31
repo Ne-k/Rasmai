@@ -20,7 +20,8 @@ export async function GET(request: Request, { params }: Params) {
   const user = currentUser(request);
   if (!user) return json(401, { ok: false, error: "signed_out" });
   const path = tail((await params).rest);
-  if (!path) return json(404, { ok: false, error: "not_found" });
+  // a whole song is never handed out: Wrapped gets its short clips sealed, by POST
+  if (!path || path === "track") return json(404, { ok: false, error: "not_found" });
   try {
     return passthrough(await internal(`/internal/me/${path}`, { user, query: new URL(request.url).searchParams }));
   } catch {
@@ -43,6 +44,7 @@ const WRITES: Record<string, number> = {
   "favorites/change": 8192,
   friends: 8192,
   server: 1024,
+  "wrapped/song": 1024,
   beta: 65536,
   "beta/feedback": 65536,
   "kamaitachi/sources": 8192,

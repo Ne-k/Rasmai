@@ -11,6 +11,7 @@ import discord
 from rasmai.bot.ui import cards, palette
 
 from rasmai.engine.analysis import rank_for
+from rasmai.bot.builders.aquanet import aquanet_file
 from rasmai.bot.builders.kamaitachi import kamaitachi_file
 from rasmai.bot.state.cache import CachedAnalysis
 from rasmai.bot.ui.formatting import TIER_SHORT, _fit, image_files, level_text, chart_link, today
@@ -129,7 +130,7 @@ async def build_compare(cached: CachedAnalysis, other: discord.abc.User) -> Tupl
         if len(keys) >= 3:
             level_stats.append((level, sum(mine[k]["accuracy"] for k in keys) / len(keys), sum(them[k]["accuracy"] for k in keys) / len(keys), len(keys)))
     image_key = f"compare:{other_id}:{snapshot.get('recordedAt', '')}"
-    if image_key not in cached.images:
+    if cached.images.get(image_key) is None:
         cached.images[image_key] = await try_render(compare_image_html(
             stats(mine, me.name, int(me.rating or 0), a.best50.total if a.best50 else 0, int(me.total_play_count or 0), len(my_leads)),
             stats(them, their_name, their_rating, int(snapshot.get("best50") or 0), int(snapshot.get("totalPlayCount") or 0), len(their_leads)),
@@ -302,4 +303,10 @@ def build_export(cached: CachedAnalysis, fmt: str) -> discord.File:
 def build_kamaitachi_export(cached: CachedAnalysis) -> Tuple[discord.File, Dict[str, int]]:
     """The scores as a file Kamaitachi can import, and the counts that say what it holds and what was left out."""
     data, filename, counts = kamaitachi_file(cached)
+    return discord.File(io.BytesIO(data), filename=filename), counts
+
+
+def build_aquanet_export(cached: CachedAnalysis) -> Tuple[discord.File, Dict[str, int]]:
+    """The bests as a file AquaNet can import, and the counts that say what it holds and what was left out."""
+    data, filename, counts = aquanet_file(cached)
     return discord.File(io.BytesIO(data), filename=filename), counts

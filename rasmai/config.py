@@ -100,10 +100,11 @@ ASTRODX_DIR = Path(os.getenv("MAIMAI_ASTRODX_DIR", "") or DATABASE_PATH.parent /
 
 # an account no source of which could be read for this many days, with none linked again since, is deleted
 # the way /delete-account deletes it; 0 keeps such accounts until someone deletes them by hand
-EXPIRED_ACCOUNT_DAYS = max(0, int(os.getenv("MAIMAI_EXPIRED_ACCOUNT_DAYS", "30") or 0))
+EXPIRED_ACCOUNT_DAYS = max(0, int(os.getenv("MAIMAI_EXPIRED_ACCOUNT_DAYS", "60") or 0))
 
-# how many days before that deletion its owner is sent a DM saying so, when Discord lets the bot; 0 sends none
-EXPIRED_ACCOUNT_WARN_DAYS = max(0, int(os.getenv("MAIMAI_EXPIRED_ACCOUNT_WARN_DAYS", "2") or 0))
+# how many days before that deletion its owner is sent a DM saying so, when Discord lets the bot: one DM for each number, the
+# smallest being the notice nobody is deleted without; 0 sends none
+EXPIRED_ACCOUNT_WARN_DAYS = tuple(sorted(int(days) for days in os.getenv("MAIMAI_EXPIRED_ACCOUNT_WARN_DAYS", "14,2").split(",") if days.strip() and int(days) > 0))
 
 
 MAIMAI_BASE_URLS = {

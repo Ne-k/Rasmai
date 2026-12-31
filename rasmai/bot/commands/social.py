@@ -9,7 +9,7 @@ from rasmai.bot.core import bot, heavy_cooldown, light_cooldown
 from rasmai.bot.state.prefs import NOTE_SPEEDS, TOUCH_SPEEDS, clean_speed, get_prefs, update_prefs
 from rasmai.bot.builders.results import run_simple_command
 from rasmai.bot.builders.charts import song_autocomplete
-from rasmai.bot.builders.social import build_compare, build_export, build_kamaitachi_export, build_leaderboard, settings_card
+from rasmai.bot.builders.social import build_aquanet_export, build_compare, build_export, build_kamaitachi_export, build_leaderboard, settings_card
 from rasmai.security import public_reason
 from rasmai.storage.db import get_guild_settings, set_guild_settings
 from rasmai.bot.commands.choices import CHALLENGE_CHOICES, DIFFICULTY_CHOICES, EXPORT_CHOICES, LAYOUT_CHOICES, level_autocomplete, speed_autocomplete
@@ -148,6 +148,12 @@ async def export(interaction: discord.Interaction, format: Optional[app_commands
             return None, [file], export_card("Your scores for Kamaitachi", (
                 f"{counts['charts']} best scores and {counts['plays']} plays. On Kamaitachi, Import Scores > Batch Manual, "
                 f"then choose this file. Only you can see this message.{note}"), file)
+        if fmt == "aquanet":
+            file, counts = build_aquanet_export(cached)
+            note = f"\n-# {counts['skipped']} left out: Utage charts, and songs whose id in the game Rasmai does not know" if counts["skipped"] else ""
+            return None, [file], export_card("Your scores for AquaNet", (
+                f"{counts['charts']} best scores. On AquaNet's home page, choose Import Player Data and this file. It adds to the scores "
+                f"there and keeps the better of each. Only you can see this message.{note}"), file)
         file = build_export(cached, fmt)
         return None, [file], export_card("Your scores", f"Every chart with a score, as {fmt.upper()}. Only you can see this message.", file)
 

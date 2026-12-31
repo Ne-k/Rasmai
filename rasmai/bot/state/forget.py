@@ -51,6 +51,10 @@ def forget_user(user_id: str) -> None:
         from rasmai.storage.db import accounts
         accounts._SEEN.pop(uid, None)
 
+    def reminders() -> None:
+        from rasmai.bot import core
+        core._relink_said.pop(uid, None)
+
     def developer_page() -> None:
         from rasmai.web.dashboard import admin
         admin._PEOPLE.pop(uid, None)
@@ -60,7 +64,7 @@ def forget_user(user_id: str) -> None:
         cohort.drop(uid)
 
     steps: List[Callable[[], None]] = [analysis, dashboard_builds, score_read, read_slot, light_check,
-                                       server_pause, last_seen, developer_page, statistics]
+                                       server_pause, last_seen, reminders, developer_page, statistics]
     for step in steps:
         try:
             step()

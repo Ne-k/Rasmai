@@ -534,7 +534,8 @@ export function Dash() {
         )}
         {visited.has("recent") && (
           <div hidden={open !== "recent"}>
-            {recentError ? <LoadError what={t("yourHistory")} message={recentError} onRetry={loadRecent} /> : <Recent key={at} plays={recent} total={shown.playHistory ?? 0} onOpen={openChart} />}
+            {recentError ? <LoadError what={t("yourHistory")} message={recentError} onRetry={loadRecent} /> : <Recent key={at} plays={recent} total={shown.playHistory ?? 0} onOpen={openChart}
+              onDaily={!at && me.maimai && me.settings && !me.settings.history ? () => pick("account") : undefined} />}
           </div>
         )}
         {visited.has("traits") && (

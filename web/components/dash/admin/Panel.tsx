@@ -174,6 +174,24 @@ export function AdminPanel() {
           </section>
         </div>
 
+        {data.retention && (
+          <section className="ledger">
+            <div className="ledger-head">
+              <Label>who stays</Label>
+              <span className="mono hint">{data.retention.since ? `last 90 days, counted since ${data.retention.since}` : "nothing counted yet"}</span>
+            </div>
+            <Facts
+              rows={[
+                ["used in the last 30 days", `${num(data.retention.active)} of ${num(data.retention.settled)} linked over a month ago`],
+                ["lapsed", `${num(data.retention.lapsed ?? 0)} · nothing linked could be read any more`],
+                ["came back after lapsing", num(data.retention.returned ?? 0)],
+                ["deleted for inactivity", num(data.retention.expired ?? 0)],
+                ["deleted by their owner", num(data.retention.left ?? 0)],
+              ]}
+            />
+          </section>
+        )}
+
         <section className="ledger">
           <div className="ledger-head">
             <Label>what fills the database · {size(data.store.bytes)}</Label>

@@ -9,6 +9,7 @@ debug/
 otoge_cache/
 simai_cache/
 astrodx/
+songs/
 .git/
 *.md
 web/node_modules/

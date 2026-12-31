@@ -16,6 +16,7 @@ from rasmai.bot.ui.emoji import sync_application_emojis
 from rasmai.bot.tasks.history_watch import HistoryWatch
 from rasmai.bot.tasks.news import NewsWatch
 from rasmai.bot.tasks.lag import LagWatch
+from rasmai.engine.wrapped import open_year
 from rasmai.bot.tasks.presence import ServerWatch, _probe_once, maintenance_at
 from rasmai.storage.db.status import SAMPLE_MINUTES
 from rasmai.config import (
@@ -260,6 +261,9 @@ async def on_app_command_error(interaction: discord.Interaction, error: app_comm
                    "Ask a server admin to give it to you (Server Settings > Roles), or to do it for you.")
     elif isinstance(error, app_commands.NoPrivateMessage):
         message = "That one only works inside a server."
+    elif isinstance(error, app_commands.CommandNotFound):
+        # a Discord app that has not caught up with /wrapped leaving for the year
+        message = "That command isn't available right now."
     elif isinstance(error, app_commands.TransformerError) and error.type == discord.AppCommandOptionType.channel:
         # a channel option is looked up in the bot's own cache, which holds only the channels it can see
         message, view = cannot_see_channel(interaction, getattr(error.value, "mention", "that channel"))
@@ -354,6 +358,12 @@ async def sync_commands_if_changed() -> None:
         logger.error("The command tree is empty, so nothing will be synced: syncing now would delete every "
                      "registered command. rasmai.bot.commands has not been imported.")
         return
+    # /wrapped is there while Wrapped is open and gone the rest of the year
+    from rasmai.bot.commands.charts import wrapped
+    if open_year(datetime.now().date()):
+        bot.tree.add_command(wrapped, override=True)
+    else:
+        bot.tree.remove_command(wrapped.name)
     marker = DATABASE_PATH.parent / "commands.sha256"
     fingerprint = command_tree_fingerprint()
     previous = ""
@@ -536,7 +546,7 @@ def _note_idle_accounts() -> bool:
 
 
 async def _warn_expiring_accounts() -> None:
-    """DM each owner once, a couple of days before their account is deleted, with a card to link again.
+    """DM each owner ahead of their account's deletion, once for each of ``EXPIRED_ACCOUNT_WARN_DAYS``, with a card to link again.
 
     Discord refuses a DM from someone who shares no server with the bot or has DMs closed; the
     attempt is recorded either way, so a closed inbox is not tried again every hour. With Discord out of reach
@@ -578,7 +588,7 @@ async def _warn_expiring_accounts() -> None:
                 logger.info("deletion warning could not be sent to %s: %s", account["userId"], error)
         sent += bool(reached)
         if reached is not None:
-            await asyncio.to_thread(mark_deletion_warned, account["userId"])
+            await asyncio.to_thread(mark_deletion_warned, account["userId"], lead=account["lead"])
     if due:
         logger.info("Deletion warnings: %d of %d delivered by DM", sent, len(due))
 
@@ -596,6 +606,10 @@ async def _expired_account_sweep() -> None:
         await asyncio.to_thread(oauth_purge)
     except Exception:
         logger.exception("deleting the run-out OAuth sign-ins failed")
+    try:
+        await sync_commands_if_changed()        # the season may have turned since the last hour
+    except Exception:
+        logger.exception("checking the slash commands failed")
     # scheduled maintenance is a few hours every day and already inside the allowance: the sweep waits, deadlines stay put
     if any(maintenance_at(region=region).active for region in SUPPORTED_REGIONS):
         return
@@ -672,6 +686,8 @@ async def on_ready():
 
 
 RELINK_QUIET = {"login", "delete-account"}      # linking again, or leaving: a reminder to link would only get in the way
+# when each person was last told to link again; once a day is enough. shortcut: in memory, so a restart may say it a second time that day
+_relink_said: Dict[str, datetime] = {}
 
 
 def _relink(user_id: str, last_read: str = "") -> Tuple[str, discord.ui.Button]:
@@ -696,28 +712,39 @@ def relink_notice(user_id: str, last_read: str = "") -> discord.ui.LayoutView:
     return cards.notice("", text, buttons=[button])
 
 
-def relink_told(interaction: discord.Interaction) -> None:
-    """Note that this command's own reply already said to relink, so the reminder after it does not say it twice."""
-    interaction.extras["relink_told"] = True
+def relink_told(user_id: str) -> None:
+    """Note that this person was just told to relink, so no reminder says it again for a day."""
+    _relink_said[user_id] = datetime.now()
+
+
+def relink_due(user_id: str) -> bool:
+    """Whether it is a day since this person was last told to relink."""
+    return datetime.now() - _relink_said.get(user_id, datetime.min) >= timedelta(days=1)
 
 
 @bot.event
 async def on_app_command_completion(interaction: discord.Interaction, command: Any) -> None:
-    """After any command, a private reminder for someone whose maimai sign-in is refused: nothing new is fetched until they link again."""
+    """After a command, a private reminder at most once a day for someone whose maimai sign-in is refused: nothing new is fetched
+    until they link again. After /recent, the one offer of the daily read to someone whose sign-in works."""
     from rasmai.storage.db import get_connected_account
     user_id = str(interaction.user.id)
-    if getattr(command, "qualified_name", "") in RELINK_QUIET or interaction.extras.get("relink_told"):
+    name = getattr(command, "qualified_name", "")
+    if name in RELINK_QUIET or (name != "recent" and not relink_due(user_id)):
         return
     try:
         # without the stored scores: unpacking them after every command, for one date, was most of the work
-        since = ((await asyncio.to_thread(get_connected_account, user_id, False)) or {}).get("sessionExpired") or ""
+        account = (await asyncio.to_thread(get_connected_account, user_id, False)) or {}
     except Exception:
         logger.exception("could not check whether %s needs to link again", interaction.user.id)
         return
-    if not since:
-        return
     try:
-        await interaction.followup.send(view=await asyncio.to_thread(relink_notice, user_id), ephemeral=True)
+        if account.get("sessionExpired"):
+            if relink_due(user_id):
+                await interaction.followup.send(view=await asyncio.to_thread(relink_notice, user_id), ephemeral=True)
+                relink_told(user_id)
+        elif name == "recent" and account.get("token"):
+            from rasmai.bot.ui.daily_read import offer_daily_read
+            await offer_daily_read(interaction)
     except discord.HTTPException:
         pass          # the command never answered, so there is nothing to follow up
 

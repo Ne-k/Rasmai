@@ -64,6 +64,6 @@ async def _song_card(cached: Optional[CachedAnalysis], title: str, refs: List[Ch
     key = f"song:{title}:{highlight or ''}:{'l' if ladder else ''}:{eyebrow}:{sum(r.get('plays') or 0 for r in rows)}"
     if cached is None:
         return await try_render(html)
-    if key not in cached.images:
+    if cached.images.get(key) is None:
         cached.images[key] = await try_render(html)
     return cached.images[key]

@@ -29,6 +29,7 @@ services:
       - ./simai_cache:/app/simai_cache   # the charts themselves, packed, so a restart re-reads rather than re-downloads
       - ./debug:/app/debug            # the raw page exports MAIMAI_DEBUG writes, so they survive the container
       - ./astrodx:/app/astrodx:ro     # an AstroDX songs folder copied onto the server, for the music in chart videos; read only
+      - ./songs:/app/songs:ro         # the song previews Wrapped plays, cut from the packs; without them it plays in silence
     init: true
     # lets the bot reach an Ollama server on the host (MAIMAI_TRANSLATE_URL=http://host.docker.internal:11434)
     extra_hosts:

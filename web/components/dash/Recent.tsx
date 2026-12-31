@@ -95,7 +95,8 @@ function Judgements({ detail, achievement }: { detail: PlayDetail; achievement: 
 /** A day as local noon, so no time zone moves its label onto the day before. */
 const noon = (day: string) => new Date(`${day}T12:00:00`);
 
-export function Recent({ plays, total, onOpen }: { plays: RecentPlay[] | null; total: number; onOpen?: OpenChart }) {
+/** `onDaily` opens the setting that keeps every play, and is given only while that is off for someone it would work for. */
+export function Recent({ plays, total, onOpen, onDaily }: { plays: RecentPlay[] | null; total: number; onOpen?: OpenChart; onDaily?: () => void }) {
   const t = useTranslations("recentTab");
   const c = useTranslations("cols");
   const d = useTranslations("dash");
@@ -128,6 +129,7 @@ export function Recent({ plays, total, onOpen }: { plays: RecentPlay[] | null; t
       <p className="hint">
         {t("saved", { n: num(total), since: oldest ? noon(oldest.day).toLocaleDateString(activeTag(), { day: "numeric", month: "short", year: "numeric" }) : t("linking") })}
         {total > plays.length ? t("latest", { n: num(plays.length) }) : ""}{t("stay")}
+        {onDaily && <>{" "}{t.rich("daily", { link: (c) => <button type="button" className="linkish" onClick={onDaily}>{c}</button> })}</>}
       </p>
       {days.map(([d, group]) => (
         <section className="ledger" key={d}>

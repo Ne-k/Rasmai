@@ -94,6 +94,14 @@ Open a play to see its judgements and what each note type cost:
 
 ![A play's judgement breakdown: criticals, perfects, greats and the points lost](screenshots/dashboard-judgements.png)
 
+## Your year
+
+Wrapped is open in December and January. The rest of the year `/me/wrapped/` leads back to the dashboard and `/wrapped` is not in Discord.
+
+`/me/wrapped/` is a look back at one year of the plays Rasmai read: how many and on how many days, your busiest month, the level and the charts you played most, your best run, your biggest jump, where your rating went and how you played. It runs as a full-screen story. Tap the right or left half, swipe or use the arrow keys to move, and hold or press space to pause. Each screen plays the preview of the song it is about, and the numbers before it play your second most played song. Music is off until you pick it on the first screen, and the speaker button or M turns it on or off. The last screen saves or shares a picture of it. `?year=` picks another year you have plays in.
+
+A banner at the top of the overview opens it. A year needs at least 10 plays, and maimai DX NET only lists your last 50, so the daily history read on the Account tab is what keeps a year complete.
+
 ## On your phone
 
 The dashboard installs as a home screen app: it opens full screen with its own icon, and the shortcuts on the icon open What to play, Best 50, Recent plays and Traits.

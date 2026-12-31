@@ -203,6 +203,8 @@
     "historyPoints": "history points",
     "import": "import JSON",
     "imported": "Imported {plays} plays, {bests} bests, {points} rating points and {counts} play counts. Reloading…",
+    "downloadAqua": "download for AquaNet",
+    "aquaHint": "For AquaNet, choose Import Player Data on its home page and pick that file. It keeps whichever score is better.",
     "importHint": "You can import an export back in. It won't overwrite anything. Import your oldest file first so each best keeps the date you set it.",
     "lastRead": "last read",
     "layout": "default layout",
@@ -411,6 +413,7 @@
     "linking": "linking",
     "latest": ", showing the latest {n}",
     "stay": ". Plays stay here as long as your account is linked.",
+    "daily": "maimai only lists your last 50, so older ones can be missed. <link>Turn on the daily read</link> to keep them all.",
     "day": "{n, plural, one {# play} other {# plays}} · {bests, plural, one {# new best} other {# new bests}}",
     "newBest": "new best",
     "loadingPlay": "loading the play from maimai DX NET…",
@@ -1081,6 +1084,10 @@
             "name": "/progress",
             "what": "Your rating over time, how fast it's going up, and when you'll hit the next thousand at that pace."
           },
+          "c06b_wrapped": {
+            "name": "/wrapped",
+            "what": "A year looked back on, from the plays Rasmai read, as a picture to share. December and January only."
+          },
           "c07_area": {
             "name": "/area",
             "what": "Your progress in each area of area travel, the next reward and how many plays until you get it."
@@ -1146,9 +1153,9 @@
             "what": "Gets your scores from maimai DX NET right now. You rarely need it: every command already checks for new plays. <code>server</code> reads a private server like Mythos or Missless instead."
           },
           "c02_export": {
-            "args": "[json|csv]",
+            "args": "[json|csv|kamaitachi|aquanet]",
             "name": "/export",
-            "what": "All your stored scores as a file. You can import it again from the Account tab on the site."
+            "what": "All your stored scores as a file. You can import the JSON again from the Account tab on the site, and the last two are for Kamaitachi and AquaNet."
           },
           "c03_delete_account": {
             "name": "/delete-account",
@@ -1203,6 +1210,7 @@
           "i06": "<b>A compact copy of your scores</b> (chart, achievement, rank, rating, lamps and DX score) from your most recent read. The dashboard, <code>/compare</code> and <code>/export</code> use it so they don't have to re-read the official site. Each read replaces it.",
           "i07": "<b>Your play history.</b> Every play Rasmai finds on the recent-plays page (chart, achievement, DX score, lamps, track and the time it was played), and each new best it finds on a read. maimai DX NET only shows your last 50 plays, so this copy lets the score graphs, <code>/progress</code>, the dashboard's Recent tab and the prediction accuracy check look further back. When a chart gets its first score, Rasmai also keeps the score it had expected there and the range around it, so it can measure, across all players together, how well it guesses charts a player hasn't tried. None are kept for the first read after linking or for scores imported from Kamaitachi or a file. They are in your export and shown nowhere else. It grows for as long as your account is linked and is not trimmed.",
           "i08": "<b>Rating readings over time</b> (rating, best-50 totals, chart and play counts, timestamp), one per read where something moved, so <code>/progress</code> can draw your rating over time.",
+          "i08b": "<b>Daily account totals.</b> How many accounts stopped being readable, were linked again or were deleted each day. Only the totals are kept, with nothing saying whose they were.",
           "i09": "<b>Per-chart play counts</b>, cached for 12 hours, or until you play the chart again, so Rasmai doesn't have to re-load hundreds of pages every time.",
           "i10": "<b>Judgement details and area progress.</b> For plays whose judgement page Rasmai reads, the note counts and the fast/late split. For your map areas, how far you have got and when it was recorded.",
           "i11": "<b>Beta feedback.</b> If you tell Rasmai whether a beta feature was better, the same or worse, it keeps that answer and the short note you may add (500 characters at most). The site's owner can read it, and it is not shown to anyone else.",
@@ -1256,7 +1264,7 @@
           "i04": "Anything about people who have not linked an account.",
           "i05": "Your email address. Only a one-way hash of it is kept, and it cannot be turned back into the address.",
           "i06": "Anything from your Google account beyond your name, email address and ID at the moment you sign in: no avatar, contacts, calendar or files, and nothing read afterwards.",
-          "i07": "The file from the dashboard's <b>download for Kamaitachi</b> button or <code>/export kamaitachi</code>. It is built when you ask from the scores above and is not kept anywhere.",
+          "i07": "The files from the dashboard's <b>download for Kamaitachi</b> and <b>download for AquaNet</b> buttons or <code>/export</code>. They are built when you ask from the scores above and are not kept anywhere, and Rasmai doesn't send them to either site.",
           "i08": "Anything in the anonymous statistics' results that identifies you. Only totals are returned: no name, account ID or any one person's score is sent to the website, shown to another person or written to a log."
         }
       },
@@ -1277,12 +1285,12 @@
         }
       },
       "kept": {
-        "p01": "Your linked accounts, their scores and their play history stay until you remove them, with one exception. If nothing you linked can be read any more and you don't link one again within 30 days, everything listed under <b>Yourself, at once</b> below is deleted automatically. That is the case when maimai DX NET has stopped accepting your session key (for a Japan account, your SEGA ID and password), you follow no Kamaitachi profile, and no Mythos or Missless link still works. The 30 days count from the day maimai DX NET refused the sign-in, or from the day Rasmai first saw that nothing was left. The dashboard shows the date, and two days before it Rasmai sends you a Discord message saying so, if Discord lets it message you. If Rasmai was offline then, the message goes out once it is back and the deletion waits two days from that point. If something else you linked still works, nothing is deleted for an expired maimai session. After 28 days Rasmai only forgets the expired session key, and your scores stay. Apart from that, nothing expires on its own except the session key, which stops working when SEGA expires it, and the caches listed above.",
+        "p01": "Your linked accounts, their scores and their play history stay until you remove them, with one exception. If nothing you linked can be read any more and you don't link one again within 60 days, everything listed under <b>Yourself, at once</b> below is deleted automatically. That is the case when maimai DX NET has stopped accepting your session key (for a Japan account, your SEGA ID and password), you follow no Kamaitachi profile, and no Mythos or Missless link still works. The 60 days count from the day the last of them stopped working. The dashboard shows the date, and Rasmai sends you a Discord message 14 days before it and again two days before it, if Discord lets it message you. If Rasmai was offline for the last message, it goes out once Rasmai is back and the deletion waits two days from that point. If something else you linked still works, nothing is deleted for an expired maimai session. After 58 days Rasmai only forgets the expired session key, and your scores stay. Apart from that, nothing expires on its own except the session key, which stops working when SEGA expires it, and the caches listed above.",
         "p02": "Replies Rasmai posted in Discord stay in Discord. Delete them there if you want them gone.",
         "title": "How long it is kept, and how to delete it",
         "u01": {
           "i01": "<b>Yourself, at once.</b> Run <code>/delete-account</code> in Discord, or open <b>remove an account</b> on the dashboard's Account tab. Both let you remove one linked account by itself, or delete everything. Removing maimai DX NET deletes your session key or SEGA ID sign-in and what was read with it: your profile, stored scores, play history, judgement details, area progress, rating readings, the play-count cache, beta feedback, any login codes, the favorites agreement and the list of songs Rasmai added. If nothing else is linked, your profile link and settings go too. Removing Kamaitachi deletes the profile link to it, its key and the scores it brought. Removing Mythos or Missless deletes that sign-in and its scores. Whatever else you linked stays, and so does the way you sign in to the site. Deleting everything removes all of the above together with your settings, your site sign-ins and any applications you registered. Your dashboard sign-in cookie stays until you sign out or it expires, and it only holds your Discord ID and name.",
-          "i02": "<b>How it is deleted.</b> The same way however it happens: by you, by the operator, or automatically after 30 days. Apart from what is left in place as described above, Rasmai removes every row stored under your account and overwrites its space in the database file, so it can't be read back out of the file, then writes back and empties the database's change log straight after. Any copy the bot is holding in memory is dropped at the same moment, and so is your data in the one backup copy the server keeps from a past database upgrade, and in any debugging copies the operator has switched on. Once it is gone it can't be restored.",
+          "i02": "<b>How it is deleted.</b> The same way however it happens: by you, by the operator, or automatically after 60 days. Apart from what is left in place as described above, Rasmai removes every row stored under your account and overwrites its space in the database file, so it can't be read back out of the file, then writes back and empties the database's change log straight after. Any copy the bot is holding in memory is dropped at the same moment, and so is your data in the one backup copy the server keeps from a past database upgrade, and in any debugging copies the operator has switched on. Once it is gone it can't be restored.",
           "i03": "<b>By contact.</b> If you cannot use either, for example because you no longer have access to the Discord account, or you want everything about you removed including any record that you were ever linked, write to {contact}. Say which Discord account or maimai player name the data belongs to. The operator deletes it by hand, normally within a few days, and replies when it is done. The same address handles a request for a copy of what is stored, though <code>/export</code> and the dashboard's <b>download JSON</b> button give you that at any time, except your private server scores if you have official ones too."
         }
       },
@@ -1416,7 +1424,7 @@
         }
       },
       "stopping": {
-        "p01": "You can stop using Rasmai whenever you like. <code>/delete-account</code> removes your data, and an account with nothing linked that can still be read is deleted automatically after 30 days unless you link one again. The operator may remove linked accounts or restrict access, for example in response to abuse, without notice.",
+        "p01": "You can stop using Rasmai whenever you like. <code>/delete-account</code> removes your data, and an account with nothing linked that can still be read is deleted automatically after 60 days unless you link one again. The operator may remove linked accounts or restrict access, for example in response to abuse, without notice.",
         "title": "Stopping"
       },
       "what": {
@@ -2300,5 +2308,111 @@
     "sep": ", ",
     "noScores": "None of the friends read so far has a score on this chart.",
     "noFriends": "DX NET shows no friends on this account. Add them on maimai DX NET first, then try again."
+  },
+  "wrapped": {
+    "metaTitle": "Your year in maimai",
+    "metaDescription": "A look back at the plays Rasmai read this year.",
+    "entry": "Your {year} in maimai",
+    "entryLine": "Your most played songs, your best run and where your rating went. Open through January.",
+    "close": "Close",
+    "pause": "Pause",
+    "play": "Play",
+    "previous": "Previous screen",
+    "next": "Next screen",
+    "music": "Music",
+    "yearPick": "Year",
+    "count": "{n} of {total}",
+    "open": {
+      "line": "{player}'s year in maimai.",
+      "lineSoFar": "{player}'s year in maimai, so far.",
+      "hint": "Tap or press the right arrow to go on. Hold to pause.",
+      "hintMusic": "Tap or press the right arrow to go on. Hold to pause. M turns the music on or off.",
+      "music": "Start with music",
+      "silent": "Start without music"
+    },
+    "plays": {
+      "lead": "Rasmai read",
+      "days": "{plays, plural, one {play} other {plays}} on {days, plural, one {# day} other {# days}}, across {charts, plural, one {# chart} other {# charts}}.",
+      "note": "DX NET only shows your last 50 plays, so this counts the ones Rasmai was around to read."
+    },
+    "months": {
+      "lead": "Your busiest month",
+      "plays": "{plays, plural, one {# play} other {# plays}} read that month.",
+      "day": "Your biggest single day was {date}: {plays, plural, one {# play} other {# plays}}.",
+      "row": "{month}: {plays}"
+    },
+    "level": {
+      "lead": "The level you played most",
+      "share": "{plays, number} of your {total, number} plays."
+    },
+    "top": {
+      "lead": "One chart kept pulling you back",
+      "plays": "{plays, plural, one {# play} other {# plays}}"
+    },
+    "five": {
+      "lead": "Your most played charts",
+      "plays": "{plays, plural, one {# play} other {# plays}}"
+    },
+    "best": {
+      "lead": "Your best run",
+      "rating": "Worth {rating} rating. Set on {date}."
+    },
+    "jump": {
+      "lead": "Your biggest jump",
+      "span": "From {from} to {to} in one run."
+    },
+    "rating": {
+      "lead": "Where your rating went",
+      "line": "{dir, select, up {Up {change} from {from}.} down {It started the year at {from}.} other {Right where it started.}}"
+    },
+    "style": {
+      "lead": "How you played",
+      "sums": "<b>{firstTime, number}</b> first plays, <b>{newBests, number}</b> new bests, <b>{fullCombos, number}</b> full combos, <b>{allPerfects, number}</b> all perfects.",
+      "explorer": {
+        "name": "Explorer",
+        "line": "{part, number} of your {whole, number} charts were ones Rasmai had never seen you play."
+      },
+      "regular": {
+        "name": "Regular",
+        "line": "{part, number} of your {whole, number} charts were ones you had played before."
+      },
+      "climber": {
+        "name": "Climber",
+        "line": "{part, number} of your {whole, number} plays beat a score you already had."
+      },
+      "collector": {
+        "name": "Collector",
+        "line": "{part, number} of your {whole, number} charts hold a full combo or an all perfect."
+      }
+    },
+    "share": {
+      "sums": "<b>{plays, number}</b> plays on <b>{days, number}</b> days, across <b>{charts, number}</b> charts.",
+      "sumsSoFar": "<b>{plays, number}</b> plays on <b>{days, number}</b> days so far, across <b>{charts, number}</b> charts.",
+      "save": "Save image",
+      "drawing": "Drawing the picture…",
+      "retry": "Draw it again",
+      "share": "Share",
+      "replay": "Replay",
+      "back": "Back to dashboard",
+      "failed": "The picture didn't draw."
+    },
+    "state": {
+      "loading": "Reading your year…",
+      "signedOut": "Sign in to see your year",
+      "signedOutBody": "Your sign-in ran out. The dashboard will take you back in.",
+      "signIn": "Go to sign in",
+      "notLinked": "No maimai account linked yet",
+      "notLinkedBody": "Link one on the dashboard and Rasmai can start reading your plays.",
+      "link": "Open the dashboard",
+      "noYear": "Nothing from {year}",
+      "noYearBody": "Rasmai has no plays stored for that year.",
+      "latest": "See the latest year",
+      "error": "Your year didn't load",
+      "retry": "Try again",
+      "few": "{year} is still short",
+      "fewBody": "Rasmai has read {plays, plural, =0 {no plays} one {# play} other {# plays}} from {year}. The story starts at 10.",
+      "fewNext": "DX NET only shows your last 50 plays. Turn on the daily history read on the Account tab and Rasmai saves them every day, so next year's is complete.",
+      "account": "Open the Account tab"
+    }
   }
 }
