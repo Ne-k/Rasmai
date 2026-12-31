@@ -1,0 +1,35 @@
+# Anubis' policy (docker-compose.yml mounts it): which requests have to solve a proof of work before they reach the website.
+# Only what a bot could abuse is challenged. Everything matched by no rule goes straight through, so link previews, search engines,
+# the extension, other apps' OAuth calls and the status page never meet it. The site checks for the pass itself on the same
+# paths (passedCheck in web/lib/http.ts), and web/scripts/signin.test.mjs fails when the two lists differ.
+bots:
+  # the form's page may be indexed and previewed; its answers are posted to /api/feedback, which these are not let past
+  - name: feedback-previews
+    action: ALLOW
+    expression:
+      all:
+        - path in ["/feedback", "/feedback/"]
+        - userAgent.matches("Googlebot|bingbot|DuckDuckBot|Applebot|Discordbot|Twitterbot|facebookexternalhit|Slackbot|TelegramBot|WhatsApp|LinkedInBot|redditbot")
+
+  # one rule for all of it: a pass counts only for the rule it was given under
+  - name: human-check
+    path_regex: ^/(connect|feedback|auth/(discord|google)|api/(connect-info|feedback|login|oauth/rasmai))/?$
+    action: CHALLENGE
+    challenge:
+      algorithm: fast
+      difficulty: 3      # about a second in Safari; each step up is 16 times the work
+
+dnsbl: false
+
+# a maze of nonsense pages for scrapers that ignore robots.txt. The way in is a link no browser shows: on Anubis' own pages, and on
+# the site's (web/app/layout.tsx). ip_log_file stays unset: the privacy page says addresses are never written to disk
+honeypot:
+  enabled: true
+  implementation: naive
+
+# 25 maze pages from one network add weight to everybody on it for an hour, and by default that challenges their every request,
+# files and API calls included. A phone network holds thousands of people, so the weight is ignored: the maze is slow enough
+thresholds:
+  - name: maze-weight-ignored
+    expression: weight >= 0
+    action: ALLOW
