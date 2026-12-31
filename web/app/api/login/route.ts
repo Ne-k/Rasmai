@@ -11,7 +11,7 @@ type LoginResult = {
 };
 
 /**
- * A login hand-off. International: the bookmarklet's form post from SEGA's gateway page, carrying its session cookie.
+ * A login hand-off. International: the session key from SEGA's gateway, pasted on the connect page or posted by the extension.
  * Japan: the connect page's SEGA ID form, posted as JSON. The bot proves the sign-in works and links the account.
  */
 export async function POST(request: Request) {

@@ -39,7 +39,7 @@
     "gateNew": "New here? Either one creates your account.",
     "gatePreview": "Your dashboard · sample",
     "gatePreviewNext": "play next",
-    "gatePrivacy": "We only read your Discord ID and name. We don't post anything or ask for your server list.",
+    "gatePrivacy": "From Discord we read your ID, name and email address, and keep the address only as a one-way hash. We don't post anything or ask for your server list.",
     "gatePrivacyLabel": "What we read",
     "gateTitle": "Your scores, <em>on the web</em>.",
     "hAgo": "{n} h ago",
@@ -68,7 +68,6 @@
     "newOld": "new · old",
     "noImageData": "no data for this yet",
     "noTitle": "no title read yet",
-    "notLinkedLede": "You're signed in, but this Discord account has no maimai account linked. Run <code>/login</code> in Discord, follow the link, then come back here.",
     "notLinkedTitle": "No maimai account <em>linked yet</em>.",
     "notSetUp": "Sign-in isn't set up on this server yet. The owner needs to add a Discord client ID and secret.",
     "plays": "{n} plays",
@@ -1226,7 +1225,7 @@
       "website": {
         "title": "The website",
         "u01": {
-          "i01": "<b>Dashboard sign-in.</b> Signing in with Discord sets one cookie holding a signed copy of your Discord ID, name and avatar address, valid for 30 days, plus a short-lived cookie during the sign-in handshake. Rasmai requests only your Discord ID and name. It doesn't ask for your server list and doesn't post anything. Signing out clears the cookie.",
+          "i01": "<b>Dashboard sign-in.</b> Signing in with Discord sets one cookie holding a signed copy of your Discord ID, name and avatar address, valid for 30 days, plus a short-lived cookie during the sign-in handshake. Rasmai requests only your Discord ID, name and email address, and keeps the address only as a one-way hash. It doesn't ask for your server list and doesn't post anything. Signing out clears the cookie.",
           "i01b": "<b>Signing in with Google.</b> Your browser goes to Google's sign-in page, and then Rasmai's server asks Google once for your name, your email address and the stable ID Google gives you. It does not ask for your avatar, contacts or anything else, uses no Google service after you are signed in, and keeps no Google token. Google learns that you signed in to Rasmai and is covered by <google>Google's privacy policy</google>.",
           "i01c": "<b>While you create an account.</b> If you are new, the sign-in details the provider sent (including your email address) wait in a short-lived cookie in your browser for up to 10 minutes while you read the welcome page. It is deleted when you agree or after 10 minutes, and nothing is saved on the server until you agree.",
           "i02": "<b>Human check.</b> Before you sign in, link an account or open the feedback form, your browser solves a short puzzle for Anubis, a program on Rasmai's own server. A cookie remembers for 7 days that it did, and nothing is sent anywhere else. Cloudflare fronts this site, so it handles requests to it the way any content network does, under <cloudflare>Cloudflare's privacy policy</cloudflare>.",
@@ -1278,7 +1277,7 @@
         }
       },
       "kept": {
-        "p01": "Your linked accounts, their scores and their play history stay until you remove them, with one exception. If nothing you linked can be read any more and you don't link one again within 30 days, everything listed under <b>Yourself, at once</b> below is deleted automatically. That is the case when maimai DX NET has stopped accepting your session key (for a Japan account, your SEGA ID and password), you follow no Kamaitachi profile, and no Mythos or Missless link still works. The 30 days count from the day maimai DX NET refused the sign-in, or from the day Rasmai first saw that nothing was left. The dashboard shows the date, and two days before it Rasmai sends you a Discord message saying so, if Discord lets it message you. If something else you linked still works, nothing is deleted for an expired maimai session. After 28 days Rasmai only forgets the expired session key, and your scores stay. Apart from that, nothing expires on its own except the session key, which stops working when SEGA expires it, and the caches listed above.",
+        "p01": "Your linked accounts, their scores and their play history stay until you remove them, with one exception. If nothing you linked can be read any more and you don't link one again within 30 days, everything listed under <b>Yourself, at once</b> below is deleted automatically. That is the case when maimai DX NET has stopped accepting your session key (for a Japan account, your SEGA ID and password), you follow no Kamaitachi profile, and no Mythos or Missless link still works. The 30 days count from the day maimai DX NET refused the sign-in, or from the day Rasmai first saw that nothing was left. The dashboard shows the date, and two days before it Rasmai sends you a Discord message saying so, if Discord lets it message you. If Rasmai was offline then, the message goes out once it is back and the deletion waits two days from that point. If something else you linked still works, nothing is deleted for an expired maimai session. After 28 days Rasmai only forgets the expired session key, and your scores stay. Apart from that, nothing expires on its own except the session key, which stops working when SEGA expires it, and the caches listed above.",
         "p02": "Replies Rasmai posted in Discord stay in Discord. Delete them there if you want them gone.",
         "title": "How long it is kept, and how to delete it",
         "u01": {
@@ -1726,7 +1725,6 @@
   "flow": {
     "aimeCard": "Aime card",
     "aimeHint": "One SEGA ID can hold several Aime cards, each its own player. Leave this at 1 unless yours has more than one.",
-    "backInDiscord": "Back in Discord",
     "backToLink": "back to your login link",
     "closeTab": "You can close this tab.",
     "connected": "Connected.",
@@ -1832,10 +1830,8 @@
       "discord": "Discord",
       "google": "Google"
     },
-    "readDocs": "Please read the <privacy>privacy policy</privacy> and the <terms>terms</terms> first. They open in a new tab.",
     "readFirst": "Read these first. Both open in a new tab.",
     "signingIn": "Signing in with {provider} as <b>{name}</b>.",
-    "signingInNoName": "Signing in with {provider}.",
     "title": "Welcome to <em>Rasmai</em>.",
     "who": "Signing in"
   },
@@ -1845,9 +1841,7 @@
     "choiceTitle": "Choose which one to keep",
     "explain": "The maimai link and scores of the account you keep stay as they are. The other account's maimai link and scores are deleted. <b>This cannot be undone.</b> Either way, both sign-ins end up on one account.",
     "fromLabel": "the account you are signed in with",
-    "keepFrom": "Keep the account I'm signed in with",
     "keepThis": "Keep this one",
-    "keepTo": "Keep the Discord account",
     "lede": "The account you are signed in with and the Discord account both have a maimai account linked. You can keep only one maimai link and set of scores.",
     "metaTitle": "Join your accounts",
     "nothingChanges": "nothing changes until you choose",
@@ -1976,7 +1970,6 @@
     "setupStep": "Step 2 of 2",
     "setupTitle": "One more <em>step</em>.",
     "signIns": "sign-ins",
-    "signInsFailed": "Couldn't load your sign-ins.",
     "signInsInfo": "The ways you can sign in to Rasmai. Link both and either one opens this same account.",
     "webOnlyHint": "You signed in without Discord. Link Discord to use the bot's commands with this account.",
     "removeFold": "remove an account",
@@ -2049,7 +2042,6 @@
     "modePractice": "Practice",
     "playBtn": "Play",
     "pause": "Pause",
-    "restart": "Restart",
     "back5": "Back 5 s",
     "fwd5": "Forward 5 s",
     "achievement": "Achievement",

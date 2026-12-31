@@ -179,6 +179,7 @@ def upsert_connected_account(user_id: str, region: str, token: str, official_pro
                     now,
                 ),
             )
+            connection.execute("DELETE FROM idle_accounts WHERE user_id = ?", (user_id,))       # if this one lapses too, the count starts over
     finally:
         connection.close()
     # a source nobody knows is official only for an account with nothing but Kamaitachi, which this may have been until now: sorted
@@ -267,6 +268,7 @@ def follow_kamaitachi(user_id: str, username: str, region: str, key: str = "") -
                 """,
                 (user_id, region, _dump_json_column({"name": username}), now, now, username, encrypt_token(key, user_id) if key else ""),
             )
+            connection.execute("DELETE FROM idle_accounts WHERE user_id = ?", (user_id,))
     finally:
         connection.close()
 
@@ -442,7 +444,8 @@ def mark_session_expired(user_id: str, when: str = "", token: str = "") -> None:
                 if row is None or decrypt_token(str(row["token"] or ""), user_id) != token:
                     return
             connection.execute(
-                "UPDATE connected_accounts SET session_expired = ? WHERE user_id = ? AND session_expired = ''",
+                # a warning noted just after the account was linked again is not about this count
+                "UPDATE connected_accounts SET session_expired = ?, deletion_warned = '' WHERE user_id = ? AND session_expired = ''",
                 (when or datetime.now().isoformat(timespec="seconds"), user_id),
             )
     finally:
@@ -718,6 +721,9 @@ def note_idle_accounts(now: Optional[datetime] = None, days: Optional[int] = Non
     that works is never counted. Once it reaches the moment its warning would have gone out, the dead sign-in alone is given up,
     as following a Kamaitachi profile gives one up, and every score stays.
 
+    An owner not warned by the moment that was due, because the bot was off or Discord out of reach, gets the full ``warn_days``
+    from now: the count is moved, so the warning, the deletion and the date the site shows all agree.
+
     :param now: The moment to measure from.
     :type now: Optional[datetime]
     :param days: How long an account may stay expired; the configured allowance by default.
@@ -750,6 +756,12 @@ def note_idle_accounts(now: Optional[datetime] = None, days: Optional[int] = Non
                     connection.execute("DELETE FROM idle_accounts WHERE user_id = ?", (user_id,))
                 else:
                     connection.execute("INSERT OR IGNORE INTO idle_accounts (user_id, since) VALUES (?, ?)", (user_id, now.isoformat(timespec="seconds")))
+            if warn_days > 0:
+                latest = now - timedelta(days=days - warn_days)
+                for entry in _counting(connection):
+                    if not entry["warned"] and entry["when"] < latest:
+                        table, column = ("idle_accounts", "since") if entry["idle"] else ("connected_accounts", "session_expired")
+                        connection.execute(f"UPDATE {table} SET {column} = ? WHERE user_id = ?", (latest.isoformat(timespec="seconds"), entry["userId"]))
         if given_up:
             _empty_log(connection)          # the sealed sign-in waits there too, as when an account is deleted
     finally:

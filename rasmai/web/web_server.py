@@ -216,9 +216,13 @@ class InternalApiServer:
                     # a bot whose database has gone is not healthy, however well it answers: the container's
                     # health check reads this, so a stale bind mount shows up in docker ps instead of in every command
                     try:
-                        get_database_connection().close()
+                        connection = get_database_connection()
+                        try:
+                            connection.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchone()      # a kept connection opens nothing by itself
+                        finally:
+                            connection.close()
                     except Exception as error:
-                        logger.error("the health check could not open the database: %s", error)
+                        logger.error("the health check could not read the database: %s", error)
                         self._send_json(503, {"ok": False, "error": "database"})
                         return
                     self._send_json(200, {"ok": True, "time": datetime.now().isoformat()})

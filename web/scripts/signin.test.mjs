@@ -68,3 +68,27 @@ test("behind Anubis, only a request that passed its check gets through, and Anub
   for (const path of [...guarded, "/connect", "/feedback"]) assert.ok(rule.test(path) && rule.test(`${path}/`), path);
   for (const path of ["/", "/me/", "/connected/", "/auth/callback", "/auth/google/callback/", "/api/health", "/api/oauth/approve", "/oauth/token", "/p/abc/card.png", "/sitemap.xml"]) assert.ok(!rule.test(path), path);
 });
+
+test("every form and body-less call on the site goes to a route that takes it, and no sign-in is posted", () => {
+  const web = new URL("../", import.meta.url);
+  const read = (path) => readFileSync(new URL(path, web), "utf8");
+  const pages = ["app/", "components/"].flatMap((dir) =>
+    readdirSync(new URL(dir, web), { recursive: true }).map((file) => dir + file.replaceAll("\\", "/")).filter((file) => file.endsWith(".tsx")));
+  const writes = read("app/api/me/[...rest]/route.ts");
+  let forms = 0;
+  let calls = 0;
+  for (const page of pages) {
+    const text = read(page);
+    for (const [, action] of text.matchAll(/<form (?=[^>]*method="post")[^>]*action="([^"]+)"/g)) {
+      if (page.includes("developers/docs")) continue; // a sample for other apps
+      forms += 1;
+      assert.match(read(`app${action}/route.ts`), /export (async function|const) POST\b/, `${page} posts to ${action}`);
+    }
+    assert.doesNotMatch(text, /method="post"[^>]*action=\{`\/auth/, `${page} posts a sign-in, which only takes GET`);
+    for (const [, path] of text.matchAll(/postJSON(?:<[^>]*>)?\("\/api\/me\/([^"]+)"\)/g)) {
+      calls += 1;
+      assert.match(writes, new RegExp(`^\\s*"?${path}"?: 0,`, "m"), `${page} sends ${path} no body, and the route wants one`);
+    }
+  }
+  assert.ok(forms >= 2 && calls >= 1, `${forms} forms, ${calls} calls`);
+});

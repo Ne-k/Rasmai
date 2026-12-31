@@ -12,7 +12,7 @@ const PAGES: { path: string; updated: string; changeFrequency: MetadataRoute.Sit
   { path: "/commands/", updated: "2026-12-28", changeFrequency: "monthly", priority: 0.7 },
   { path: "/extension/", updated: "2026-12-29", changeFrequency: "monthly", priority: 0.6 },
   { path: "/feedback/", updated: "2026-10-11", changeFrequency: "yearly", priority: 0.3 },
-  { path: "/privacy/", updated: "2026-12-30", changeFrequency: "yearly", priority: 0.3 },
+  { path: "/privacy/", updated: "2026-12-31", changeFrequency: "yearly", priority: 0.3 },
   { path: "/privacy/favorites/", updated: "2026-11-30", changeFrequency: "yearly", priority: 0.3 },
   { path: "/terms/", updated: "2026-10-01", changeFrequency: "yearly", priority: 0.3 },
 ];
