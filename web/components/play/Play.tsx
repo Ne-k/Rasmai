@@ -59,7 +59,7 @@ export function Play() {
     // a folder dropped anywhere but the drop box is otherwise opened by the browser as a file:/// link, which Firefox refuses with a security error
     <div className="frame play-frame" onDragOver={(e) => { if (!e.defaultPrevented) { e.preventDefault(); e.dataTransfer.dropEffect = "none"; } }} onDrop={(e) => e.preventDefault()}>
       <header className="masthead">
-        <a className="home" href="/"><Ring lit={0} size={34} /></a>
+        <a className="home" href="/" aria-label="Rasmai"><Ring lit={0} size={34} /></a>
         <div className="wordmark">Ras<span>mai</span></div>
         <MastheadNav current="play" />
         <ThemeToggle />

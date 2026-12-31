@@ -11,7 +11,7 @@ Options in `[brackets]` are optional.
 | `/refresh` | Forces a full read of your scores. |
 | `/settings` | Your daily reads, notifications and sharing options. |
 | `/export [json\|csv\|kamaitachi]` | Sends you your scores as a file. |
-| `/delete-account` | Deletes everything stored about you. |
+| `/delete-account` | Removes one linked account with its scores, or deletes everything stored about you. |
 
 ## What to play
 
@@ -39,6 +39,8 @@ When your best 50 is nearly maxed and the grind list runs short, `/analyze` adds
 | `/dxscore`, `/area`, `/plates`, `/favorites` | Your DX scores, area travel, plates and DX NET favorites. |
 
 ![/scores set to Master 14: twelve jackets with the achievement and rating of each](screenshots/discord-scores.png)
+
+A long reply shows its first rows and keeps the rest under a bar you can open.
 
 `/b50`, `/top`, `/profile`, `/recent` and `/refresh` take a `server` option for your Mythos or Missless scores.
 

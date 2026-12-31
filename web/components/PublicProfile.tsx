@@ -40,7 +40,7 @@ function Shell({ children, name }: { children: React.ReactNode; name?: string })
   return (
     <div className="frame dash">
       <header className="masthead">
-        <a className="home" href="/">
+        <a className="home" href="/" aria-label="Rasmai">
           <Ring lit={0} size={34} />
         </a>
         <div className="wordmark">
@@ -66,7 +66,7 @@ function RatingLine({ points }: { points: { recordedAt: string; rating: number }
   return (
     <>
       <svg className="share-spark" viewBox="0 0 100 32" preserveAspectRatio="none" role="img" aria-label={t("ratingRange", { low, high })}>
-        <polyline points={path} fill="none" stroke="var(--pink)" strokeWidth="1.4" vectorEffect="non-scaling-stroke" />
+        <polyline points={path} fill="none" stroke="var(--h-chart, var(--pink))" strokeWidth="1.4" vectorEffect="non-scaling-stroke" />
       </svg>
       <div className="admin-axis mono">
         <span>{num(low)}</span>
@@ -216,13 +216,15 @@ export function PublicProfile({ slug }: { slug: string }) {
       </section>
 
       {panels.length > 1 && (
+        <div className="tabs-wrap">
         <nav className="tabs" aria-label={t("shares")}>
           {panels.map((p) => (
-            <button key={p} type="button" className={panel === p ? "on" : ""} onClick={() => setPanel(p)}>
+            <button key={p} type="button" className={panel === p ? "on" : ""} aria-current={panel === p ? "true" : undefined} onClick={() => setPanel(p)}>
               {t(`tabs.${p}`)}
             </button>
           ))}
         </nav>
+        </div>
       )}
 
       <main className="panel">

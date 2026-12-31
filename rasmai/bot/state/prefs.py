@@ -10,7 +10,7 @@ DEFAULTS: Dict[str, Any] = {
     "compare": False,            # let other people run /compare against you
     "leaderboard": False,        # appear on server leaderboards
     "challenge": "balanced",     # how far above your usual scores targets sit
-    "history": True,             # read the recent-plays page once a day so no play is missed
+    "history": False,            # read the recent-plays page once a day so no play is missed
     "notify": False,             # DM what the daily read found: new bests and a moved rating
     # the public profile is off until asked for, and each section of it is opted into separately
     "public": False,             # a link anyone can open, with only the sections below on it
@@ -53,6 +53,8 @@ COLOUR = re.compile(r"^#[0-9a-fA-F]{6}$")
 LAYOUTS = ("both", "embed", "image")
 NEW_DIFFICULTIES = ("any", "master", "remaster", "expert", "advanced", "basic")
 CHALLENGES = ("easy", "balanced", "hard", "extreme")
+CHOICES = {"layout": LAYOUTS, "new_difficulty": NEW_DIFFICULTIES, "challenge": CHALLENGES}
+SWITCHES = ("compare", "leaderboard", "history", "notify")
 
 # the game's option IDs (web/lib/chart/rules.mjs NOTE_SPEED / TOUCH_SPEED, which both renderers index), shown
 # in the game as 1.00 to 10.00 in quarter steps and then Sonic
@@ -109,20 +111,28 @@ def clean_speed(value: Any, table: tuple) -> Optional[int]:
     return table[labels.index(text.casefold())] if text.casefold() in labels else None
 
 
-def set_speeds(user_id: str, note_speed: Any = None, touch_speed: Any = None) -> Optional[Dict[str, Any]]:
-    """Save the chart speeds from the site, or ``None`` when either one given is not the game's.
+def save_settings(user_id: str, wanted: Any) -> Optional[Dict[str, Any]]:
+    """Save what ``/settings`` changes, from the site. ``None``, with nothing saved, when any of it is not a setting or not a value it takes.
 
     :param user_id: Whose settings.
     :type user_id: str
+    :param wanted: What the browser sent, by setting.
+    :type wanted: Any
     :rtype: Optional[Dict[str, Any]]
     """
+    if not isinstance(wanted, dict):
+        return None
     changes = {}
-    for key, value, table in (("note_speed", note_speed, NOTE_SPEEDS), ("touch_speed", touch_speed, TOUCH_SPEEDS)):
-        if value is not None:
-            changes[key] = clean_speed(value, table)
-            if changes[key] is None:
-                return None
-    return update_prefs(user_id, **changes)
+    for key, value in wanted.items():
+        if key == "note_speed":
+            changes[key] = clean_speed(value, NOTE_SPEEDS)
+        elif key == "touch_speed":
+            changes[key] = clean_speed(value, TOUCH_SPEEDS)
+        elif value in CHOICES.get(key, ()) or (key in SWITCHES and isinstance(value, bool)):
+            changes[key] = value
+        else:
+            return None
+    return None if None in changes.values() else update_prefs(user_id, **changes)
 
 
 def clean_colour(value: Any, fallback: str = "#ff3d8f") -> str:

@@ -167,8 +167,17 @@ async def _read_analysis(interaction: discord.Interaction, user_id: str, force: 
     if region not in MAIMAI_BASE_URLS:
         region = "intl"
     if not token:
-        await cards.edit(interaction, [], cards.notice("", NOT_CONNECTED_MESSAGE))
-        return None
+        # a sign-in given up, or the last source removed, leaves the scores already read: they still show, and nothing new is read
+        stored = await _analysis_from_store(user_id, account) if account else None
+        if stored is None:
+            await cards.edit(interaction, [], cards.notice("", NOT_CONNECTED_MESSAGE))
+        elif force:
+            try:
+                await interaction.followup.send("maimai DX NET isn't linked, so there is nothing new to read. Run `/login` to link it again.\n"
+                                                "-# Showing your last read instead.", ephemeral=True)
+            except discord.HTTPException:
+                pass
+        return stored
     down = downtime_note(region)
     if down:
         stored = await _analysis_from_store(user_id, account)

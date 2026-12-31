@@ -12,8 +12,8 @@ from rasmai.scraping import private
 from rasmai.scraping.kamaitachi import REGION, KamaitachiError, fetch_scores, score_rows
 from rasmai.security import kamaitachi_limiter
 from rasmai.storage.db import (
-    COMBO_MARKS, LINKED, best_recorded_scores, choose_official, drop_kamaitachi_key, drop_removed, follow_kamaitachi, get_connected_account, home_server, import_rating_points,
-    kamaitachi_key, load_judgements, load_play_counts, load_recorded_plays, name_imported_scores, record_chart_scores, score_servers, scores_wanted, save_play_counts,
+    COMBO_MARKS, LINKED, best_recorded_scores, choose_official, delete_connected_account, drop_kamaitachi_key, drop_removed, follow_kamaitachi, get_connected_account, home_server, import_rating_points,
+    kamaitachi_key, load_judgements, load_play_counts, load_recorded_plays, name_imported_scores, record_chart_scores, remove_kamaitachi, score_servers, scores_wanted, save_play_counts,
     server_bests, server_flags, sort_servers, split_same_title, third_party_scores, unlink_server, update_account_snapshot,
 )
 from rasmai.storage.models import PlayerInfo
@@ -354,13 +354,20 @@ def choose_sources(user_id: str, official: List[str]) -> None:
     :type official: List[str]
     """
     choose_official(user_id, official)
+    _read_again(user_id)
+
+
+def _read_again(user_id: str) -> None:
+    """Settle an account whose official side just changed: a score that side already beat was never stored, so a followed
+    Kamaitachi profile is read again for the ones it now lacks. A profile that cannot be read leaves the stored scores to settle from."""
     read = None
     if (get_connected_account(user_id, False) or {}).get("kamaitachi") and kamaitachi_limiter.allow(user_id):
-        # a score its old side already beat was never stored, so the profile is read again for the ones the new side lacks
         try:
             read, _counts = kamaitachi_account(user_id)
         except KamaitachiError as error:
-            logger.info("the Kamaitachi profile could not be read after its sources were sorted: %s", error.kind)
+            logger.info("the Kamaitachi profile could not be read after its sources changed: %s", error.kind)
+        except Exception:
+            logger.exception("reading the Kamaitachi profile after its sources changed failed")
     if read is None:
         settle(user_id)
 
@@ -395,6 +402,37 @@ def remove_server(user_id: str, server: str) -> None:
     gone = third_party_scores(user_id)
     unlink_server(user_id, server)
     settle(user_id, gone)
+
+
+SOURCES = ("maimai", "Kamaitachi", *LINKED)         # what an account's scores can come from, as the site and the cards name each
+
+
+def remove_source(user_id: str, source: str) -> bool:
+    """Remove one source of an account: its sign-in, key or profile, and the scores that came from it. Everything else stays.
+
+    :param user_id: The Discord or site user id.
+    :type user_id: str
+    :param source: One of ``SOURCES``.
+    :type source: str
+    :returns: False for a name that is no source, which removes nothing.
+    :rtype: bool
+    """
+    from rasmai.bot.state.forget import forget_user
+    if source not in SOURCES:
+        return False
+    if source in LINKED:
+        remove_server(user_id, source)
+    elif source == "Kamaitachi":
+        gone = remove_kamaitachi(user_id)
+        forget_user(user_id)
+        settle(user_id, gone)
+    else:
+        delete_connected_account(user_id, maimai_only=True)
+        forget_user(user_id)
+        # with the sign-in gone an unknown server is official again, as it is for an account that only ever followed a profile
+        sort_servers(user_id, server_flags(user_id, [row["server"] for row in score_servers(user_id)]))
+        _read_again(user_id)
+    return True
 
 
 def kamaitachi_account(user_id: str, username: str = "", key: str = "") -> Tuple[Any, Dict[str, int]]:

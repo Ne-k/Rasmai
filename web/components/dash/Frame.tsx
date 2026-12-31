@@ -14,7 +14,7 @@ export function Frame({ children, user, onSignOut }: { children: React.ReactNode
   return (
     <div className="frame dash">
       <header className="masthead">
-        <a className="home" href="/">
+        <a className="home" href="/" aria-label="Rasmai">
           <Ring lit={0} size={34} />
         </a>
         <div className="wordmark">

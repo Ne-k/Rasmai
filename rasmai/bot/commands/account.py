@@ -1,18 +1,19 @@
 from typing import Optional
+import asyncio
 
 import discord
 from rasmai.bot.ui import cards, palette
 from discord import app_commands
 
 from rasmai.bot.core import bot, light_cooldown, server_invite_url
-from rasmai.bot.ui.accounts import send_accounts_card
+from rasmai.bot.ui.accounts import accounts_held, send_accounts_card
 from rasmai.bot.ui.login import send_login_card, start_kamaitachi_login
 from rasmai.bot.ui.private import send_server_card
 from rasmai.bot.tasks.presence import describe
 from rasmai.bot.ui.views import DeleteAccountView
 from rasmai.config import DISCORD_BOT_INVITE, MAIMAI_BASE_URLS, SUPPORT_INVITE, get_public_base_url, region_supported, unsupported_region_text
 from rasmai.scraping.kamaitachi import REGION as KAMAITACHI
-from rasmai.storage.db import LINKED, get_connected_account, get_linked, get_user_settings
+from rasmai.storage.db import LINKED, account_exists, get_user_settings
 from rasmai.bot.commands.choices import REGION_CHOICES
 
 
@@ -46,7 +47,7 @@ async def help_command(interaction: discord.Interaction):
          "**`/friends`** - your DX NET friends' scores beside yours, by level, difficulty or song\n"
          "**`/leaderboard`** - opted-in players in this server\n"
          "**`/settings`** - defaults, a daily read that keeps your history complete, and who can see you\n"
-         "**`/export`** - your scores as JSON, CSV or a Kamaitachi file · **`/delete-account`** - delete everything stored about you\n"
+         "**`/export`** - your scores as JSON, CSV or a Kamaitachi file · **`/delete-account`** - remove one linked account, or delete everything stored about you\n"
          "**`/favorites`** - your favorite songs on DX NET, and adding to them from here; off until you turn it on"),
         ("Server and more",
          "**`/invite`** - add the bot to a server or your account · **`/ping`** - is maimai DX NET up, and when the next maintenance is\n"
@@ -63,8 +64,9 @@ async def help_command(interaction: discord.Interaction):
     box = cards.add(
         cards.card(palette.BRAND, "Rasmai"),
         "I keep all your maimai DX scores in one place: best 50, rating history, "
-        "the patterns you lose points on, and what to play next based on how *you* play.",
-        *(f"**{name}**\n{value}" for name, value in sections))
+        "the patterns you lose points on, and what to play next based on how *you* play.")
+    for name, value in sections:
+        cards.fold(box, name, value, expanded=name == sections[0][0])
     cards.footer(box, "The first command after a session reads your scores, which takes 20-40 seconds")
     await interaction.response.send_message(view=cards.wrap(box), ephemeral=True)
 
@@ -145,11 +147,14 @@ async def favorites(interaction: discord.Interaction):
         await open_favorites(interaction)
 
 
-@bot.tree.command(name="delete-account", description="Delete your maimai account and everything stored about it")
+@bot.tree.command(name="delete-account", description="Remove one linked account with its scores, or delete everything stored about you")
 async def delete_account(interaction: discord.Interaction):
     user_id = str(interaction.user.id)
-    # a private server's profile is stored on its own, and settings outlive both, so someone with only those still has something to delete
-    if not get_connected_account(user_id) and not any(get_linked(user_id, server) for server in LINKED) and not get_user_settings(user_id):
-        await interaction.response.send_message("There is no linked account to delete.", ephemeral=True)
+    await interaction.response.defer(ephemeral=True)
+    held = await asyncio.to_thread(accounts_held, user_id)
+    # a private server's profile is stored on its own, and settings, a site sign-in or an application outlive every source, so someone with only those still has something to delete
+    if not held["linked"] and not await asyncio.to_thread(account_exists, user_id) and not await asyncio.to_thread(get_user_settings, user_id):
+        await interaction.followup.send("There is nothing stored about you to delete.", ephemeral=True)
         return
-    await interaction.response.send_message(view=DeleteAccountView(interaction.user.id), ephemeral=True)
+    view = DeleteAccountView(interaction.user.id, held)
+    view.message = await interaction.followup.send(view=view, ephemeral=True, wait=True)

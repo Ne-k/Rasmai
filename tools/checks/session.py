@@ -249,6 +249,110 @@ def _expired_purge():
         store._database_ready = False
 
 
+@check("nobody is deleted while a source of theirs still works: a lapsed maimai sign-in beside one is given up at the point its warning would have gone, scores kept; "
+       "an account with no source left is counted from when the sweep first sees it, warned once, deleted at 30 days and taken off the count once linked again; "
+       "settings alone are left, and an allowance of 0 days deletes nobody")
+def _idle_clock():
+    import tempfile, pathlib
+    from datetime import datetime, timedelta
+    from rasmai.storage.db import connection as store
+    was, store.DATABASE_PATH = store.DATABASE_PATH, pathlib.Path(tempfile.mkdtemp()) / "t.sqlite3"
+    store._database_ready = False
+    problems = []
+    try:
+        from rasmai.storage.db import (account_deletes_at, accounts_to_warn, change_user_settings, drop_session, expired_accounts_due, follow_kamaitachi,
+                                       get_connected_account, get_database_connection, get_linked, get_user_settings, link_server, linked_session, mark_deletion_warned,
+                                       mark_session_expired, note_idle_accounts, postpone_account_deletions, purge_expired_accounts, record_chart_scores,
+                                       upsert_connected_account)
+        now = datetime(2026, 10, 20, 12, 0, 0)
+
+        def idle():
+            connection = get_database_connection()
+            try:
+                return {row["user_id"]: row["since"] for row in connection.execute("SELECT user_id, since FROM idle_accounts")}
+            finally:
+                connection.close()
+
+        for user_id in ("alone", "mythos", "missless", "follows", "early"):
+            upsert_connected_account(user_id, "intl", f"cookie://{user_id}")
+            record_chart_scores(user_id, [("song|dx|master", "2026-09-27T06:27:00+09:00", 99.0, 0, "", "", "play")])
+        link_server("mythos", "Mythos", "MYT", "sid=1")
+        link_server("missless", "Missless", "MIS", "sid=2")
+        follow_kamaitachi("follows", "someone", "intl", "key")
+        link_server("early", "Mythos", "MYT", "sid=3")
+        for user_id in ("alone", "mythos", "missless", "follows"):
+            mark_session_expired(user_id, "2026-09-16T07:08:00")      # 34 days before `now`
+        mark_session_expired("early", "2026-10-10T00:00:00")         # 10 days: its warning would not have gone yet
+        link_server("only-mythos", "Mythos", "MYT", "sid=4")          # no maimai at all, and Mythos works
+        link_server("dead", "Missless", "MIS", "sid=5")
+        drop_session("dead", "Missless", "sid=5")                    # no maimai at all, and Missless stopped taking the sign-in
+        change_user_settings("settings", lambda settings: settings.update(layout="list"))
+
+        if [row["userId"] for row in expired_accounts_due(now)] != ["alone"] or account_deletes_at("mythos") or account_deletes_at("alone") != "2026-10-16T07:08:00":
+            problems.append(f"an account another source still reads is due for deletion, or the one with none is not: {expired_accounts_due(now)}")
+        if idle():
+            problems.append("listing what is due noted somebody as idle; it has to read only")
+        if sorted(note_idle_accounts(now)) != ["follows", "missless", "mythos"]:
+            problems.append("a lapsed sign-in beside a working source was not given up, or one before its warning date was")
+        for user_id in ("mythos", "missless", "follows"):
+            account = get_connected_account(user_id, False) or {}
+            if account.get("token") or account.get("sessionExpired") or account_deletes_at(user_id):
+                problems.append(f"{user_id}: the dead sign-in is still stored, or the account still has a deletion date")
+        if not (get_connected_account("early", False) or {}).get("token") or (get_connected_account("follows", False) or {}).get("kamaitachi") != "someone":
+            problems.append("a sign-in lapsed for ten days was given up, or giving one up took the Kamaitachi profile")
+        if idle() != {"dead": "2026-10-20T12:00:00"}:
+            problems.append(f"the accounts counted as idle are {idle()}, expected only the one with no source left, from now")
+        if purge_expired_accounts(now) != ["alone"] or accounts_to_warn(now):
+            problems.append("the sweep deleted somebody a source still reads, kept the one with none, or warned about an account first seen idle today")
+        connection = get_database_connection()
+        try:
+            kept = {row[0] for row in connection.execute("SELECT DISTINCT user_id FROM chart_scores")}
+        finally:
+            connection.close()
+        if kept != {"mythos", "missless", "follows", "early"} or linked_session("mythos", "Mythos") != "sid=1":
+            problems.append(f"giving up a sign-in took scores or a private server's link: {sorted(kept)}")
+
+        # 28 days on: one warning, for the idle account, and the date it names
+        later = now + timedelta(days=28, hours=1)
+        note_idle_accounts(later)
+        warned = accounts_to_warn(later)
+        if [(row["userId"], row["idle"], row["deletesAt"]) for row in warned] != [("dead", True, "2026-11-19T12:00:00")] or idle() != {"dead": "2026-10-20T12:00:00"}:
+            problems.append(f"the idle account was not warned two days ahead, or its count began again: {warned} {idle()}")
+        mark_deletion_warned("dead")
+        if accounts_to_warn(later):
+            problems.append("an owner already warned would be messaged again")
+        # while maimai DX NET is down the idle count waits as the others do
+        if postpone_account_deletions(["intl"], timedelta(hours=1)) != 1 or idle() != {"dead": "2026-10-20T13:00:00"}:
+            problems.append(f"an hour of downtime did not move the idle account's deadline: {idle()}")
+        # linked again between the listing and the delete: kept, and off the count
+        due = now + timedelta(days=30, hours=2)
+        if [row["userId"] for row in expired_accounts_due(due)] != ["dead"]:
+            problems.append(f"at 30 days the idle account is not due: {expired_accounts_due(due)}")
+        link_server("dead", "Missless", "MIS", "sid=6")
+        if purge_expired_accounts(due) or not get_linked("dead", "Missless"):
+            problems.append("an account linked again after the listing was deleted")
+        note_idle_accounts(due)
+        if idle():
+            problems.append("an account linked again stayed on the count")
+        # the sign-in ends again: the count starts over, with a fresh warning, and runs out 30 days after that
+        drop_session("dead", "Missless", "sid=6")
+        note_idle_accounts(due)
+        if idle() != {"dead": due.isoformat(timespec="seconds")} or purge_expired_accounts(due + timedelta(days=29)):
+            problems.append(f"a second lapse did not start a new count: {idle()}")
+        if [row["userId"] for row in accounts_to_warn(due + timedelta(days=29))] != ["dead"]:
+            problems.append("a second lapse is not warned about again")
+        if purge_expired_accounts(due + timedelta(days=400), days=0) or note_idle_accounts(due, days=0):
+            problems.append("an allowance of 0 days should keep idle accounts, not delete them")
+        if purge_expired_accounts(due + timedelta(days=31)) != ["dead"] or get_linked("dead", "Missless") or idle():
+            problems.append("an account with no source for 30 days was not deleted, or left its rows behind")
+        if not get_linked("only-mythos", "Mythos") or get_user_settings("settings").get("layout") != "list":
+            problems.append("the sweep deleted a working Mythos link, or somebody with only settings stored")
+        return problems
+    finally:
+        store.DATABASE_PATH = was
+        store._database_ready = False
+
+
 @check("while maimai DX NET is down nobody is warned or deleted, and the hours it was down are added to the deadline of that region's accounts only; scheduled maintenance holds the sweep without moving any deadline, and a failed postpone does not stop the hourly sweep")
 def _deletion_waits_for_dxnet():
     import asyncio, tempfile, pathlib, sqlite3
@@ -1037,7 +1141,7 @@ def _embeds_lean_on_the_image():
     import asyncio, pathlib, re, sys, tempfile
 
     import discord
-    from rasmai.bot.ui import cards
+    from rasmai.bot.ui import cards, components
 
     from rasmai.bot.builders.charts import level, scores
     from rasmai.bot.builders.history import recent
@@ -1107,6 +1211,10 @@ def _embeds_lean_on_the_image():
                 out[name, "long"] = card(await {**results, **lists}[name](cached, False))
         finally:
             formatting.chart_link = scores.chart_link = real
+        # the buttons and the favorites menu that go under a real reply are 14 or 15 components, which the picks give way to
+        for below in (14, 15):
+            cached = CachedAnalysis(user_id="1", region="intl", analyzer=a, recommendations=a.found[0], value_charts=a.found[1])
+            out["analyze", below] = card(await embeds.build_analyze(cached, text_only=True, after=below))
         return out
 
     store.DATABASE_PATH, store._database_ready = pathlib.Path(tempfile.mkdtemp()) / "embeds.sqlite3", False
@@ -1135,6 +1243,15 @@ def _embeds_lean_on_the_image():
             if empty or layout.total_children_count > cards.COMPONENTS_MAX or layout.content_length() > cards.TEXT_ROOM:
                 problems.append(f"/{name}: Discord would refuse this card: {layout.content_length()} characters, "
                                 f"{layout.total_children_count} components, {len(empty)} empty texts")
+    for below in (14, 15):
+        box = made["analyze", below]
+        numbers = [int(n) for n in re.findall(r"` *(\d+)`", said(box))]
+        total = sum(1 for _ in components.walk(box)) + 1 + below
+        labels = [item.label for item in components.walk(box) if isinstance(item, components.Collapsible)]
+        if said(box).count("](http") != said(made["analyze", True]).count("](http") or total > cards.COMPONENTS_MAX:
+            problems.append(f"/analyze with {below} components under it dropped a pick or overfilled the message: {numbers}, {total} components")
+        if not labels or not labels[-1].endswith("Style · Levels · Best-50"):
+            problems.append(f"/analyze: the bar over the profile does not name what it holds: {labels}")
     # a run of links, or a field of them, ends where the next would not fit: the numbers go on without a gap
     for name in LONG:
         numbers = [int(n) for n in re.findall(r"` *(\d+)`", said(made[name, "long"]))]
@@ -2039,7 +2156,7 @@ def _favorites_agreement():
 
 
 @check("the favorites tracker is an image: titles are escaped, 30 favorites fit and none draws the empty board, the songs Rasmai added carry its "
-       "tag, a menu removes just the added songs picked in it, the reply carries the picture with alt text and no embed, and a failed render answers in text under 2000 characters with titles escaped")
+       "tag, a menu removes just the added songs picked in it, the reply carries the picture with alt text and no embed, and a failed render answers with all 30 songs in text a card can hold, titles escaped")
 def _favorites_tracker():
     import asyncio, re, types
     from rasmai.bot.builders import favorites
@@ -2102,9 +2219,9 @@ def _favorites_tracker():
                 problems.append(f"the tracker {'image' if shot else 'text'} still carried an embed: {sent}")
             if shot and (len(files or []) != 1 or "30 of 30, 2 added by Rasmai" not in (files[0].description or "")):
                 problems.append(f"the tracker image was not one attachment with a plain description: {files}")
-            if not shot and (files != [] or len(text) > 2000 or not re.search(r"\n\+\d+ more\n", text) or "\\*Sample\\* song" not in text
+            if not shot and (files != [] or len(text) > 4000 or text.count("\\*Sample\\* song") != 30
                              or "*Sample* song" in text or "added by Rasmai" not in text):
-                problems.append(f"a failed render did not answer in escaped text under 2000 characters: {len(text)} characters, {text[:200]!r}")
+                problems.append(f"a failed render did not answer with all 30 songs in escaped text a card can hold: {len(text)} characters, {text[:200]!r}")
         view = sent.get("view")
         labels = [option.label for option in getattr(getattr(view, "pick", None), "options", [])]
         if labels != [page[0].title[:100], page[3].title[:100]]:
@@ -3137,14 +3254,21 @@ def _relinked_mid_read():
     return problems
 
 
-@check("the Disconnect button answers Discord before it deletes, and deletes off the event loop")
+@check("/delete-account lists the sources the person has, asks again before anything goes, answers Discord before it deletes and deletes off the event loop, "
+       "and removing one source shows the card again with what is left")
 def _disconnect_answers_first():
     import asyncio, threading
-    from rasmai.bot.ui import views
+    from rasmai.bot.ui import accounts, views
+    from rasmai.web.dashboard import imports
+    from tools.checks.stubs import card_controls, card_text
     order, threads = [], []
-    kept = views.delete_connected_account, views.forget_user
+    both = {"account": {"token": "cookie://x", "region": "intl", "officialProfile": {"name": "*Nek*"}, "kamaitachi": "someone"},
+            "linked": {"Mythos": {"player": "MYT", "linked": True}}}
+    kept = views.delete_connected_account, views.forget_user, imports.remove_source, accounts.accounts_held
     views.delete_connected_account = lambda user_id: (order.append("deleted"), threads.append(threading.current_thread()))
     views.forget_user = lambda user_id: order.append("forgotten")
+    imports.remove_source = lambda user_id, source: (order.append(f"removed {source}"), threads.append(threading.current_thread()))
+    accounts.accounts_held = lambda user_id: {"account": {"kamaitachi": "someone"}, "linked": {}}
 
     class Pressed(_Pressed):
         async def defer(self, **options):
@@ -3153,14 +3277,45 @@ def _disconnect_answers_first():
         async def edit_original_response(self, **options):
             order.append("shown")
 
+        async def edit_message(self, **options):
+            order.append("asked")
+
+    problems = []
+
+    def labels(view):
+        return [item.label for item in card_controls(view)]
+
     async def press():
-        await views.DeleteAccountView(1)._confirm(Pressed())
+        view = views.DeleteAccountView(1, both)
+        if labels(view) != ["Remove", "Remove", "Remove", "Delete everything", "Keep it"] or "\\*Nek\\*" not in card_text(view) or "MYT" not in card_text(view):
+            problems.append(f"the card does not list maimai DX NET, Kamaitachi and Mythos with a button each: {labels(view)} {card_text(view)}")
+        await card_controls(view)[0].callback(Pressed())
+        if order != ["asked"] or labels(view) != ["Yes, remove maimai DX NET", "Go back"] or "maimai DX NET" not in card_text(view):
+            problems.append(f"the first press on Remove did {order} and showed {labels(view)}")
+        await card_controls(view)[1].callback(Pressed())
+        if order != ["asked", "asked"] or len(labels(view)) != 5:
+            problems.append(f"going back did {order} and showed {labels(view)}")
+        await card_controls(view)[0].callback(Pressed())
+        await card_controls(view)[0].callback(Pressed())
+        if order[2:] != ["asked", "answered", "removed maimai", "shown"] or labels(view) != ["Remove", "Delete everything", "Keep it"] or "Removed maimai DX NET" not in card_text(view):
+            problems.append(f"removing one source did {order[2:]} and then showed {labels(view)}")
+        del order[:]
+        await card_controls(view)[1].callback(Pressed())
+        if order != ["asked"] or labels(view) != ["Yes, delete everything", "Go back"]:
+            problems.append(f"the first press on Delete everything did {order} and showed {labels(view)}")
+        await card_controls(view)[0].callback(Pressed())
+        if order != ["asked", "answered", "deleted", "forgotten", "shown"] or card_controls(view):
+            problems.append(f"the button did {order}, and left {labels(view)} to press")
+        # nothing linked, with settings or a site sign-in still stored: only everything can go
+        if labels(views.DeleteAccountView(1, {"account": {}, "linked": {}})) != ["Delete everything", "Keep it"]:
+            problems.append("somebody with no source left is offered one to remove, or no way to delete the rest")
     try:
         asyncio.run(press())
     finally:
-        views.delete_connected_account, views.forget_user = kept
-    if order != ["answered", "deleted", "forgotten", "shown"] or threads[0] is threading.main_thread():
-        return [f"the button did {order}, the delete on {threads}"]
+        views.delete_connected_account, views.forget_user, imports.remove_source, accounts.accounts_held = kept
+    if any(thread is threading.main_thread() for thread in threads):
+        problems.append(f"a delete ran on the event loop's thread: {threads}")
+    return problems
 
 
 @check("a score list's symbol-only songs keep to their own lock, and an untitled song's play is read rather than dropped")

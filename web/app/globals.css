@@ -31,6 +31,7 @@
   --gold: #f4b400;         /* fills; dark text on it 10:1 */
   --gold-edge: #a87900;    /* 3.6:1 on ground, 3.2:1 on raised */
   --gold-text: #7d5a00;    /* 5.8:1 on ground, 5.2:1 on raised */
+  --danger: #b3261e;       /* removing or deleting, and nothing else; 5.9:1 on ground, 5.2:1 on raised */
   --ok: #17703f;           /* 5.7:1 on ground, 5.0:1 on raised */
   --perfect: #a85200;      /* the game's orange PERFECT as text, 5.1:1 on ground */
   --wash-gold: #fbefc6;    /* notice ground; --gold-text on it 5.5:1 */
@@ -75,6 +76,7 @@
   --cyan-edge: #21c3e3;
   --gold-edge: #f4b400;
   --gold-text: #f4b400;    /* 9.7:1 */
+  --danger: #ff8f85;
   --ok: #5fd08a;
   --perfect: #ff9a45;
   --wash-gold: #4a3c12;
@@ -189,7 +191,7 @@ h1 em { font-style: normal; }
 .button.ghost { box-shadow: none; }
 .button.bookmarklet { cursor: grab; }
 .button.bookmarklet.dragging, .button.bookmarklet:active { cursor: grabbing; }
-.hint { font-size: 13.5px; color: var(--muted); margin: 0; }
+.hint { font-size: 13.5px; color: var(--muted); margin: 0; text-wrap: pretty; }
 .hint.ok { color: var(--ok); font-weight: 500; }
 .hint.bad { color: var(--link); font-weight: 500; margin-top: 8px; }
 .signin { display: grid; gap: 12px; max-width: 360px; margin: 4px 0 18px; }

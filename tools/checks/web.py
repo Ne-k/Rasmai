@@ -68,14 +68,14 @@ def _public_profile():
         store._database_ready = False
 
 
-@check("the chart speeds save only as the game's option IDs, the same table the site's player reads")
+@check("the site saves the same settings as /settings and only values they take, with the chart speeds as the game's option IDs")
 def _speeds():
     import re, tempfile, pathlib
     from rasmai.storage.db import connection as store
     was, store.DATABASE_PATH = store.DATABASE_PATH, pathlib.Path(tempfile.mkdtemp()) / "t.sqlite3"
     store._database_ready = False
     try:
-        from rasmai.bot.state.prefs import DEFAULTS, NOTE_SPEEDS, TOUCH_SPEEDS, clean_speed, get_prefs, set_speeds, update_prefs
+        from rasmai.bot.state.prefs import DEFAULTS, NOTE_SPEEDS, TOUCH_SPEEDS, clean_speed, get_prefs, save_settings, update_prefs
         problems = []
         rules = (ROOT / "web" / "lib" / "chart" / "rules.mjs").read_text(encoding="utf-8")
         touch = [int(n) for n in re.findall(r"\d+", re.search(r"TOUCH_SPEED = \[([^\]]*)\]", rules).group(1))]
@@ -85,12 +85,12 @@ def _speeds():
             problems.append(f"the speed defaults are not the player's 4.50: {DEFAULTS.get('note_speed')}, {DEFAULTS.get('touch_speed')}")
         if get_prefs("u1")["note_speed"] != 550:
             problems.append("a fresh account has no note speed")
-        if (set_speeds("u1", note_speed=700, touch_speed=5000) or {}).get("note_speed") != 700 or get_prefs("u1")["touch_speed"] != 5000:
+        if (save_settings("u1", {"note_speed": 700, "touch_speed": 5000}) or {}).get("note_speed") != 700 or get_prefs("u1")["touch_speed"] != 5000:
             problems.append("a valid speed from the site did not save")
         for bad in (701, 0, True, "700", 7.0, [700]):
-            if set_speeds("u1", note_speed=bad) is not None:
+            if save_settings("u1", {"note_speed": bad}) is not None:
                 problems.append(f"the site saved a note speed that is not the game's: {bad!r}")
-        if set_speeds("u1", note_speed=900, touch_speed=901) is not None or get_prefs("u1")["note_speed"] != 700:
+        if save_settings("u1", {"note_speed": 900, "touch_speed": 901}) is not None or get_prefs("u1")["note_speed"] != 700:
             problems.append("one bad speed in a save let the other one through")
         if clean_speed("7", NOTE_SPEEDS) != 800 or clean_speed("sonic", TOUCH_SPEEDS) != 5000 or clean_speed("4.50", TOUCH_SPEEDS) != 350:
             problems.append("what Discord sends (the game's numbers) does not map onto the option IDs")
@@ -99,6 +99,17 @@ def _speeds():
         update_prefs("u1", note_speed=12345)
         if get_prefs("u1")["note_speed"] != 550:
             problems.append("a stored speed outside the table is handed to the renderers")
+        wanted = {"layout": "image", "challenge": "hard", "new_difficulty": "master", "compare": True, "leaderboard": True, "history": True, "notify": True}
+        saved = save_settings("u1", wanted) or {}
+        if any(saved.get(key) != value or get_prefs("u1")[key] != value for key, value in wanted.items()):
+            problems.append(f"the bot settings from the site did not all save: {saved}")
+        # the profile has its own page, where turning it on makes the link, so it is not a setting here
+        for bad in ({"layout": "video"}, {"layout": ["image"]}, {"compare": "false"}, {"compare": 0}, {"notify": None}, {"public": True}, {"made_up": True},
+                    {"challenge": "easy", "history": "yes"}, None, [], "compare"):
+            if save_settings("u1", bad) is not None:
+                problems.append(f"the site saved a setting that is not one, or a value it does not take: {bad!r}")
+        if any(get_prefs("u1")[key] != value for key, value in wanted.items()) or get_prefs("u1")["public"]:
+            problems.append("a refused save changed something")
         return problems
     finally:
         store.DATABASE_PATH = was
@@ -353,6 +364,37 @@ def _holiday_theme():
         store.DATABASE_PATH = was
         store._database_ready = False
         sources._holiday = None
+    return problems
+
+
+@check("a holiday board carries that holiday's drawing, still, a name too long for the head drops it, and the bot's image ships the drawings")
+def _holiday_boards():
+    import base64
+    import pathlib
+    from unittest import mock
+    from rasmai.images import markup, posters
+    from rasmai.storage.db.sources import HOLIDAYS
+
+    def page(holiday, name, body_class=""):
+        with mock.patch.object(posters, "holiday_now", lambda: holiday):
+            return posters._page("Best 50", name, "", "1", "", "", "", "", body_class)
+
+    problems = []
+    for holiday in HOLIDAYS:
+        css = markup.holiday_css(holiday)
+        if "@font-face" not in css or "--h-draw: url(" not in css or ": none;" in css:
+            problems.append(f"{holiday} has no typeface or is missing a drawing")
+        elif b"<style" in base64.b64decode(css.split("--h-draw: url(", 1)[1].split("base64,", 1)[1].split('"', 1)[0]):
+            problems.append(f"{holiday}'s drawing kept the site's animation")
+        if f"body.holiday-{holiday} {{ --ground" not in posters.CSS:
+            problems.append(f"{holiday} has no colours of its own")
+    for name, body_class, dropped in (("ＨＯＳＨＩ", "narrow", False), ("あ" * 14, "narrow", False), ("あ" * 15, "narrow", True), ("あ" * 22, "", False), ("あ" * 23, "", True)):
+        if ("long-name" in page("newyear", name, body_class).split("<body", 1)[1][:80]) != dropped:
+            problems.append(f"{len(name)} letters on a {body_class or 'wide'} board: drawing {'kept' if dropped else 'dropped'}")
+    if "long-name" in page("", "あ" * 40).split("<body", 1)[1][:80]:
+        problems.append("a board outside the holidays was marked")
+    if "COPY web/public/holiday/" not in pathlib.Path("Dockerfile").read_text(encoding="utf-8"):
+        problems.append("the bot's image is built without the drawings")
     return problems
 
 
@@ -1155,6 +1197,20 @@ def _oauth():
         unlinked = call("/internal/me/unlink", {"maimaiOnly": True}, other)
         if unlinked != (200, {"ok": True}) or not kept_apps or call("/internal/me/apps", user=other)[1].get("apps") != kept_apps:
             problems.append(f"unlinking maimai alone deleted a developer's apps: {unlinked} {len(kept_apps)}")
+        if db.get_connected_account(other["id"]) is not None:
+            problems.append("a page left open that still asks for the maimai side only no longer removes it")
+        # the Account tab names the one source to remove: a name that is none is refused, never taken for everything
+        db.upsert_connected_account(other["id"], "intl", "cookie://" + "c" * 64)
+        db.link_server(other["id"], "Mythos", "MYT", "sid=opaque")
+        refused = [call("/internal/me/unlink", {"source": source}, other) for source in ("everything", "", "mythos", None, ["maimai"])]
+        if any(answer != (400, {"ok": False, "error": "no_such_source"}) for answer in refused) or db.get_connected_account(other["id"]) is None:
+            problems.append(f"a source the bot does not know was not refused, or the refusal deleted something: {refused}")
+        named = call("/internal/me/unlink", {"source": "Mythos"}, other)
+        if named != (200, {"ok": True}) or db.get_linked(other["id"], "Mythos") or db.get_connected_account(other["id"]) is None:
+            problems.append(f"removing Mythos by name left it, or took the maimai account: {named}")
+        named = call("/internal/me/unlink", {"source": "maimai"}, other)
+        if named != (200, {"ok": True}) or db.get_connected_account(other["id"]) is not None or call("/internal/me/apps", user=other)[1].get("apps") != kept_apps:
+            problems.append(f"removing maimai DX NET by name left it, or took a developer's apps: {named}")
         db.delete_connected_account(other["id"])
         if call("/internal/me/apps", user=other)[1].get("apps") != []:
             problems.append("a deleted account's apps are still there")

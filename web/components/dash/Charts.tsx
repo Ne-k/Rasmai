@@ -32,6 +32,7 @@ const SORTS: { key: SortKey; desc: boolean }[] = [
 export function Charts({ rows, onOpen }: { rows: ChartRow[]; onOpen?: OpenChart }) {
   const t = useTranslations("chartsTab");
   const c = useTranslations("cols");
+  const look = useTranslations("lookupTab");
   const n = useTranslations("newTab");
   const [query, setQuery] = useState("");
   const [chosenLevel, setChosenLevel] = useState("all");
@@ -45,16 +46,18 @@ export function Charts({ rows, onOpen }: { rows: ChartRow[]; onOpen?: OpenChart 
   const [shown, setShown] = useState(100);
   const [titles, setTitles] = useState<string[] | null>(null);
 
+  const [searchError, setSearchError] = useState("");
   // the bot's title search knows romaji and English names, which the titles on the page do not
   useEffect(() => {
     const wanted = query.trim();
     setTitles(null);
+    setSearchError("");
     if (!wanted) return;
     let stale = false;
     const timer = window.setTimeout(() => {
       getJSON<{ titles: string[] }>(`/api/me/titles?q=${encodeURIComponent(wanted)}`)
         .then((found) => !stale && setTitles(found.titles))
-        .catch(console.error);
+        .catch((e: Error) => !stale && setSearchError(e.message));
     }, 220);
     return () => {
       stale = true;
@@ -127,6 +130,11 @@ export function Charts({ rows, onOpen }: { rows: ChartRow[]; onOpen?: OpenChart 
     </th>
   );
 
+  const narrowed = Boolean(query) || [chosenLevel, diff, lamp, type, rank, pool].some((v) => v !== "all");
+  const clear = () => {
+    setQuery("");
+    for (const set of [setChosenLevel, setDiff, setLamp, setType, setRank, setPool]) set("all");
+  };
   const totalRating = filtered.reduce((s, r) => s + r.rating, 0);
   return (
     <>
@@ -196,10 +204,15 @@ export function Charts({ rows, onOpen }: { rows: ChartRow[]; onOpen?: OpenChart 
         <Label info={t("countInfo")}>
           {t("count", { shown: num(filtered.length), all: num(rows.length) })}
         </Label>
+        {narrowed && (
+          <button type="button" className="linkish" onClick={clear}>
+            {t("clear")}
+          </button>
+        )}
         <span className="mono hint">{t("totalRating", { n: num(totalRating) })}</span>
       </div>
       {filtered.length === 0 ? (
-        <Empty>{t("noMatch")}</Empty>
+        <Empty>{searchError ? look("searchFailed", { why: searchError }) : t("noMatch")}</Empty>
       ) : (
         <div className="scroll">
         <table className="tbl">

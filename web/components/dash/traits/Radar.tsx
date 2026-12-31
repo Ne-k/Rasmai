@@ -1,6 +1,7 @@
 import { useTranslations } from "next-intl";
 import { useLocale } from "@/components/I18n";
 import { traitName } from "@/lib/i18n/traits";
+import { useWidth } from "../bits";
 import type { Axis } from "./rules";
 import { isLean } from "./rules";
 
@@ -53,11 +54,13 @@ function wrapLabel(text: string, width = 14): string[] {
 export function Radar({ axes }: { axes: Axis[] }) {
   const t = useTranslations("traitsTab");
   const locale = useLocale();
-  const width = 520;
-  const height = 420;
+  const [box, room] = useWidth();
+  // on a phone the wheel shrinks and the names around it keep their size
+  const width = Math.min(520, room);
+  const radius = Math.min(138, width / 2 - 95);
+  const height = 2 * radius + 144;
   const midX = width / 2;
   const midY = height / 2;
-  const radius = midY - 72;
   const at = (i: number, reach: number) => {
     const angle = (2 * Math.PI * i) / axes.length;
     return [midX + radius * reach * Math.sin(angle), midY - radius * reach * Math.cos(angle)] as const;
@@ -67,6 +70,7 @@ export function Radar({ axes }: { axes: Axis[] }) {
   const shape = axes.map((a, i) => at(i, reachOf(a)).join(",")).join(" ");
   const labelReach = (radius + 18) / radius;
   return (
+    <div ref={box}>
     <svg className="radar" viewBox={`0 0 ${width} ${height}`} role="img" aria-label={t("radarLabel")}>
       {[0.25, 0.5, 0.75, 1].map((r) => (
         <polygon key={r} points={ring(r)} className={r === 0.5 ? "ring mid" : "ring"} />
@@ -104,5 +108,6 @@ export function Radar({ axes }: { axes: Axis[] }) {
         );
       })}
     </svg>
+    </div>
   );
 }

@@ -7,7 +7,7 @@ import threading
 import time
 
 from rasmai.config import ADMIN_USER_ID, DATABASE_PATH, MAX_CONCURRENT_RENDERS, MAX_CONCURRENT_SCRAPES
-from rasmai.storage.db.accounts import expired_accounts_due, session_deletes_at
+from rasmai.storage.db.accounts import account_deletes_at, expired_accounts_due
 from rasmai.storage.db.connection import get_database_connection
 from rasmai.storage.db.feedback import beta_feedback, beta_feedback_tally, form_feedback, form_feedback_summary
 from rasmai.storage.db.identities import is_discord_id
@@ -353,6 +353,9 @@ def admin_payload() -> Dict[str, Any]:
                                      "FROM connected_accounts GROUP BY region ORDER BY n DESC")
         stale = _rows(connection, "SELECT user_id, region, session_expired, deletion_warned FROM connected_accounts "
                                   "WHERE session_expired <> '' ORDER BY session_expired")
+        # an account with no source left at all counts towards deletion the same way, from when the sweep first saw it so
+        stale += _rows(connection, "SELECT i.user_id, COALESCE(a.region, '') AS region, i.since AS session_expired, i.warned AS deletion_warned "
+                                   "FROM idle_accounts i LEFT JOIN connected_accounts a ON a.user_id = i.user_id ORDER BY i.since")
         # a failing daily read only for an account still linked: one deleted since has nothing to fix
         reads = _rows(connection, "SELECT q.user_id, q.read_at, q.error FROM quiet_reads q "
                                   "JOIN connected_accounts a ON a.user_id = q.user_id "
@@ -431,7 +434,9 @@ def admin_payload() -> Dict[str, Any]:
     # takes the rows; until then it is left off the list rather than shown as something to fix. A
     # failing daily read for an account already listed as expired is the same problem said twice.
     now = datetime.now().isoformat(timespec="seconds")
-    stale = [r for r in stale if not (session_deletes_at(r["session_expired"]) and session_deletes_at(r["session_expired"]) <= now)]
+    # the date is the account's own: one another source still reads has none, and is never deleted for its maimai sign-in
+    deletes = {r["user_id"]: account_deletes_at(r["user_id"]) for r in stale}
+    stale = [r for r in stale if not (deletes[r["user_id"]] and deletes[r["user_id"]] <= now)]
     expired_ids = {r["user_id"] for r in stale}
     due_ids = {r["user_id"] for r in _rows_due()}
     reads = [r for r in reads if r["user_id"] not in expired_ids and r["user_id"] not in due_ids]
@@ -442,7 +447,7 @@ def admin_payload() -> Dict[str, Any]:
     return {
         "accounts": [{"region": r["region"], "count": int(r["n"]), "expired": int(r["dead"] or 0)} for r in accounts],
         "expired": _named([{"userId": r["user_id"], "region": r["region"], "since": r["session_expired"],
-                            "deletesAt": session_deletes_at(r["session_expired"]),
+                            "deletesAt": deletes[r["user_id"]],
                             "warnedAt": r["deletion_warned"] or ""} for r in stale], known),
         "failingReads": _named([{"userId": r["user_id"], "lastRead": r["read_at"], "error": r["error"]} for r in reads], known),
         "sources": [{"source": r["source"], "checkedAt": r["checked_at"], "bytes": int(r["bytes"] or 0),

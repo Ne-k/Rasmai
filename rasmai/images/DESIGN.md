@@ -36,28 +36,24 @@ rating plate covers on the wide board. No bright centre sits in the head.
 ## Holidays
 
 The developer page's holiday switch (off, auto by Japan's calendar, or one theme) redraws every board. A holiday puts
-`body.holiday-<name>` on the page in place of a backdrop layout, and the last section of `rasmai.css` holds all five. Each one
-changes the ground and its texture, the head, the frame round the rating plate, the section headings, the dividers, the tiles'
-cut and the footer:
+`body.holiday-<name>` on the page in place of a backdrop layout, and the last section of `rasmai.css` holds all five. They are the
+site's night themes (`web/app/holiday.css`) on a board, so a change to one belongs in both. Each has a line drawing
+in the head, from `web/public/holiday`, between the name and the headline figure. A name too long to leave room drops it.
 
-- Christmas: a wrapped gift. Evergreen knit, the head in cranberry paper under a gold ribbon, the plate on a gift tag, headings
-  on ribbon ends, a twisted cord under the banner, tiles with gold piping and a line of stitches.
-- Halloween: a carved pumpkin. Charred brown-black with a web in two corners, the head a dark slab on a pumpkin one, the plate
-  in a lantern's toothed window, headings on torn labels, tiles with uneven corners on a hard shadow of their difficulty's colour.
-- New Year: a New Year's card. White washi with gold flecks, mizuhiki cords tied under the head, the plate inside a vermilion
-  seal, tiles as cards on a white mount with a seal for their number.
-- Valentine: a letter. One ruled sheet with a scalloped foot holds the head and the banner, the plate sits on a label under a
-  wax seal, and tiles are pictures mounted on white card.
-- Tanabata: wishes on a line. A night in aizome navy, the indigo of Japanese dye, with stars and the Milky Way across the head,
-  the icon and the plate hanging on threads, headings on paper strips, tiles rimmed in the five tanzaku papers with a punched hole.
+| Holiday | Ground | Rule | Tiles | Drawing |
+|---|---|---|---|---|
+| Christmas | evergreen, snowflakes in the margins | red and gold cord | a soft shadow; sheets carry a ribbon | a string of lights |
+| Halloween | brown-black, a cobweb in each top corner | a plain orange line | uneven corners, a hard shadow | a pumpkin and bats |
+| New Year | navy, confetti in the margins | a gold double line | a gold hairline | fireworks with eight long rays |
+| Valentine | plum, airmail edging along the top | pink stitches | round corners, a soft shadow | an envelope and hearts |
+| Tanabata | aizome navy, stars and the Milky Way | silver dots | a strip in one of the five colours | bamboo with wish strips |
 
 A holiday also brings one display face, Latin only, for the player's name and the section headings: Cinzel,
 Londrina Solid, Zen Antique, Playfair Display (italic) and Klee One, all under the Open Font License, kept with the site's faces in
 `web/app/fonts`. Japanese falls through to the usual faces, and every figure stays in Zen Maru Gothic.
 
 What a holiday leaves alone: the content and its order, the size and place of every box, the difficulty colours, the marks, the
-digits of the rating plate and the plates' nameplates. The two paper themes, New Year and Valentine, are light, so their
-jacket tiles keep the dark fade and light figures.
+rating plate and the plates' nameplates.
 
 ## Type
 
@@ -81,5 +77,5 @@ The difficulty-colour frame. It is how the game itself tells charts apart, so a 
 
 ## Not used
 
-Sparkles, confetti, bunting, ticket notches and tear lines, a cream outline on every element,
+Sparkles, confetti (outside New Year), bunting, ticket notches and tear lines, a cream outline on every element,
 letter-spaced capital labels, key boxes explaining the marks.

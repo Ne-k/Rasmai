@@ -65,7 +65,7 @@ async def build_plates(cached: CachedAnalysis, owner_id: int, plate: Optional[st
                      above=discord.utils.escape_markdown(player.name))
     cards.add(box, discord.ui.Separator())
     if shot is None:
-        cards.add(box, "\n".join(_line(p) for p in plates), LEGEND)
+        cards.listing(cards.add(box, LEGEND), [_line(p) for p in plates], after=2 + 2 * 2)     # the footer and its line, and the two menus
     cards.footer(cards.image(box, *files), "BASIC to MASTER of every chart in the version; Mai is every standard chart to FiNALE, Re:MASTER too")
     return None, files, PlatesView(owner_id, None, None, order).fill(box)
 

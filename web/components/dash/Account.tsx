@@ -7,10 +7,11 @@ import { NOTE_SPEED, TOUCH_SPEED } from "@/lib/chart/rules.mjs";
 import { isWebId } from "@/lib/ids";
 import { useTranslations } from "next-intl";
 import { postJSON, type Favorites as FavoritesState, type Overview, type RefreshStatus } from "./api";
-import { Ago, Label, when } from "./bits";
+import { ErrorText, Ago, Label, when } from "./bits";
 import { Beta } from "./Beta";
 import { Favorites } from "./Favorites";
-import { LinkMaimai, SignIns } from "./Identity";
+import { DIFFS } from "./NewCharts";
+import { DeleteAccount, LinkMaimai, RemoveSources, SignIns } from "./Identity";
 import { Kamaitachi } from "./Kamaitachi";
 import { Sharing } from "./Sharing";
 
@@ -27,7 +28,7 @@ function Fold({ title, open, children }: { title: string; open?: boolean; childr
   );
 }
 
-export function Account({ me, refresh, onRefresh, onFavorites }: { me: Overview; refresh: RefreshStatus | null; onRefresh: (s: RefreshStatus) => void; onFavorites: (f: FavoritesState) => void }) {
+export function Account({ me, refresh, starting, startError, onRefresh, onFavorites, onSettings }: { me: Overview; refresh: RefreshStatus | null; starting: boolean; startError: string; onRefresh: () => void; onFavorites: (f: FavoritesState) => void; onSettings: (s: Overview["settings"]) => void }) {
   const t = useTranslations("accountTab");
   const acct = useTranslations("account");
   const kamai = useTranslations("kamaitachi");
@@ -35,9 +36,13 @@ export function Account({ me, refresh, onRefresh, onFavorites }: { me: Overview;
   const fav = useTranslations("favorites");
   const tests = useTranslations("beta");
   const common = useTranslations("common");
-  const [busy, setBusy] = useState(false);
-  const [confirm, setConfirm] = useState(false);
+  const newTab = useTranslations("newTab");
+  const [importing, setImporting] = useState(false);
+  const busy = importing || starting;
   const [note, setNote] = useState("");
+  const said = note || (importing ? "" : startError);
+  // what came of the last setting changed, said in that setting's own row
+  const [told, setTold] = useState({ key: "", words: "" });
   // the same shape the bot sends, for the moment before it has said anything
   const [sharing, setSharing] = useState(me.sharing ?? {
     on: false, url: "",
@@ -49,23 +54,15 @@ export function Account({ me, refresh, onRefresh, onFavorites }: { me: Overview;
   });
   const [beta, setBeta] = useState(me.beta ?? { on: {}, features: [] });
   const start = () => {
-    setBusy(true);
-    postJSON<RefreshStatus>("/api/me/refresh")
-      .then((s) => onRefresh(s))
-      .catch((e: Error) => setNote(e.message))
-      .finally(() => setBusy(false));
+    setNote("");
+    onRefresh();
   };
-  const unlink = () => {
-    setBusy(true);
-    postJSON("/api/me/unlink", { maimaiOnly: true })
-      .then(() => window.location.reload())
-      .catch((e: Error) => setNote(e.message))
-      .finally(() => setBusy(false));
-  };
+
   const picker = useRef<HTMLInputElement>(null);
   const importFile = (file: File | undefined) => {
     if (!file) return;
-    setBusy(true);
+    setImporting(true);
+    setNote("");
     file
       .text()
       .then((text) => postJSON<{ bests: number; plays: number; ratingPoints: number; playCounts: number }>("/api/me/import", JSON.parse(text)))
@@ -75,29 +72,56 @@ export function Account({ me, refresh, onRefresh, onFavorites }: { me: Overview;
       })
       .catch((e: Error) => setNote(e instanceof SyntaxError ? t("notJson") : e.message))
       .finally(() => {
-        setBusy(false);
+        setImporting(false);
         if (picker.current) picker.current.value = "";
       });
   };
-  const s = me.settings ?? {};
-  // the option IDs the bot stores and both chart renderers index, shown the way the game shows them
-  const [speeds, setSpeeds] = useState({ note_speed: Number(s.note_speed ?? 550), touch_speed: Number(s.touch_speed ?? 350) });
-  const saveSpeed = (key: keyof typeof speeds, value: number) => {
-    const before = speeds;
-    setSpeeds({ ...speeds, [key]: value });
-    postJSON("/api/me/settings", { [key]: value }).catch((e: Error) => {
-      setSpeeds(before);
-      setNote(e.message);
-    });
+  const [s, setS] = useState(me.settings ?? {});
+  const save = (key: string, value: string | number | boolean) => {
+    const before = s[key];
+    setS((now) => ({ ...now, [key]: value }));
+    setTold({ key, words: "" });
+    postJSON<NonNullable<Overview["settings"]>>("/api/me/settings", { [key]: value })
+      .then((saved) => {
+        onSettings(saved);
+        setTold({ key, words: t("saved") });
+      })
+      .catch((e: Error) => {
+        setS((now) => ({ ...now, [key]: before }));
+        setTold({ key, words: e.message });
+      });
   };
-  const speedSelect = (key: keyof typeof speeds, table: number[]) => (
-    <select value={speeds[key]} onChange={(e) => saveSpeed(key, Number(e.target.value))} aria-label={t(key === "note_speed" ? "noteSpeed" : "touchSpeed")}>
+  const outcome = (key: string) => <small role="status">{told.key === key && told.words && <ErrorText message={told.words} />}</small>;
+  // the option IDs the bot stores and both chart renderers index, shown the way the game shows them
+  const speedSelect = (key: "note_speed" | "touch_speed", table: number[], normal: number) => (
+    <select value={Number(s[key] ?? normal)} onChange={(e) => save(key, Number(e.target.value))} aria-label={t(key === "note_speed" ? "noteSpeed" : "touchSpeed")}>
       {table.map((id, i) => (
         <option key={id} value={id}>{i === table.length - 1 ? "Sonic" : (1 + i * 0.25).toFixed(2)}</option>
       ))}
     </select>
   );
-  const label = (v: unknown, map: "layouts" | "challenges" | "any") => (t.has(`${map}.${String(v)}` as never) ? t(`${map}.${String(v)}` as never) : String(v));
+  const choice = (key: string, name: string, options: [string, string][]) => (
+    <>
+      <dt>{name}{outcome(key)}</dt>
+      <dd>
+        <select value={String(s[key])} onChange={(e) => save(key, e.target.value)} aria-label={name}>
+          {options.map(([value, words]) => <option key={value} value={value}>{words}</option>)}
+        </select>
+      </dd>
+    </>
+  );
+  const flip = (key: string, name: string, hint: string) => (
+    <>
+      <dt>
+        <label htmlFor={`set-${key}`}>{name}</label>
+        <small id={`set-${key}-hint`}>{hint}</small>
+        {outcome(key)}
+      </dt>
+      <dd>
+        <input id={`set-${key}`} type="checkbox" checked={Boolean(s[key])} disabled={key === "notify" && !s.history && !s.notify} aria-describedby={`set-${key}-hint`} onChange={(e) => save(key, e.target.checked)} />
+      </dd>
+    </>
+  );
   return (
     <div className="two-up">
       <section className="ledger">
@@ -115,7 +139,8 @@ export function Account({ me, refresh, onRefresh, onFavorites }: { me: Overview;
           <dd className="mono">{me.history?.length ?? 0}</dd>
         </dl>
         <div className="btn-row">
-          <button type="button" className="button" onClick={start} disabled={busy || Boolean(refresh?.running)}>
+          {/* with no sign-in and no profile there is nothing to read the scores from again */}
+          <button type="button" className="button" onClick={start} disabled={busy || Boolean(refresh?.running) || (me.maimai === false && !me.kamaitachi)}>
             {refresh?.running ? t("refreshing") : t("refresh")}
           </button>
           <a className="button ghost" href="/api/me/export">
@@ -137,8 +162,8 @@ export function Account({ me, refresh, onRefresh, onFavorites }: { me: Overview;
             {t("refreshed")}<Ago iso={refresh.finishedAt} />{common("period")}
           </p>
         )}
-        {note && <p className="hint">{note}</p>}
-        <p className="hint">{t(me.maimai === false && me.kamaitachi ? "takesKamai" : "takes")}</p>
+        <p className="hint" role="status">{said && <ErrorText message={said} />}</p>
+        <p className="hint">{t(me.maimai !== false ? "takes" : me.kamaitachi ? "takesKamai" : "takesNone")}</p>
         <p className="hint">{t("importHint")}</p>
         <InstallHint />
       </section>
@@ -147,7 +172,7 @@ export function Account({ me, refresh, onRefresh, onFavorites }: { me: Overview;
           <div className="ledger-head">
             <Label>{acct("linkMaimai")}</Label>
           </div>
-          <p className="hint">{acct("kamaiUpgrade")}</p>
+          <p className="hint">{acct(me.kamaitachi ? "kamaiUpgrade" : "linkAgain")}</p>
           <LinkMaimai kamaitachi={false} />
         </section>
       )}
@@ -157,22 +182,14 @@ export function Account({ me, refresh, onRefresh, onFavorites }: { me: Overview;
             <Label info={t("settingsInfo")}>{t("settings")}</Label>
           </div>
           <dl className="facts">
-            <dt>{t("layout")}</dt>
-            <dd>{label(s.layout, "layouts")}</dd>
-            <dt>{t("targets")}</dt>
-            <dd>{label(s.challenge, "challenges")}</dd>
-            <dt>{t("newDifficulty")}</dt>
-            <dd>{label(s.new_difficulty, "any")}</dd>
-            <dt>{t("compare")}</dt>
-            <dd>{s.compare ? t("on") : t("off")}</dd>
-            <dt>{t("leaderboard")}</dt>
-            <dd>{s.leaderboard ? t("on") : t("off")}</dd>
-            <dt>{t("history")}</dt>
-            <dd>{s.history ? t("on") : t("off")}</dd>
-            <dt>{t("notify")}</dt>
-            <dd>{s.notify ? t("on") : t("off")}</dd>
+            {choice("layout", t("layout"), (["both", "image", "embed"] as const).map((v) => [v, t(`layouts.${v}`)]))}
+            {choice("challenge", t("targets"), (["easy", "balanced", "hard", "extreme"] as const).map((v) => [v, t(`challenges.${v}`)]))}
+            {choice("new_difficulty", t("newDifficulty"), DIFFS.map((d) => [d.key, d.label || newTab("expertUp")]))}
+            {flip("compare", t("compare"), t("compareHint"))}
+            {flip("leaderboard", t("leaderboard"), t("leaderboardHint"))}
+            {flip("history", t("history"), t("historyHint"))}
+            {flip("notify", t("notify"), t(s.history ? "notifyHint" : "notifyNeeds"))}
           </dl>
-          <p className="hint">{t.rich("change", { code: (c) => <code>{c}</code> })}</p>
         </section>
       )}
 
@@ -181,10 +198,10 @@ export function Account({ me, refresh, onRefresh, onFavorites }: { me: Overview;
           <Label info={t("speedsInfo")}>{t("speeds")}</Label>
         </div>
         <dl className="facts">
-          <dt>{t("noteSpeed")}</dt>
-          <dd>{speedSelect("note_speed", NOTE_SPEED)}</dd>
-          <dt>{t("touchSpeed")}</dt>
-          <dd>{speedSelect("touch_speed", TOUCH_SPEED)}</dd>
+          <dt>{t("noteSpeed")}{outcome("note_speed")}</dt>
+          <dd>{speedSelect("note_speed", NOTE_SPEED, 550)}</dd>
+          <dt>{t("touchSpeed")}{outcome("touch_speed")}</dt>
+          <dd>{speedSelect("touch_speed", TOUCH_SPEED, 350)}</dd>
         </dl>
       </section>
 
@@ -199,7 +216,7 @@ export function Account({ me, refresh, onRefresh, onFavorites }: { me: Overview;
 
       {me.sharing && (
         <Fold title={share("title")}>
-          <Sharing state={sharing} onChange={setSharing} />
+          <Sharing state={sharing} onChange={setSharing} me={me} />
         </Fold>
       )}
 
@@ -216,27 +233,9 @@ export function Account({ me, refresh, onRefresh, onFavorites }: { me: Overview;
         </Fold>
       )}
 
-      <Fold title={t("unlink")}>
-        <section className="ledger">
-          <div className="ledger-head">
-            <Label>{t("unlink")}</Label>
-          </div>
-          <p className="hint">{t("unlinkHint")}</p>
-          {confirm ? (
-            <div className="btn-row">
-              <button type="button" className="button pink" onClick={unlink} disabled={busy}>
-                {t("unlinkYes")}
-              </button>
-              <button type="button" className="button ghost" onClick={() => setConfirm(false)}>
-                {t("keep")}
-              </button>
-            </div>
-          ) : (
-            <button type="button" className="button ghost" onClick={() => setConfirm(true)}>
-              {t("unlinkAsk")}
-            </button>
-          )}
-        </section>
+      <Fold title={acct("removeFold")}>
+        <RemoveSources me={me} />
+        <DeleteAccount />
       </Fold>
     </div>
   );

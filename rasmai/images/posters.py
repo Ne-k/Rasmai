@@ -1,12 +1,13 @@
 import math
 import random
+import unicodedata
 from html import escape
 from typing import Any, Callable, Dict, List, Optional, Sequence
 
 from rasmai.bot.ui.emoji import COMBO, RANKS, SYNC
 from rasmai.config import site_label
 from rasmai.engine.analysis.rating import rating_band, rating_step
-from rasmai.images.markup import game_css, game_has, holiday_face, render, styleimage, template
+from rasmai.images.markup import game_css, game_has, holiday_css, render, styleimage, template
 from rasmai.storage.db import holiday_now
 
 CoverFn = Callable[[str, str], str]
@@ -149,11 +150,14 @@ def _page(eyebrow: str, name: str, avatar_b64: str, headline_value: str,
           headline_caption: str, body: str, foot_more: str, foot_right: str, body_class: str = "") -> str:
     headline_value = str(headline_value)
     holiday = holiday_now()
+    # a holiday's drawing starts 890px past the name's left edge on a card and 1370px on a board; a capital or a wide letter takes up to 60px, others up to 40
+    width = sum(60 if c.isupper() or unicodedata.east_asian_width(c) in "WF" else 40 for c in str(name))
+    long_name = holiday and width > (890 if "narrow" in body_class else 1370)
     return render(
         "page",
-        css=holiday_face(holiday) + CSS + game_css(body + headline_value),
+        css=holiday_css(holiday) + CSS + game_css(body + headline_value),
         # each holiday draws its own ground, so it takes no backdrop layout
-        body_class=" ".join(c for c in (body_class, f"holiday-{holiday}" if holiday else random.choice(BACKDROPS)) if c),
+        body_class=" ".join(c for c in (body_class, f"holiday-{holiday}" if holiday else random.choice(BACKDROPS), "long-name" if long_name else "") if c),
         avatar=_avatar(avatar_b64),
         eyebrow=_esc(eyebrow),
         name=_esc(name),

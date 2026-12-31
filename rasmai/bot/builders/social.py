@@ -141,13 +141,14 @@ async def build_compare(cached: CachedAnalysis, other: discord.abc.User) -> Tupl
     drawn = bool(files)
     box = cards.card(palette.PLAYER, f"{my_label} vs {their_label}", "" if drawn else summary)
     cards.add(box, discord.ui.Separator())
-    if not drawn:
-        cards.add(box, side(mine, my_label, int(me.rating or 0), int(me.total_play_count or 0)),
-                  side(them, their_label, their_rating, int(snapshot.get("totalPlayCount") or 0)),
-                  "**Average on shared charts**\n" + "\n".join(level_lines) if level_lines else None)
+    rows = [] if drawn else [side(mine, my_label, int(me.rating or 0), int(me.total_play_count or 0)),
+                             side(them, their_label, their_rating, int(snapshot.get("totalPlayCount") or 0))]
+    if level_lines and not drawn:
+        rows.append("**Average on shared charts**\n" + "\n".join(level_lines))
     for name, items, source in (("Your biggest leads", my_leads, mine), ("Their biggest leads", their_leads, them)):
         if items or not drawn:
-            cards.add(box, f"**{name}**\n{gaps(items, source, drawn)}")
+            rows.append(f"**{name}**\n{gaps(items, source, drawn)}")
+    cards.listing(box, rows, after=3)
     cards.image(box, *files)
     try:
         updated = f"Updated <t:{int(datetime.fromisoformat(str(snapshot.get('recordedAt'))).timestamp())}:R>"
@@ -221,7 +222,7 @@ async def build_leaderboard(guild: discord.Guild, owner_id: Optional[int] = None
         cards.image(box, *files)
         cards.footer(box, "ratings from each player's last /analyze")
     else:
-        cards.add(box, "\n".join(lines))
+        cards.listing(box, lines, after=2 + (4 if pages > 1 else 0))
         cards.footer(box, (f"page {page + 1}/{pages}" if pages > 1 else ""), f"{len(rows)} opted-in players in this server", "ratings from each player's last /analyze")
     from rasmai.bot.ui.views import paged_card
 
@@ -250,8 +251,7 @@ def settings_card(prefs: Dict[str, Any], changed: bool, user_id: str = "") -> di
     else:
         note = "**Off** - the daily read stays silent"
     box = cards.card(palette.PLAYER, "Your settings" + (" · saved" if changed else ""))
-    cards.add(
-        box, discord.ui.Separator(),
+    cards.listing(cards.add(box, discord.ui.Separator()), [
         f"**Default layout**\n**{LAYOUT_LABELS.get(prefs['layout'], prefs['layout'])}**\n-# what `/analyze`, `/plan`, `/new` and `/profile` send unless you pick `output`",
         f"**Default targets**\n**{CHALLENGE_LABELS.get(prefs.get('challenge', 'balanced'), 'Balanced')}**\n-# easier: about a coin flip per target · balanced: one in four · challenging: one in six · long shots: one in ten",
         f"**Default /new difficulty**\n**{NEW_LABELS.get(prefs['new_difficulty'], prefs['new_difficulty'])}**",
@@ -260,8 +260,8 @@ def settings_card(prefs: Dict[str, Any], changed: bool, user_id: str = "") -> di
         f"**Daily history read**\n{history}",
         f"**Daily note**\n{note}",
         f"**Chart speeds**\n**Note {speed_label(prefs['note_speed'], NOTE_SPEEDS)} · Touch {speed_label(prefs['touch_speed'], TOUCH_SPEEDS)}**\n-# what chart videos and the site's chart viewer play at",
-    )
-    cards.footer(box, "change any of these with the command's options · the social ones are off by default")
+    ], after=2, show=8 if changed else None)       # a change stays in view, whichever setting it was
+    cards.footer(box, "change any of these with the command's options · sharing and the daily read are off by default")
     return cards.wrap(box)
 
 

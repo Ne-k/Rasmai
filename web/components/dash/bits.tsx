@@ -1,4 +1,4 @@
-import { Fragment, useContext, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { Fragment, useCallback, useContext, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { useDismiss } from "@/components/Term";
 import { Support } from "@/components/Support";
 import { useTranslations } from "next-intl";
@@ -52,9 +52,28 @@ export function Chip({ difficulty, level, constant, type }: { difficulty: string
 }
 
 export function Jacket({ cover, size = 40 }: { cover: string; size?: number }) {
+  const [lost, setLost] = useState("");
   const file = (cover || "").split("/").pop()?.split("?")[0] ?? "";
-  if (!file) return <span className="jacket empty" style={{ width: size, height: size }} />;
-  return <img className="jacket" src={`/api/jacket/${encodeURIComponent(file)}`} width={size} height={size} alt="" loading="lazy" />;
+  if (!file || lost === file) return <span className="jacket empty" style={{ width: size, height: size }} />;
+  return <img className="jacket" src={`/api/jacket/${encodeURIComponent(file)}`} width={size} height={size} alt="" loading="lazy" onError={() => setLost(file)} />;
+}
+
+/** How a page scrolls to something: at once for anyone who asked their device for less motion. */
+export const glide = (): ScrollBehavior => (window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth");
+
+/** The width of the box a chart is drawn in, so its labels keep their size on a phone. The first value goes on the box as its ref. */
+export function useWidth(): [(el: HTMLDivElement | null) => (() => void) | undefined, number] {
+  const [width, setWidth] = useState(640);
+  const box = useCallback((el: HTMLDivElement | null) => {
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const watch = new ResizeObserver((entries) => {
+      const w = Math.round(entries[0]?.contentRect.width ?? 0);
+      if (w > 0) setWidth(Math.max(240, w));
+    });
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, []);
+  return [box, width];
 }
 
 export function pct(value: number | null | undefined, digits = 2): string {
@@ -201,10 +220,12 @@ export function Info({ text }: { text: string }) {
   );
 }
 
-export function Label({ children, info }: { children: React.ReactNode; info?: string }) {
+/** A section's heading. `sub` is for one inside another section. */
+export function Label({ children, info, sub }: { children: React.ReactNode; info?: string; sub?: boolean }) {
+  const Heading = sub ? "h3" : "h2";
   return (
     <div className="label">
-      {children}
+      <Heading>{children}</Heading>
       {info ? <Info text={info} /> : null}
     </div>
   );

@@ -152,6 +152,8 @@ export type Overview = {
   /** The private servers the dashboard can be switched to, and the one shown first for a player with no official score. */
   servers?: string[];
   home?: string;
+  /** The private servers linked here with a sign-in of their own, working or not. */
+  linkedServers?: string[];
   /** Whether a map of the areas was ever read for the account. */
   hasAreas?: boolean;
   profile?: { name: string; rating: number; dan: string; title: string; totalPlayCount: number; updatedAt: string; nameplate?: string };

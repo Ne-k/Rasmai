@@ -1,25 +1,13 @@
-import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import type { HistoryPoint } from "./api";
-import { day } from "./bits";
+import { day, useWidth } from "./bits";
 import { daily } from "./daily";
 
 /** Rating over time, a point a day so the line is spaced by time and not by how often the scores were read. The drawing is
  *  sized to the box it sits in, so the labels stay readable on a phone. */
 export function Sparkline({ points }: { points: HistoryPoint[] }) {
   const t = useTranslations("graphs");
-  const box = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(640);
-  useEffect(() => {
-    const el = box.current;
-    if (!el || typeof ResizeObserver === "undefined") return;
-    const watch = new ResizeObserver((entries) => {
-      const w = Math.round(entries[0]?.contentRect.width ?? 0);
-      if (w > 0) setWidth(Math.max(240, w));
-    });
-    watch.observe(el);
-    return () => watch.disconnect();
-  }, []);
+  const [box, width] = useWidth();
 
   const days = daily(points.map((p) => ({ at: p.recordedAt, rating: p.rating })));
   const values = days.map((d) => d.rating);
@@ -50,6 +38,8 @@ export function Sparkline({ points }: { points: HistoryPoint[] }) {
   const y = (v: number) => padTop + ((hi - v) / (hi - lo)) * (H - padTop - padBottom);
   const path = values.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join(" ");
   const last = days.length - 1;
+  // closer together than this the dots cover the line
+  const crowded = (W - padX * 2) / last < 10;
   // the first and last day, and evenly between them as many more as the width has room for
   const ticks = Math.min(days.length, W < 480 ? 3 : 6);
   const marks = [...new Set(Array.from({ length: ticks }, (_, k) => Math.round((k * last) / (ticks - 1))))];
@@ -67,7 +57,7 @@ export function Sparkline({ points }: { points: HistoryPoint[] }) {
         <line className="grid" x1={padX} x2={W - padX} y1={y(min)} y2={y(min)} />
         <path className="line" d={path} />
         {days.map((d, i) =>
-          d.read ? <circle key={i} className={i === last ? "dot last" : "dot"} cx={x(i)} cy={y(d.rating)} r={i === last ? 5 : 3} /> : null,
+          d.read && (!crowded || i === last) ? <circle key={i} className={i === last ? "dot last" : "dot"} cx={x(i)} cy={y(d.rating)} r={i === last ? 5 : 3} /> : null,
         )}
         <text className="axis" x={padX} y={y(max) - 5}>
           {max}

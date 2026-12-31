@@ -2,19 +2,21 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { postJSON, type Sharing as SharingState } from "./api";
+import { postJSON, type Overview, type Sharing as SharingState } from "./api";
 import { Label } from "./bits";
 import { EmbedCard } from "./EmbedCard";
 
 const SECTIONS: (keyof SharingState["sections"])[] = ["best50", "traits", "recent", "areas"];
 
 /** The public profile: a link anyone can open, carrying only the sections that are switched on. */
-export function Sharing({ state, onChange }: { state: SharingState; onChange: (next: SharingState) => void }) {
+export function Sharing({ state, me, onChange }: { state: SharingState; me: Overview; onChange: (next: SharingState) => void }) {
   const t = useTranslations("sharing");
   const [busy, setBusy] = useState(false);
   const [customising, setCustomising] = useState(false);
   const [copied, setCopied] = useState(false);
   const [note, setNote] = useState("");
+  // "back" once the question is turned down, so the button that asked it takes the focus again
+  const [asking, setAsking] = useState<"" | "asked" | "back">("");
 
   const save = (body: Record<string, unknown>) => {
     setBusy(true);
@@ -48,12 +50,26 @@ export function Sharing({ state, onChange }: { state: SharingState; onChange: (n
         <button type="button" className={state.on ? "button ghost" : "button"} onClick={() => save({ on: !state.on })} disabled={busy}>
           {state.on ? t("stop") : t("create")}
         </button>
-        {state.on && (
-          <button type="button" className="button ghost" onClick={() => save({ on: true, rotate: true })} disabled={busy}>
+        {state.on && asking !== "asked" && (
+          <button type="button" className="button ghost" autoFocus={asking === "back"} onClick={() => setAsking("asked")} disabled={busy}>
             {t("newLink")}
           </button>
         )}
       </div>
+      {state.on && asking === "asked" && (
+        <>
+          <p className="hint" role="alert">{t("breaks")}</p>
+          <div className="btn-row">
+            <button type="button" className="button danger" disabled={busy}
+                    onClick={() => { setAsking("back"); save({ on: true, rotate: true }); }}>
+              {t("newLinkYes")}
+            </button>
+            <button type="button" className="button ghost" autoFocus onClick={() => setAsking("back")}>
+              {t("keepLink")}
+            </button>
+          </div>
+        </>
+      )}
 
       {state.on && state.url && (
         <div className="share-link">
@@ -93,7 +109,7 @@ export function Sharing({ state, onChange }: { state: SharingState; onChange: (n
         </div>
       )}
       {state.on && customising && (
-        <EmbedCard state={state} onSave={save} busy={busy} onClose={() => setCustomising(false)} />
+        <EmbedCard state={state} me={me} note={note} onSave={save} busy={busy} onClose={() => setCustomising(false)} />
       )}
 
       <ul className="share-toggles">
@@ -113,8 +129,7 @@ export function Sharing({ state, onChange }: { state: SharingState; onChange: (n
         </li>
       </ul>
 
-      {note && <p className="hint">{note}</p>}
-      {state.on && <p className="hint">{t("breaks")}</p>}
+      {note && <p className="hint" role="alert">{note}</p>}
     </section>
   );
 }

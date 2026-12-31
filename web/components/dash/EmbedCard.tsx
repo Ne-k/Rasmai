@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import type { Sharing as SharingState } from "./api";
+import type { Overview, Sharing as SharingState } from "./api";
+import { ErrorText, num } from "./bits";
 
 // the words for each switch are in the translation files, under the same key
 // the name and the rating are the card, so they are not here. Everything else is the owner's.
@@ -19,8 +20,10 @@ const TEXT: (keyof SharingState["embed"])[] = ["region", "charts"];
  * screen is what gets posted. It is asked for on this site's own address rather than the one the
  * bot publishes: the two can differ, and the page only allows pictures from itself.
  */
-export function EmbedCard({ state, onSave, busy, onClose }: {
+export function EmbedCard({ state, me, note, onSave, busy, onClose }: {
   state: SharingState;
+  me: Overview;
+  note: string;
   onSave: (body: Record<string, unknown>) => void;
   busy: boolean;
   onClose: () => void;
@@ -54,6 +57,11 @@ export function EmbedCard({ state, onSave, busy, onClose }: {
     setColour(state.colour);
   }, [drawnFrom, state.colour]);
 
+  // a colour that did not save goes back to the one that did
+  useEffect(() => {
+    if (note) setColour(state.colour);
+  }, [note, state.colour]);
+
   // the colour well fires on every drag, so it is saved once the hand stops moving
   const pick = (next: string) => {
     setColour(next);
@@ -63,9 +71,10 @@ export function EmbedCard({ state, onSave, busy, onClose }: {
 
   const slug = state.url.split("/p/")[1] ?? "";
   const picture = `/p/${slug}/card.png?p=${drawn}`;
-  const bits = ["13,551 rating"];
-  if (state.embed.region) bits.push("international");
-  if (state.embed.charts) bits.push("551 charts scored");
+  // in English whatever the page is in, as the card itself is
+  const bits = [`${num(me.profile?.rating)} rating`];
+  if (state.embed.region) bits.push(me.region === "jp" ? "Japan" : "international");
+  if (state.embed.charts) bits.push(`${num(me.snapshot?.charts)} charts scored`);
 
   const rows = <G extends "card" | "embed">(group: G, list: (keyof SharingState[G])[], words: "picture" | "text") => (
     <ul className="share-toggles">
@@ -99,6 +108,7 @@ export function EmbedCard({ state, onSave, busy, onClose }: {
 
       <div className="sheet-body">
         <p className="hint">{t("intro")}</p>
+        {note && <p className="hint embed-note" role="alert"><ErrorText message={note} /></p>}
 
         <div className="embed-preview" style={{ borderLeftColor: colour }} aria-label={t("looks")}>
           {state.card.on && !failed ? (
@@ -107,7 +117,7 @@ export function EmbedCard({ state, onSave, busy, onClose }: {
           ) : null}
           <div className="embed-body">
             <b className="embed-title" style={{ color: colour }}>
-              your name
+              {me.profile?.name}
             </b>
             <span className="embed-line">{bits.join(" · ")}</span>
             <span className="embed-btn">See the profile</span>

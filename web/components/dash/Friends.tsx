@@ -18,6 +18,7 @@ const lead = (row: FriendScore) => (row.mine === null ? null : row.mine - row.th
 export function Friends({ onOpen }: { onOpen?: OpenChart }) {
   const t = useTranslations("friendsTab");
   const c = useTranslations("cols");
+  const look = useTranslations("lookupTab");
   const n = useTranslations("newTab");
   const [friends, setFriends] = useState<Friend[] | null>(null);
   const [friend, setFriend] = useState("");
@@ -32,16 +33,18 @@ export function Friends({ onOpen }: { onOpen?: OpenChart }) {
   const [sort, setSort] = useState<(typeof SORTS)[number]>("rating");
   const [shown, setShown] = useState(100);
 
+  const [searchError, setSearchError] = useState("");
   // the bot's title search knows romaji and English names, which the titles on the page do not
   useEffect(() => {
     const wanted = query.trim();
     setTitles([]);
+    setSearchError("");
     if (!wanted) return;
     let stale = false;
     const timer = window.setTimeout(() => {
       getJSON<{ titles: string[] }>(`/api/me/titles?q=${encodeURIComponent(wanted)}`)
         .then((found) => !stale && setTitles(found.titles))
-        .catch(console.error);
+        .catch((e: Error) => !stale && setSearchError(e.message));
     }, 220);
     return () => {
       stale = true;
@@ -163,7 +166,7 @@ export function Friends({ onOpen }: { onOpen?: OpenChart }) {
       {read && (
         <>
           {filtered.length === 0 ? (
-            <Empty>{t("noMatch")}</Empty>
+            <Empty>{searchError ? look("searchFailed", { why: searchError }) : t("noMatch")}</Empty>
           ) : (
             <div className="scroll">
               <table className="tbl">

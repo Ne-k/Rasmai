@@ -79,7 +79,7 @@ Put your `DISCORD_TOKEN` in `.env` before `run`. [CONTRIBUTING.md](CONTRIBUTING.
 
 ## Privacy
 
-Rasmai encrypts the sign-ins it stores and uses each one only on the site it belongs to. Another app gets a sign-in only if you approve it in the extension. `/delete-account` deletes everything stored about you. The [privacy policy](https://rasmai.lol/privacy/) lists what is kept, and [Self-hosting](docs/self-hosting.md#whats-stored) says where.
+Rasmai encrypts the sign-ins it stores and uses each one only on the site it belongs to. Another app gets a sign-in only if you approve it in the extension. `/delete-account` removes one linked account with its scores, or deletes everything stored about you. The [privacy policy](https://rasmai.lol/privacy/) lists what is kept, and [Self-hosting](docs/self-hosting.md#whats-stored) says where.
 
 ## Credits
 

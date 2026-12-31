@@ -12,8 +12,8 @@
 .tbl:not(.keep) td[data-l]::before { font-family: var(--font-body), sans-serif; font-weight: 700; letter-spacing: 0; text-transform: none; font-size: 11.5px; }
 .mono { font-weight: 700; }                 /* Zen Maru ships 700 and 900 only */
 .strong { font-weight: 900; }
-.gain { color: var(--hot); font-weight: 900; }
-.label .gold, .gold { color: var(--hot); }   /* a heading's "+N" is a gain, and gains are pink here */
+.gain { color: var(--ok); font-weight: 900; }
+.label .gold { color: var(--ok); }   /* a heading's "+N" is a gain */
 code { font-family: ui-monospace, Consolas, monospace; background: var(--tint); border: 0; }
 .ident-sub.mono, .since.mono { font-family: var(--font-body), sans-serif; }
 
@@ -106,6 +106,8 @@ body::before { --r2: min(620px, 110vw); opacity: var(--bg-art);
 .ledger-head .label { font-family: var(--font-display), sans-serif; font-size: 20px; font-weight: 900; letter-spacing: 0; text-transform: none; line-height: 1.25; color: var(--ink); }
 .ledger-head .hint { font-family: var(--font-body), sans-serif; font-weight: 700; }
 .fold > summary { border-bottom: 1px solid var(--line); font-family: var(--font-display), sans-serif; font-size: 20px; font-weight: 900; letter-spacing: 0; text-transform: none; color: var(--ink); }
+.ledger-head .label:has(> h3) { font-size: 17px; }
+.fold[open] > summary { border-bottom: 0; }
 .fold > summary::after { font-family: var(--font-display), sans-serif; color: var(--muted); }
 .facts dd { font-size: 15px; }
 .info-btn { font-family: var(--font-body), sans-serif; }
@@ -122,8 +124,8 @@ body::before { --r2: min(620px, 110vw); opacity: var(--bg-art);
 .button.ghost { background: var(--paper-2); border-color: var(--field-edge); color: var(--ink); }
 .button.ghost:hover { background: var(--card); border-color: var(--ink); }
 /* on the dashboard .pink and .danger both mark destructive actions, so they look the same; elsewhere .pink is the plain button */
-.dash .button.pink, .button.danger { background: transparent; border-color: var(--hot); color: var(--hot); box-shadow: none; }
-.dash .button.pink:hover, .button.danger:hover { background: var(--pink); border-color: var(--pink); color: var(--on-bright); box-shadow: none; }
+.dash .button.pink, .button.danger { background: transparent; border-color: var(--danger); color: var(--danger); box-shadow: none; }
+.dash .button.pink:hover, .button.danger:hover { background: var(--danger); border-color: var(--danger); color: var(--paper); box-shadow: none; }
 @media (max-width: 760px) { .button { padding: 14px 20px; } }
 .linkish { color: var(--muted); }
 .linkish:hover { color: var(--ink); }
@@ -133,7 +135,7 @@ body::before { --r2: min(620px, 110vw); opacity: var(--bg-art);
 .seg button + button, .seg-toggle button + button { border-left-color: var(--field-edge); }
 .seg button.on, .seg-toggle button.on { background: var(--gold); color: var(--on-bright); }
 
-:is(.filters .search, .filters select, .practice-pick, .lookup .search, .signin input, .admin-text, .beta-note) {
+:is(.filters .search, .filters select, .facts select, .pick-sort, .practice-pick, .lookup .search, .signin input, .admin-text, .beta-note) {
   border: 2px solid var(--field-edge); border-radius: 8px; background: var(--paper-2); color: var(--ink); }
 :is(.filters .search, .lookup .search, .signin input, .admin-text, .beta-note)::placeholder { color: var(--muted); }
 .signin input:focus, .admin-text:focus { outline: 3px solid var(--cyan-edge); outline-offset: 1px; }

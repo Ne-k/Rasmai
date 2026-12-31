@@ -518,8 +518,19 @@ def _purge_expired_accounts() -> None:
     for user_id in gone:
         forget_user(user_id)          # what the running bot holds in memory is their data too
     if gone:
-        logger.info("Deleted %d account(s) whose maimai session had been expired for %d days or more",
+        logger.info("Deleted %d account(s) with no source that had worked for %d days or more",
                     len(gone), EXPIRED_ACCOUNT_DAYS)
+
+
+def _note_idle_accounts() -> None:
+    from rasmai.storage.db import note_idle_accounts
+    try:
+        given_up = note_idle_accounts()
+    except Exception:
+        logger.exception("noting the accounts with no source left failed")
+        return
+    if given_up:
+        logger.info("Gave up %d expired maimai sign-in(s) of accounts another source still reads", len(given_up))
 
 
 async def _warn_expiring_accounts() -> None:
@@ -528,9 +539,10 @@ async def _warn_expiring_accounts() -> None:
     Discord refuses a DM from someone who shares no server with the bot or has DMs closed; the
     attempt is recorded either way, so a closed inbox is not tried again every hour.
     """
+    from rasmai.bot.ui import cards
     from rasmai.bot.ui.formatting import stamp
     from rasmai.bot.ui.login import dm_login_card
-    from rasmai.storage.db import accounts_to_warn, mark_deletion_warned
+    from rasmai.storage.db import accounts_to_warn, is_discord_id, mark_deletion_warned
     try:
         due = await asyncio.to_thread(accounts_to_warn)
     except Exception:
@@ -545,7 +557,20 @@ async def _warn_expiring_accounts() -> None:
                  f"{EXPIRED_ACCOUNT_DAYS} days are deleted: your scores, play history, judgement pages, rating readings "
                  "and settings. Link again below to keep everything. To have it gone now instead, run `/delete-account`.")
         try:
-            if await dm_login_card(bot, account["userId"], account["region"], intro):
+            if account["idle"]:
+                # no maimai sign-in ran out here, so there is no login card to send: the sources are linked from /accounts
+                if is_discord_id(account["userId"]):
+                    try:
+                        user = bot.get_user(int(account["userId"])) or await bot.fetch_user(int(account["userId"]))
+                        await user.send(view=cards.notice("", (
+                            f"**Your Rasmai data will be deleted {stamp(deletes, 'R')}** ({stamp(deletes, 'f')}). Nothing has been linked "
+                            f"since {stamp(since, 'D')}, and accounts left with no working link for {EXPIRED_ACCOUNT_DAYS} days are deleted: "
+                            "your scores, play history, rating readings and settings. Run `/accounts` and link one again to keep "
+                            "everything. To have it gone now instead, run `/delete-account`.")))
+                        sent += 1
+                    except (discord.HTTPException, ValueError) as error:
+                        logger.info("deletion warning could not be sent to %s: %s", account["userId"], error)
+            elif await dm_login_card(bot, account["userId"], account["region"], intro):
                 sent += 1
         finally:
             await asyncio.to_thread(mark_deletion_warned, account["userId"])
@@ -581,6 +606,8 @@ async def _expired_account_sweep() -> None:
         except Exception:
             logger.exception("postponing the deletions while maimai DX NET is down failed")
         return
+    # first, so an account another source still reads is off the count before anybody is warned or deleted
+    await asyncio.to_thread(_note_idle_accounts)
     await _warn_expiring_accounts()
     await asyncio.get_running_loop().run_in_executor(None, _purge_expired_accounts)
 
@@ -641,13 +668,14 @@ async def on_ready():
 RELINK_QUIET = {"login", "delete-account"}      # linking again, or leaving: a reminder to link would only get in the way
 
 
-def _relink(since: str, last_read: str = "") -> Tuple[str, discord.ui.Button]:
-    """The one message saying an account needs relinking, with the button to do it. ``since`` is when maimai first refused the
-    login, for the deletion date; ``last_read`` is when the results shown with it were read, when there are any."""
+def _relink(user_id: str, last_read: str = "") -> Tuple[str, discord.ui.Button]:
+    """The one message saying an account needs relinking, with the button to do it. ``user_id`` is whose, for the deletion
+    date, which an account another source still reads has none of; ``last_read`` is when the results shown with it were read,
+    when there are any."""
     from rasmai.bot.ui.formatting import stamp
     from rasmai.config import PUBLIC_URL
-    from rasmai.storage.db import session_deletes_at
-    deletes = session_deletes_at(since)
+    from rasmai.storage.db import account_deletes_at
+    deletes = account_deletes_at(user_id)
     text = ("Your maimai account needs to be relinked, so I can't fetch anything new"
             + (f" - these are from your last read {last_read}" if last_read else "")
             + ". Run `/login` or hit the button below."
@@ -655,10 +683,10 @@ def _relink(since: str, last_read: str = "") -> Tuple[str, discord.ui.Button]:
     return text, discord.ui.Button(label="Link it again", url=f"{PUBLIC_URL}/me/#relink")
 
 
-def relink_notice(since: str, last_read: str = "") -> discord.ui.LayoutView:
+def relink_notice(user_id: str, last_read: str = "") -> discord.ui.LayoutView:
     """The relink message as a card, which is what can replace a reply that is one, or be sent on its own."""
     from rasmai.bot.ui import cards
-    text, button = _relink(since, last_read)
+    text, button = _relink(user_id, last_read)
     return cards.notice("", text, buttons=[button])
 
 
@@ -683,7 +711,7 @@ async def on_app_command_completion(interaction: discord.Interaction, command: A
     if not since:
         return
     try:
-        await interaction.followup.send(view=relink_notice(since), ephemeral=True)
+        await interaction.followup.send(view=await asyncio.to_thread(relink_notice, user_id), ephemeral=True)
     except discord.HTTPException:
         pass          # the command never answered, so there is nothing to follow up
 

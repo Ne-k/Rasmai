@@ -102,10 +102,73 @@ export function SignIns({ me }: { me: Overview }) {
   );
 }
 
-/** Deletes everything stored under this account, for someone with no maimai account linked and so no unlink button. */
+/** One row for each source the account has, with a button that removes it alone: its sign-in and the scores that came from it. */
+export function RemoveSources({ me }: { me: Overview }) {
+  const t = useTranslations("account");
+  const [asking, setAsking] = useState("");
+  // the row the question was closed on, whose button takes the focus back
+  const [back, setBack] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  // the names the bot takes, with the name each is shown under
+  const sources = [
+    ...(me.maimai ? [["maimai", "maimai DX NET"]] : []),
+    ...(me.kamaitachi ? [["Kamaitachi", "Kamaitachi"]] : []),
+    ...(me.linkedServers ?? []).map((server) => [server, server]),
+  ];
+  if (!sources.length) return null;
+  const remove = (source: string) => {
+    setBusy(true);
+    setError("");
+    postJSON("/api/me/unlink", { source })
+      .then(() => window.location.reload())
+      .catch((e: Error) => {
+        setError(e.message);
+        setBusy(false);
+      });
+  };
+  return (
+    <section className="ledger">
+      <div className="ledger-head">
+        <Label>{t("removeFold")}</Label>
+      </div>
+      <p className="hint">{t("removeHint")}</p>
+      {asking === "maimai" && (
+        <p className="hint" role="status">
+          {t.rich("removeMaimai", { link: (c) => <a className="linkish" href="/api/me/export">{c}</a> })}
+        </p>
+      )}
+      {error && <p className="hint" role="alert"><ErrorText message={error} /></p>}
+      <ul className="signin-rows">
+        {sources.map(([source, name]) => (
+          <li key={source} className="signin-row plain">
+            <span className="signin-name">{name}</span>
+            {asking === source ? (
+              <span className="btn-row" role="group" aria-label={name}>
+                <button type="button" className="button danger" onClick={() => remove(source)} disabled={busy}>
+                  {t("removeYes", { name })}
+                </button>
+                <button type="button" className="linkish" autoFocus onClick={() => { setAsking(""); setBack(source); }}>
+                  {t("keepIt")}
+                </button>
+              </span>
+            ) : (
+              <button type="button" className="button ghost" aria-label={`${t("removeAsk")} ${name}`} autoFocus={back === source} onClick={() => setAsking(source)} disabled={busy}>
+                {t("removeAsk")}
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** Deletes everything stored under this account, whatever is linked to it. */
 export function DeleteAccount() {
   const t = useTranslations("account");
   const [confirm, setConfirm] = useState(false);
+  const [back, setBack] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const remove = () => {
@@ -124,20 +187,20 @@ export function DeleteAccount() {
   return (
     <section className="acct-delete" aria-label={t("deleteTitle")}>
       {confirm ? (
-        <div className="delete-confirm">
+        <div className="delete-confirm" role="group" aria-label={t("deleteTitle")}>
           <p className="hint">{t("deleteHint")}</p>
           {error && <p className="hint" role="alert"><ErrorText message={error} /></p>}
           <div className="btn-row">
             <button type="button" className="button danger" onClick={remove} disabled={busy}>
               {t("deleteYes")}
             </button>
-            <button type="button" className="linkish" onClick={() => setConfirm(false)}>
+            <button type="button" className="linkish" autoFocus onClick={() => { setConfirm(false); setBack(true); }}>
               {t("keepIt")}
             </button>
           </div>
         </div>
       ) : (
-        <button type="button" className="linkish" onClick={() => setConfirm(true)}>
+        <button type="button" className="linkish" autoFocus={back} onClick={() => setConfirm(true)}>
           {t("deleteAsk")}
         </button>
       )}

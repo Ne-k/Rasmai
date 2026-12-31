@@ -18,7 +18,7 @@ from rasmai.config import MAIMAI_BASE_URLS, PRESENCE_REGION
 from rasmai.scraping.scraper import MaimaiRatingAnalyzer, SessionRejected
 from rasmai.security import public_reason
 from rasmai.storage.db import (
-    best_recorded_scores, get_connected_account, is_discord_id, judgement_pages, mark_session_expired, mark_session_working, session_deletes_at, notified_rating, quiet_read_done, quiet_read_status, quiet_reads_due,
+    best_recorded_scores, get_connected_account, is_discord_id, judgement_pages, mark_session_expired, mark_session_working, account_deletes_at, notified_rating, quiet_read_done, quiet_read_status, quiet_reads_due,
     set_notified_rating,
 )
 
@@ -145,7 +145,8 @@ class HistoryWatch:
                 logger.info("history: %s needs /login again (%s)", user_id, public_reason(error))
                 # the first failure after a run of good reads gets a card; a link that stays dead is not nagged about daily
                 if not (previous or {}).get("error"):
-                    deletes = session_deletes_at((get_connected_account(user_id) or {}).get("sessionExpired") or "")
+                    # no date for an account another source still reads: that one is never deleted for this
+                    deletes = await asyncio.to_thread(account_deletes_at, user_id)
                     warning = (f" If it isn't linked again by {stamp(datetime.fromisoformat(deletes), 'D')}, "
                                "everything Rasmai stores for it is deleted." if deletes else "")
                     region = str(account.get("region", "intl"))

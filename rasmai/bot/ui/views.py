@@ -7,7 +7,7 @@ import discord
 from rasmai.bot.state.cache import VIEWING, cache_get
 from rasmai.bot.state.forget import forget_user
 from rasmai.bot.ui import cards, palette
-from rasmai.config import get_public_base_url
+from rasmai.config import REGION_NAMES, get_public_base_url
 from rasmai.storage.db import delete_connected_account, get_connected_account
 from rasmai.security import LOGIN_CODE_TTL, public_reason
 
@@ -256,38 +256,106 @@ class LoginView(OwnerOnlyLayout):
 
 
 class DeleteAccountView(OwnerOnlyLayout):
-    def __init__(self, owner_id: int):
+    """The /delete-account card: each source the person has, with a button that removes it alone, and one that deletes everything.
+
+    A press that deletes only asks, on a card naming what goes; the press on that card is the one that deletes, and going back
+    changes nothing. ``held`` is what ``accounts_held`` gives."""
+
+    EVERYTHING = "everything"
+    GOES = {"maimai": "your saved maimai DX NET sign-in and every score, play, judgement page and rating reading read with it",
+            "Kamaitachi": "the Kamaitachi profile link, its key and every score it brought",
+            EVERYTHING: "every sign-in and linked account, your scores, play history, judgement pages, areas and settings, "
+                        "and your site sign-ins and applications if you have any"}
+
+    def __init__(self, owner_id: int, held: Dict[str, Any], said: str = ""):
         super().__init__(owner_id, timeout=120)
-        self.said = discord.ui.TextDisplay(
-            "### Delete your maimai account?\nThis removes the stored session, your profile, scores, play history, "
-            "judgement pages, areas and settings, and any linked Mythos or Missless account with them. It cannot be undone.")
-        confirm = discord.ui.Button(label="Disconnect", style=discord.ButtonStyle.danger)
-        confirm.callback = self._confirm
-        cancel = discord.ui.Button(label="Keep it", style=discord.ButtonStyle.secondary)
-        cancel.callback = self._cancel
-        self.add_item(cards.controls(discord.ui.Container(self.said, accent_colour=palette.WAIT), confirm, cancel))
+        self.held, self.said = held, said
+        self.asking: Optional[str] = None       # what the confirm card is about, while it is up
+        self._draw()
+
+    def _sources(self) -> Dict[str, str]:
+        """Each source held, by the name ``remove_source`` takes, with the words that say whose it is."""
+        safe = discord.utils.escape_markdown
+        account, found = self.held["account"], {}
+        if account.get("token"):
+            region = str(account.get("region") or "")
+            name = safe(str((account.get("officialProfile") or {}).get("name") or "your account"))
+            found["maimai"] = f"**maimai DX NET**\n{REGION_NAMES.get(region, region)} · {name}"
+        if account.get("kamaitachi"):
+            found["Kamaitachi"] = f"**Kamaitachi**\nFollowing {safe(str(account['kamaitachi']))}"
+        for server, mine in self.held["linked"].items():
+            found[server] = f"**{server}**\n" + (f"Linked as {safe(mine['player'] or 'your account')}" if mine["linked"] else "The sign-in has expired")
+        return found
+
+    def _draw(self) -> None:
+        self.clear_items()
+
+        def button(label: str, press: Any, style: discord.ButtonStyle = discord.ButtonStyle.secondary) -> discord.ui.Button:
+            made = discord.ui.Button(label=label, style=style)
+            made.callback = press
+            return made
+
+        if self.asking is None:
+            sources = self._sources()
+            box = cards.card(palette.WAIT, "Remove an account or delete everything",
+                             "Removing one deletes its sign-in and the scores that came from it. The rest stays." if sources else "")
+            for source, words in sources.items():
+                cards.add(box, discord.ui.Separator(), (words, button("Remove", self._ask(source))))
+            cards.add(box, discord.ui.Separator(), f"**Everything**\nDeletes {self.GOES[self.EVERYTHING]}.")
+            cards.controls(box, button("Delete everything", self._ask(self.EVERYTHING), discord.ButtonStyle.danger), button("Keep it", self._cancel))
+            cards.footer(box, self.said)
+        else:
+            everything = self.asking == self.EVERYTHING
+            name = {"maimai": "maimai DX NET"}.get(self.asking, self.asking)
+            goes = self.GOES.get(self.asking, f"your {self.asking} sign-in and every {self.asking} score")
+            box = cards.card(palette.WAIT, "Delete everything?" if everything else f"Remove {name}?", f"This deletes {goes}. It cannot be undone.")
+            cards.controls(box, button("Yes, delete everything" if everything else f"Yes, remove {name}", self._confirm, discord.ButtonStyle.danger),
+                           button("Go back", self._back))
+        cards.add(self, box)
 
     def _close(self, said: str) -> None:
-        """The card once the question is settled: what came of it, over the buttons greyed out."""
-        self.said.content = said
-        self.disable()
+        """The card once the question is settled: what came of it, with nothing left to press."""
+        self.clear_items()
+        cards.add(self, cards.add(discord.ui.Container(accent_colour=palette.WAIT), said))
+        self.stop()
 
     async def on_timeout(self) -> None:
-        self._close("Nothing changed. Run `/delete-account` again if you still want to.")
+        self._close("This card has timed out. Run `/delete-account` again if you still want to.")
         if self.message:
             try:
                 await self.message.edit(view=self)
             except discord.HTTPException:
                 pass
 
+    def _ask(self, what: str):
+        async def callback(interaction: discord.Interaction) -> None:
+            self.asking = what
+            self._draw()
+            await interaction.response.edit_message(view=self)
+        return callback
+
+    async def _back(self, interaction: discord.Interaction) -> None:
+        self.asking, self.said = None, ""
+        self._draw()
+        await interaction.response.edit_message(view=self)
+
     async def _confirm(self, interaction: discord.Interaction) -> None:
         # the delete also rewrites the backup, which can outlast Discord's three seconds, and must not hold up the loop
         await interaction.response.defer()
-        await asyncio.to_thread(delete_connected_account, str(self.owner_id))
-        await asyncio.to_thread(forget_user, str(self.owner_id))
-        self._close("Disconnected. Your session key and cached data are gone.")
+        user_id = str(self.owner_id)
+        if self.asking in (None, self.EVERYTHING):
+            await asyncio.to_thread(delete_connected_account, user_id)
+            await asyncio.to_thread(forget_user, user_id)
+            self._close("Deleted. Everything Rasmai stored about you is gone.")
+        else:
+            from rasmai.bot.ui.accounts import accounts_held
+            from rasmai.web.dashboard.imports import remove_source
+            await asyncio.to_thread(remove_source, user_id, self.asking)
+            name = {"maimai": "maimai DX NET"}.get(self.asking, self.asking)
+            self.held, self.said, self.asking = await asyncio.to_thread(accounts_held, user_id), f"Removed {name}, with its scores", None
+            self._draw()
         await interaction.edit_original_response(view=self)
 
     async def _cancel(self, interaction: discord.Interaction) -> None:
-        self._close("Kept. Nothing changed.")
+        self._close("Kept. Nothing changed." if not self.said else "Kept. Nothing else changed.")
         await interaction.response.edit_message(view=self)

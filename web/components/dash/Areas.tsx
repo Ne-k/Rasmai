@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { getJSON, type AreaSummary, type AreaEntry, type AreaReward } from "./api";
-import { Empty, Label, LoadError, ago, day, num } from "./bits";
+import { Empty, Label, LoadError, ago, day, glide, num } from "./bits";
 
 type T = ReturnType<typeof useTranslations<"areasTab">>;
 
@@ -177,7 +177,7 @@ export function Areas({ focus = "" }: { focus?: string }) {
   useEffect(() => {
     if (!focus || !data) return;
     const card = document.getElementById(slug(focus));
-    if (card) card.scrollIntoView({ behavior: "smooth", block: "center" });
+    if (card) card.scrollIntoView({ behavior: glide(), block: "center" });
   }, [focus, data]);
   if (error) return <LoadError what={t("yourAreas")} message={error} onRetry={() => { setError(""); setData(null); setReload((n) => n + 1); }} />;
   if (!data) return <Empty>{t("loading")}</Empty>;

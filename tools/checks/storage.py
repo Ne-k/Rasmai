@@ -586,8 +586,8 @@ def _region_tables():
     return problems
 
 
-@check("the daily read is due for an account that never saved a setting, since the setting is on by default, and not for one that turned it off")
-def _history_default_on():
+@check("the daily read is due only for an account that turned it on, not for one that never saved a setting or saved a different one")
+def _history_default_off():
     from datetime import timedelta
 
     from rasmai.bot.state.prefs import DEFAULTS
@@ -596,15 +596,44 @@ def _history_default_on():
     problems = []
     store, was = _scratch_database()
     try:
-        for user_id in ("never-saved", "other-setting", "off"):
+        for user_id in ("never-saved", "other-setting", "off", "on"):
             upsert_connected_account(user_id, "intl", f"cookie://{user_id}")
         set_user_settings("other-setting", {"layout": "both"})
         set_user_settings("off", {"history": False})
+        set_user_settings("on", {"history": True})
         due = sorted(row["userId"] for row in quiet_reads_due(timedelta(0)))
-        if DEFAULTS["history"] is not True:
-            problems.append("the history setting's default changed; quiet_reads_due assumes it is on")
-        if due != ["never-saved", "other-setting"]:
-            problems.append(f"the accounts due a daily read are {due}, expected the two that never turned it off")
+        if DEFAULTS["history"] is not False:
+            problems.append("the history setting's default changed; quiet_reads_due and the privacy page say it is off")
+        if due != ["on"]:
+            problems.append(f"the accounts due a daily read are {due}, expected only the one that turned it on")
+    finally:
+        store.DATABASE_PATH, store._database_ready = was, False
+    return problems
+
+
+@check("the daily read is turned off for everyone at the first start after the change, and one turned on later is kept at the next")
+def _history_reset_once():
+    from datetime import timedelta
+
+    from rasmai.storage.db import get_user_settings, quiet_reads_due, set_user_settings, upsert_connected_account
+
+    problems = []
+    store, was = _scratch_database()
+    try:
+        upsert_connected_account("on", "intl", "cookie://on")
+        set_user_settings("on", {"history": True, "notify": True, "layout": "image", "beta": {"x": True}})
+        connection = store.get_database_connection()
+        with connection:
+            connection.execute("INSERT INTO user_settings (user_id, settings, updated_at) VALUES ('broken', 'not json', '')")
+        # as a database from before the change opens
+        connection.execute("PRAGMA user_version = 0")
+        store._database_ready = False
+        if quiet_reads_due(timedelta(0)) or get_user_settings("on") != {"notify": True, "layout": "image", "beta": {"x": True}}:
+            problems.append(f"after the reset the stored settings are {get_user_settings('on')}")
+        set_user_settings("on", {"history": True})
+        store._database_ready = False
+        if [row["userId"] for row in quiet_reads_due(timedelta(0))] != ["on"]:
+            problems.append("a daily read turned on after the reset was turned off again at the next start")
     finally:
         store.DATABASE_PATH, store._database_ready = was, False
     return problems

@@ -22,7 +22,7 @@
 .tbl .c-jacket { width: 54px; min-width: 54px; }
 .tbl.compact .c-jacket { width: 46px; min-width: 46px; }
 .tbl tr.in-b50 td, .tbl tr.reach td { background: color-mix(in srgb, var(--gold) 12%, transparent); }
-.tbl tr.pb td { background: color-mix(in srgb, var(--pink) 12%, transparent); }
+.tbl tr.pb td { background: color-mix(in srgb, var(--pink) 6%, transparent); }
 .title-link:hover { text-decoration-color: var(--gold-edge); }
 .tag-b50 { font-family: var(--font-body), sans-serif; letter-spacing: 0; text-transform: none; padding: 0 7px 1px; border: 0; border-radius: 6px; background: var(--gold); color: var(--on-bright); font-size: 11px; font-weight: 900; }
 .judge-tag { border: 1.5px solid var(--hot); border-radius: 6px; color: var(--hot); font-size: 11px; }
@@ -30,11 +30,12 @@
 .judge-panel { border: 0; border-radius: 10px; background: var(--paper-2); padding-top: 14px; }
 .judge-panel::before { content: none; }
 .tbl.judge th.j-perfect { color: var(--perfect); }
-.tbl.judge th.j-great, .tbl.judge td.lost, .tbl.judge td.j-miss:not(.zero),
-.tbl.judge-profile tr.weak td { color: var(--hot); }
+.tbl.judge th.j-great { color: var(--hot); }
+.tbl.judge td.lost, .tbl.judge td.j-miss:not(.zero),
+.tbl.judge-profile tr.weak td { color: var(--cool); }
 .tbl.judge tr.total td { border-top: 2px solid var(--ink); }
 .lost-tag { border: 0; border-radius: 6px; background: var(--tint); font-size: 12px; }
-.lost-tag b, .cohort-dir.harder { color: var(--hot); }
+.lost-tag b, .cohort-dir.harder { color: var(--cool); }
 /* --pink-edge is the light text pink here, too close to the tap colour */
 .nm-hold { background: #b8246a; }
 .tbl.judge-profile tr[data-kind="hold"] td.kind { color: var(--hot); }
@@ -42,7 +43,7 @@
   /* the 54px .c-jacket width above would push the jacket out of the card's 40px column */
   .tbl:not(.keep) td.c-jacket { width: auto; min-width: 0; }
   .tbl:not(.keep) tr.in-b50 { background: color-mix(in srgb, var(--gold) 12%, transparent); }
-  .tbl:not(.keep) tr.pb { background: color-mix(in srgb, var(--pink) 12%, transparent); }
+  .tbl:not(.keep) tr.pb { background: color-mix(in srgb, var(--pink) 6%, transparent); }
   .tbl:not(.keep) tr.in-b50 td, .tbl:not(.keep) tr.pb td { background: none; }
 }
 
@@ -140,4 +141,6 @@
 .chip .gm-type.on > img { height: 14px; margin: 0; }
 /* a best-50 tile is too narrow for the labels, and its frame already says the difficulty */
 .tbl.b50 .c-title .chip .gm > img { display: none; }
+/* the hidden label before the level still takes its 7px gap */
+.tbl.b50 td.c-title .chip { padding-left: 1px; }
 .tbl.b50 td.c-acc .gm-rank.on > img { height: 1.4em; margin: -.25em 0; }

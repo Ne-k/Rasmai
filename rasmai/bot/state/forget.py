@@ -91,16 +91,22 @@ def swept_if_deleted(user_id: str) -> bool:
     """Whether the account was deleted while maimai was being read for it; what the read stored on the way is then deleted too.
 
     The delete took what was stored at that moment. A read still running writes after it, for an id with no account
-    left, which the sweep of expired accounts never meets.
+    left, which the sweep of expired accounts never meets. Removing maimai DX NET from an account that follows a Kamaitachi
+    profile leaves the row, with no sign-in and under Kamaitachi's name for a region, which no account read from maimai
+    otherwise has: that counts as deleted here, and the profile's own scores are settled again. Only a read of maimai asks.
 
     :param user_id: The Discord user id.
     :type user_id: str
     :rtype: bool
     """
     from rasmai.storage.db import delete_connected_account, get_connected_account
-    if get_connected_account(user_id, False):
+    account = get_connected_account(user_id, False)
+    if account and (account.get("token") or account.get("region") != "kamaitachi"):
         return False
     # the maimai side only: a developer who unlinked maimai mid-read keeps their apps and site identity
     delete_connected_account(user_id, maimai_only=True)
     forget_user(user_id)
+    if account:
+        from rasmai.web.dashboard.imports import settle
+        settle(user_id)
     return True

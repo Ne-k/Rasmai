@@ -1,31 +1,19 @@
-import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { activeTag } from "@/lib/i18n/active";
 import { type ChartDetail } from "./api";
-import { Empty, pct } from "./bits";
+import { Empty, day, pct, useWidth } from "./bits";
 import { RANK_LINES } from "./Detail";
 
 export function ScoreHistory({ points }: { points: ChartDetail["history"] }) {
   const t = useTranslations("graphs");
-  const box = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(640);
-  useEffect(() => {
-    const el = box.current;
-    if (!el || typeof ResizeObserver === "undefined") return;
-    const watch = new ResizeObserver((entries) => {
-      const w = Math.round(entries[0]?.contentRect.width ?? 0);
-      if (w > 0) setWidth(Math.max(240, w));
-    });
-    watch.observe(el);
-    return () => watch.disconnect();
-  }, []);
+  const [box, width] = useWidth();
   const sorted = points.toSorted((a, b) => a.when.localeCompare(b.when));
   if (sorted.length < 2) {
     return (
       <div className="score-history" ref={box}>
         <Empty>
           {sorted.length === 1
-            ? t("onlyOne", { score: pct(sorted[0].achievement, 4), on: new Date(sorted[0].when).toLocaleDateString(activeTag()) })
+            ? t("onlyOne", { score: pct(sorted[0].achievement, 4), on: day(sorted[0].when) })
             : t("noScores")}
           {t("afterRefresh")}
         </Empty>
@@ -77,7 +65,6 @@ export function ScoreHistory({ points }: { points: ChartDetail["history"] }) {
     return true;
   });
   const room = (at: number) => !drawn.some((other) => Math.abs(other - at) < 13);
-  const day = (iso: string) => new Date(iso).toLocaleDateString(activeTag(), { day: "numeric", month: "short" });
   return (
     <div className="score-history" ref={box}>
       <svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} role="img" aria-label={t("historyLabel")}>

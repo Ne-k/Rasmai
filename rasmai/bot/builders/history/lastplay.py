@@ -101,10 +101,8 @@ async def play_failed(interaction: discord.Interaction, owner_id: int, error: Ex
     :type sorry: str
     """
     if isinstance(error, SessionRejected):
-        user_id = str(owner_id)
-        account = await asyncio.to_thread(get_connected_account, user_id, False)
         relink_told(interaction)
-        await interaction.followup.send(view=relink_notice((account or {}).get("sessionExpired") or ""), ephemeral=True)
+        await interaction.followup.send(view=await asyncio.to_thread(relink_notice, str(owner_id)), ephemeral=True)
         return
     if isinstance(error, SignedOutMidRead):
         await interaction.followup.send(public_reason(error), ephemeral=True)
@@ -171,7 +169,7 @@ async def build_lastplay(cached: CachedAnalysis, owner_id: int, position: int) -
     if drawn:
         cards.image(box, "rasmai-play.png")
     else:
-        _figures(box, play, detail)
+        cards.listing(box, _figures(play, detail), after=2 + 1 + len(view.buttons))
     cards.footer(box, f"play {position} of {len(plays)} · newest first")
     cards.controls(box, *view.buttons)
     view.add_item(box)
@@ -182,22 +180,23 @@ def field(name: str, value: str) -> str:
     return f"**{name}**\n{value}"
 
 
-def _figures(box: discord.ui.Container, play: Dict[str, Any], detail: Dict[str, Any]) -> None:
+def _figures(play: Dict[str, Any], detail: Dict[str, Any]) -> List[str]:
+    said: List[str] = []
     achievement = detail.get("achievement") or play["achievement"] or 0.0
     lamp = emoji.lamps(play["fc"], play["fs"])
     shown_rank = rank_for(achievement)
     best = f" {emoji.emoji('pb')} **new best**" if play["pb"] else ""
-    cards.add(box, field("Achievement", f"**{achievement:.4f}%** {emoji.rank(shown_rank, shown_rank)}{best}" + (f"\n{lamp}" if lamp else "")))
+    said.append(field("Achievement", f"**{achievement:.4f}%** {emoji.rank(shown_rank, shown_rank)}{best}" + (f"\n{lamp}" if lamp else "")))
     max_dx = detail.get("max_dx_score") or play["max_dx"]
     dx = detail.get("dx_score") or play["dx"]
     stars = stars_for(dx / max_dx) if max_dx else 0
-    cards.add(box, field("DX score", f"**{dx:,}** / {max_dx:,}\n-# {emoji.dx_stars(stars)} {100.0 * dx / max_dx if max_dx else 0:.1f}%"))
-    cards.add(box, field("Combo", f"**{detail.get('combo', 0):,}** / {detail.get('max_combo', 0):,}" + (f"\n-# sync {detail.get('sync', 0):,} / {detail.get('max_sync', 0):,}" if detail.get("max_sync") else "")))
-    cards.add(box, field("Timing", f"fast **{detail.get('fast', 0)}** · late **{detail.get('late', 0)}**"))
+    said.append(field("DX score", f"**{dx:,}** / {max_dx:,}\n-# {emoji.dx_stars(stars)} {100.0 * dx / max_dx if max_dx else 0:.1f}%"))
+    said.append(field("Combo", f"**{detail.get('combo', 0):,}** / {detail.get('max_combo', 0):,}" + (f"\n-# sync {detail.get('sync', 0):,} / {detail.get('max_sync', 0):,}" if detail.get("max_sync") else "")))
+    said.append(field("Timing", f"fast **{detail.get('fast', 0)}** · late **{detail.get('late', 0)}**"))
     change = detail.get("rating_change", 0)
-    cards.add(box, field("Rating after", f"**{detail.get('rating', 0)}** ({change:+d})"))
+    said.append(field("Rating after", f"**{detail.get('rating', 0)}** ({change:+d})"))
     if play["chart_rating"]:
-        cards.add(box, field("Chart rating", f"**{play['chart_rating']}**" + (" · in best-50" if play["in_b50"] else "")))
+        said.append(field("Chart rating", f"**{play['chart_rating']}**" + (" · in best-50" if play["in_b50"] else "")))
     notes = detail.get("notes") or {}
     if notes:
         header = f"{'':7s}{'CRIT':>6}{'PERF':>6}{'GREAT':>6}{'GOOD':>6}{'MISS':>6}"
@@ -212,7 +211,8 @@ def _figures(box: discord.ui.Container, play: Dict[str, Any], detail: Dict[str, 
                 totals[k] += n.get(k, 0)
         rows.append(f"{'ALL':7s}{totals['critical']:>6}{totals['perfect']:>6}{totals['great']:>6}{totals['good']:>6}{totals['miss']:>6}")
         cost = lost_text(detail)
-        cards.add(box, field("Judgements", "```\n" + "\n".join(rows) + "\n```" + (f"\n-# lost to {cost}" if cost else "")))
+        said.append(field("Judgements", "```\n" + "\n".join(rows) + "\n```" + (f"\n-# lost to {cost}" if cost else "")))
+    return said
 
 
 class LastPlayView(OwnerOnlyLayout):

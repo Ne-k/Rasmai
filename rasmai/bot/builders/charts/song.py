@@ -301,8 +301,9 @@ async def build_song_details(cached: Optional[CachedAnalysis], query: str, owner
         cards.add(box, discord.ui.Separator())
     # after the rows: the unlock notes and what folds them, the picture, the footer and its line, and the row of links
     after = (2 if unlock else 0) + (1 if shot else 0) + 2 + (1 + len(view.links) if view else 0)
-    # each chart's button sits beside its row, three components a row; a song with more charts than that leaves room for keeps them in rows under the card
-    beside = view is not None and bool(lines) and sum(1 for _ in box.walk_children()) + 3 * len(lines) + len(said) + after < cards.COMPONENTS_MAX
+    # each chart's button sits beside its row, three components a row, and a bar over the later ones is one more; a song with more
+    # charts than that leaves room for keeps them in rows under the card
+    beside = view is not None and bool(lines) and sum(1 for _ in box.walk_children()) + 3 * len(lines) + len(said) + 1 + after < cards.COMPONENTS_MAX
     if view is not None and not beside:
         after += row_cost(view.openers)
     cards.listing(box, [(line, view.openers[at] if beside else None) for at, line in enumerate(lines)] + said, after=after)

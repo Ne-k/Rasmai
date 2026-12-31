@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import { useLocale } from "@/components/I18n";
 import { traitName } from "@/lib/i18n/traits";
 import type { Trait, TraitFamily, TraitPractice } from "../api";
-import { Empty, Info, Label, type OpenChart } from "../bits";
+import { Empty, Label, type OpenChart } from "../bits";
 import { CONFIRM_CHARTS, NOT_A_SKILL, RADAR_MIN, isEven, isLean, isWatch, radarAxes, twoSides, chance } from "./rules";
 import { Radar } from "./Radar";
 import { EvenLine, Families, List, Practice, PracticePicker } from "./panels";
@@ -87,7 +87,6 @@ export function Traits({ traits, axes, charts, families, practice, onOpen }: { t
         {confirmed.length ? null : <p className="guess-first">{t("noneConfirmedYet")}</p>}
         <div className="two-up radar-split">
           <div className="radar-wrap">
-            <Info text={t("wheelInfo")} />
             {onFamilies.length >= RADAR_MIN ? (
               <Radar axes={onFamilies} />
             ) : wheel.length >= RADAR_MIN ? (
@@ -95,14 +94,15 @@ export function Traits({ traits, axes, charts, families, practice, onOpen }: { t
             ) : (
               <p className="hint">{t("wheelLater")}</p>
             )}
+            {onFamilies.length >= RADAR_MIN || wheel.length >= RADAR_MIN ? <p className="hint">{t("wheelInfo")}</p> : null}
           </div>
           <div>
             <div className="ledger-head">
-              <Label info={t("weakInfo")}>{t("weak")}</Label>
+              <Label sub info={t("weakInfo")}>{t("weak")}</Label>
             </div>
             <List items={weak} tone="down" empty={t("noWeak")} />
             <div className="ledger-head">
-              <Label info={t("strongInfo")}>{t("strong")}</Label>
+              <Label sub info={t("strongInfo")}>{t("strong")}</Label>
             </div>
             <List items={strong} tone="up" empty={t("noStrong")} />
           </div>
@@ -110,7 +110,7 @@ export function Traits({ traits, axes, charts, families, practice, onOpen }: { t
         {families?.length ? (
           <>
             <div className="ledger-head">
-              <Label info={t("groupsInfo")}>{t("groups")}</Label>
+              <Label sub info={t("groupsInfo")}>{t("groups")}</Label>
             </div>
             <Families families={families} />
           </>
@@ -118,7 +118,7 @@ export function Traits({ traits, axes, charts, families, practice, onOpen }: { t
         {practice?.length ? (
           <>
             <div className="ledger-head">
-              <Label info={t("practiceInfo")}>{t("practice")}</Label>
+              <Label sub info={t("practiceInfo")}>{t("practice")}</Label>
             </div>
             <Practice items={practice} onOpen={onOpen} />
           </>

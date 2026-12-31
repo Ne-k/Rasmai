@@ -70,7 +70,8 @@ class AccountsCard(OwnerOnlyLayout):
             line = f"{REGION_NAMES.get(region, region)} · {safe(str(profile.get('name') or 'your account'))}" + (f" · **{rating:,}**" if rating else "")
             state = "The sign-in has expired. Link it again to read new scores." if account.get("sessionExpired") else "Read from maimai DX NET"
         else:
-            line = f"Not linked, so these come through Kamaitachi · **{rating:,}**" if rating else "Not linked"
+            came = "so these come through Kamaitachi" if account.get("kamaitachi") else "so these are from your last read"
+            line = f"Not linked, {came} · **{rating:,}**" if rating else "Not linked"
             state = "" if rating else "Link maimai DX NET to see your official scores"
         cards.add(box, discord.ui.Separator(), (
             f"**Official**\n{line}" + (f"\n-# {state}" if state else ""),

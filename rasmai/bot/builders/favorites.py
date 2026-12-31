@@ -295,30 +295,15 @@ def tracker(user_id: str, page: List[Favorite]) -> Tracker:
                    getattr(player, "avatar_base64", "") or "", cached.analyzer.jacket_path if cached else "otoge_cache/jackets/")
 
 
-def tracker_text(board: Tracker, limit: int = 2000) -> str:
-    """The tracker as message text, for when the image could not be drawn: at most ``limit`` characters, the songs that do not fit counted.
-
-    :param board: The favorites, from `tracker`.
-    :type board: Tracker
-    :param limit: The most characters the text may take.
-    :type limit: int
-    :rtype: str
-    """
-    head, foot = "**Favorites on DX NET**\n", f"\n-# {read_note(len(board.songs))}"
-    if not board.songs:
-        return head + "No favorite songs on DX NET yet." + foot
-    lines = []
+def tracker_rows(board: Tracker) -> List[str]:
+    """The tracker as a card's rows, for when the image could not be drawn."""
+    rows = []
     for song in board.songs:
         best = song["best"]
         score = (f"\n-# {TIER_SHORT.get(best['difficulty'], str(best['difficulty'])[:3].upper())} {best['level']} · "
                  f"{best['accuracy']:.4f}% {best['rank']}") if best else ""
-        lines.append(f"- {discord.utils.escape_markdown(song['title'][:60])}" + (" · added by Rasmai" if song["added"] else "") + score)
-    shown = len(lines)
-    text = head + "\n".join(lines) + foot
-    while len(text) > limit and shown:
-        shown -= 1
-        text = head + "\n".join(lines[:shown]) + f"\n+{len(lines) - shown} more" + foot
-    return text
+        rows.append(f"- {discord.utils.escape_markdown(song['title'][:60])}" + (" · added by Rasmai" if song["added"] else "") + score)
+    return rows
 
 
 def alt_text(board: Tracker) -> str:
@@ -351,13 +336,13 @@ async def _show(interaction: discord.Interaction, owner_id: int, choose=lambda p
     shot = await try_render(await asyncio.to_thread(favorites_image_html, board.songs, board.name, board.avatar,
                                                     cover_html_factory(board.jacket_path), today()))
     lost = lost_text(done) if done.lost else None
+    files = [discord.File(io.BytesIO(shot), filename="rasmai-favorites.png", description=alt_text(board))] if shot else []
+    box = cards.add(cards.card(palette.PLAYER, "Favorites on DX NET", read_note(len(board.songs))), discord.ui.Separator(), lost)
     if shot is None:
-        files = []
-        box = cards.add(discord.ui.Container(accent_colour=palette.PLAYER), lost, tracker_text(board, 2000 - len(lost or "")))
-    else:
-        files = [discord.File(io.BytesIO(shot), filename="rasmai-favorites.png", description=alt_text(board))]
-        box = cards.image(cards.add(cards.card(palette.PLAYER, "Favorites on DX NET", read_note(len(board.songs))), discord.ui.Separator(), lost),
-                          *files)
+        # after the rows: the line counting what did not fit, the menu in its row and the two buttons in theirs
+        kept = cards.listing(box, tracker_rows(board) or ["No favorite songs on DX NET yet."], after=1 + 2 + 3)
+        cards.add(box, f"-# {len(board.songs) - kept} more not shown" if kept < len(board.songs) else None)
+    cards.image(box, *files)
     view = FavoritesView(owner_id, board.added, box)
     await cards.edit(interaction, files, view)
 

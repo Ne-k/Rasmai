@@ -104,6 +104,10 @@ class RefreshJobs:
         try:
             if not account.get("token") and account.get("kamaitachi"):
                 self._read_kamaitachi(user_id, job, tell)
+            elif not account.get("token"):
+                # a sign-in given up, or the last source removed: the stored scores stay on the page, and there is nothing to read them from
+                with self._lock:
+                    job.update({"running": False, "stage": "failed", "error": "maimai DX NET isn't linked. Link it again to read new scores."})
             else:
                 self._read(user_id, account, job, tell)
         finally:

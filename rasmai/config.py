@@ -98,7 +98,7 @@ CHART_SKIN_DIR = Path(os.getenv("MAIMAI_CHART_SKIN_DIR", "") or DATABASE_PATH.pa
 ASTRODX_DIR = Path(os.getenv("MAIMAI_ASTRODX_DIR", "") or DATABASE_PATH.parent / "astrodx")
 
 
-# an account whose maimai sign-in has been refused this many days, and not linked again since, is deleted
+# an account no source of which could be read for this many days, with none linked again since, is deleted
 # the way /delete-account deletes it; 0 keeps such accounts until someone deletes them by hand
 EXPIRED_ACCOUNT_DAYS = max(0, int(os.getenv("MAIMAI_EXPIRED_ACCOUNT_DAYS", "30") or 0))
 

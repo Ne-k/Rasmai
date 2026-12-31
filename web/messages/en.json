@@ -140,9 +140,9 @@
   },
   "overviewTab": {
     "age": "charts you pick",
-    "refreshHint": "Refresh your scores on the <link>Account</link> page!",
+    "linkHint": "maimai DX NET isn't linked, so these scores are from your last read. Link it on the <link>Account</link> tab to read new ones.",
     "ageValue": "{years} yr old · {fresh}% under a year",
-    "charts": "{n} charts",
+    "charts": "{n, plural, one {# chart} other {# charts}}",
     "comfort": "comfortable up to",
     "cutoffs": "best 50 cutoffs",
     "cutoffsInfo": "Your rating is your 15 best charts from the current version plus your 35 best from older ones. Enters at is the chart rating you need to get in.",
@@ -151,10 +151,11 @@
     "fullCombosValue": "{all} ({ap} all perfect)",
     "fullSync": "full sync+",
     "hardestS": "hardest S",
-    "how": "how you play",
+    "how": "at a glance",
     "howInfo": "Comfortable up to is the highest constant you score well on every time. S expected up to is the highest constant you should S on your first try.",
     "levels": "average achievement by level · expert and up",
-    "levelsInfo": "Your average achievement at each level, Expert and up. The bar goes from 80% to 100%.",
+    "levelsScale": "bars run from {from}% to 101%",
+    "levelsInfo": "Your average achievement at each level, Expert and up. The bars start at {from}%, not 0%, so small differences show.",
     "newPool": "new pool (15)",
     "notes": "notes hit",
     "oldPool": "old pool (35)",
@@ -162,7 +163,7 @@
     "ranks": "ranks · expert and up",
     "ranksInfo": "How many of your Expert, Master and Re:Master scores are at each rank.",
     "reach": "S expected up to",
-    "reachable": "reachable from your picks",
+    "reachable": "reachable on Balanced targets",
     "rerates": "from re-rating",
     "reratesValue": "{rating} over {charts} charts",
     "scored": "charts scored",
@@ -189,25 +190,22 @@
   "accountTab": {
     "account": "maimai account",
     "accountInfo": "The maimai DX NET account linked to your Discord. History points are the saved ratings behind the graph on Overview.",
-    "any": {
-      "any": "any"
-    },
     "challenges": {
       "balanced": "balanced",
       "easy": "easier",
       "extreme": "long shots",
       "hard": "challenging"
     },
-    "change": "Change these with <code>/settings</code> in Discord.",
     "compare": "open to /compare",
+    "compareHint": "Anyone can compare their scores with yours.",
     "download": "download JSON",
     "failed": "Refresh failed: {why}",
     "history": "daily history read",
+    "historyHint": "Reads your recent plays once a day, so none drop off maimai's list.",
     "historyPoints": "history points",
     "import": "import JSON",
     "imported": "Imported {plays} plays, {bests} bests, {points} rating points and {counts} play counts. Reloading…",
     "importHint": "You can import an export back in. It won't overwrite anything. Import your oldest file first so each best keeps the date you set it.",
-    "keep": "keep it",
     "lastRead": "last read",
     "layout": "default layout",
     "layouts": {
@@ -216,29 +214,28 @@
       "image": "image only"
     },
     "leaderboard": "server leaderboards",
+    "leaderboardHint": "You show up on /leaderboard in servers you share with the bot.",
     "newDifficulty": "default /new difficulty",
     "noteSpeed": "note speed",
     "notify": "daily note by DM",
+    "notifyHint": "A DM when the daily read finds new bests or a changed rating.",
+    "notifyNeeds": "Needs the daily history read on.",
     "notJson": "That file isn't JSON.",
-    "off": "off",
-    "on": "on",
     "player": "player",
     "refresh": "refresh scores",
     "refreshed": "Refreshed ",
     "refreshing": "refreshing…",
     "region": "region",
     "settings": "bot settings",
-    "settingsInfo": "Your defaults for the Discord commands.",
+    "settingsInfo": "Your defaults for the Discord commands, and who can see your scores. Saved as you change them. /settings in Discord changes the same ones.",
+    "saved": "Saved.",
     "speeds": "chart speeds",
     "speedsInfo": "Note and touch speed for chart videos and the chart viewer, in maimai's numbers. Saved as you pick. /settings in Discord changes the same two.",
     "takes": "Takes about a minute. Your picks update after.",
     "takesKamai": "Reads your Kamaitachi profile again. Your picks update after.",
     "targets": "default targets",
     "touchSpeed": "touch speed",
-    "unlink": "unlink",
-    "unlinkAsk": "unlink maimai account…",
-    "unlinkHint": "Deletes your maimai session, scores, history and play counts. You stay signed in with Discord here. A linked Mythos or Missless account stays; remove it with /accounts in Discord.",
-    "unlinkYes": "yes, unlink and delete"
+    "takesNone": "maimai DX NET isn't linked, so there is nothing new to read."
   },
   "cols": {
     "chart": "Chart",
@@ -297,9 +294,18 @@
     "finding": "Finding charts for you…",
     "nothing": "Nothing at {scope, select, none {this level} other {{scope}}} would raise your best 50 on {level}. Try a harder setting or clear the filter.",
     "fallback": "Nothing on {from} would raise your best 50 yet, so here are the Balanced picks.",
-    "grindInfo": "Charts you've played where a better score raises your rating the most. Target is a score you have a fair shot at, and Gain is the rating you'd get from it.",
+    "grindInfo": "Charts where a better score raises your rating the most, including ones you haven't played. Target is a score you have a fair shot at, and Gain is the rating you'd get from it.",
     "grind": "grind these · {n} charts · ",
     "everyTarget": " if you hit every target",
+    "sort": "Sort the charts",
+    "sorts": {
+      "suggested": "suggested order",
+      "gain": "most rating",
+      "odds": "best odds",
+      "hardest": "hardest first",
+      "easiest": "easiest first"
+    },
+    "showAll": "show all {n}",
     "noMovers": "None of your played charts would raise your best 50 here. Try another setting or check the new charts below.",
     "estimated": "not in the chart database yet · constant guessed from its level · ",
     "neverExpect": "never played · expect ~{n}% first try",
@@ -307,8 +313,8 @@
     "dropped": " · your only play here was way under that, so it counts as a dropped run",
     "new": "new",
     "triesInfo": "Unplayed charts, shown because the grind list is short. Some could add rating, some are practice for your weak patterns.",
-    "tries": "worth a first run · {n} charts",
-    "banks": "banks",
+    "tries": "worth a first run · {n, plural, one {# chart} other {# charts}}",
+    "banks": "no gain yet",
     "roadInfo": "Targets that together get you to the next rating milestone. The % is how far above your usual score they are, so lower is easier.",
     "road": "road to {goal}",
     "covers": "covers all +{n}",
@@ -316,9 +322,9 @@
     "stretch": "{n}% above your usual score",
     "noRoute": "No route at this setting yet. Try a different one.",
     "neverPlayed": "never played",
-    "plays": "{n} plays",
+    "plays": "{n, plural, one {# play} other {# plays}}",
     "playsUnknown": "plays unknown",
-    "newInfo": "Unplayed charts where a first try could get into your best 50. Banks means the score counts but won't raise your rating yet.",
+    "newInfo": "Unplayed charts where a first try could get into your best 50. \"No gain yet\" means the score counts but won't raise your rating yet.",
     "newCharts": "new charts to try · {from}–{to}",
     "noNew": "No unplayed charts in this range.",
     "nearInfo": "Charts that would get into your best 50 if you score your usual at their level. Needs is the score it takes to get in.",
@@ -339,14 +345,14 @@
     "levelNote": "Every level {level} chart you haven't played on this account, sorted for {mode}.",
     "theNew": "the new charts",
     "looking": "Looking for charts…",
-    "headInfo": "First pass is your expected score on a first try. Worth is the rating an S would add.",
+    "headInfo": "First pass is your expected score on a first try. Worth is the rating an S would add. A number in brackets is the chart's own rating, still too low for your best 50.",
     "head": "{n} charts · {level, select, any {} other {level {level} · }}constants {from}–{to}",
     "sorted": "sorted for {mode}",
     "allPlayed": "You've played every level {level} chart at this difficulty, or there aren't any.",
     "noneHere": "No unplayed charts in this range.",
     "tryAnother": " Try another level or difficulty.",
     "thisVersion": "this version",
-    "banks": "banks {n}"
+    "banks": "no gain yet ({n})"
   },
   "chartsTab": {
     "sorts": {
@@ -377,6 +383,7 @@
     "countInfo": "Every chart you have a score on. Lamp shows your FC and FS marks.",
     "count": "{shown} of {all} charts",
     "totalRating": "{n} total rating",
+    "clear": "clear filters",
     "noMatch": "Nothing matches those filters.",
     "best50": "best 50",
     "estimatedTitle": "Not in the chart database yet, so the constant and rating are guessed from its level.",
@@ -401,12 +408,12 @@
     "pointsLost": "points lost",
     "scoreDetails": "The <link>maimai score details</link> bookmarklet shows these losses on the play's page on maimai DX NET, with a min and max for perfect and great breaks.",
     "couldntLoad": "couldn't load this play",
-    "none": "No plays saved yet. Hit refresh on the Account tab or run any command in Discord. Turn on the daily refresh with <code>/settings history</code> so plays don't fall off maimai's 50-play list between refreshes.",
+    "none": "No plays saved yet. Refresh your scores on the Overview tab or run any command in Discord. Turn on the daily history read on the Account tab, or with <code>/settings</code> in Discord, to save plays before they fall off maimai's 50-play list.",
     "saved": "{n} plays saved since {since}",
     "linking": "linking",
     "latest": ", showing the latest {n}",
     "stay": ". Plays stay here as long as your account is linked.",
-    "day": "{n} plays · {bests} new bests",
+    "day": "{n, plural, one {# play} other {# plays}} · {bests, plural, one {# new best} other {# new bests}}",
     "newBest": "new best",
     "loadingPlay": "loading the play from maimai DX NET…",
     "more": "show {n} more"
@@ -484,7 +491,7 @@
     "noPage": "The wiki has no page for this song yet.",
     "historyInfo": "Every play of this chart the bot has saved. Dots are plays and the line is your best.",
     "history": "score history",
-    "points": "{n} points",
+    "points": "{n, plural, one {# point} other {# points}}",
     "watch": "watch the chart on YouTube",
     "searchYoutube": "search YouTube for the chart",
     "regions": {
@@ -526,7 +533,7 @@
     "done": "done",
     "barTitle": "{name}: {met} of {required}",
     "loading": "Checking every chart…",
-    "none": "No scores yet. Hit refresh on the Account tab or run any command in Discord.",
+    "none": "No scores yet. Refresh them on the Overview tab or run any command in Discord.",
     "yourPlates": "your plates",
     "thatPlate": "that plate",
     "maiName": "maimai to FiNALE, standard charts",
@@ -596,7 +603,7 @@
     "plays": " · ~{n} plays",
     "yourAreas": "your areas",
     "loading": "Loading areas…",
-    "none": "No area data yet. Hit refresh on the Account tab or run any command in Discord.",
+    "none": "No area data yet. Refresh your scores on the Overview tab or run any command in Discord.",
     "travelInfo": "Every play moves you further in your current area, and rewards unlock at set distances.",
     "travel": "area travel",
     "updated": "updated {when}",
@@ -640,10 +647,12 @@
     "stop": "stop sharing",
     "create": "create a public link",
     "newLink": "new link",
+    "newLinkYes": "make a new link",
+    "keepLink": "keep this one",
     "copied": "copied",
     "copy": "copy",
     "customise": "customise the Discord card",
-    "breaks": "Making a new link breaks the old one.",
+    "breaks": "The old link stops working everywhere you've shared it.",
     "sections": {
       "best50": {
         "title": "Best 50",
@@ -785,7 +794,7 @@
     "ratingLabel": "rating history"
   },
   "traitsTab": {
-    "gate": "A trait is confirmed only if chance, across all your traits at once, would rarely match it. Only confirmed traits affect your picks. The rest are guesses from too little data.",
+    "gate": "A trait is confirmed only if chance, across all your traits at once, would rarely match it. Only confirmed traits affect your picks. The rest are too small or too uncertain to confirm.",
     "info": "How your scores on charts with the same pattern, note mix or BPM compare to your curve. A score can't say which pattern in a chart cost you the points, so a trait is about the charts that carry it. {gate}",
     "tagsFrom": " Pattern tags are from maiノーツ.",
     "how": "how you play",
@@ -795,14 +804,14 @@
     "gaps": "biggest gaps, none confirmed",
     "counts": "{confirmed, plural, =0 {nothing confirmed yet} other {# confirmed}} · {unsure} not sure yet",
     "rest": " · {even} about even · {charts} scored charts",
-    "noneConfirmedYet": "Nothing confirmed yet. Everything below is a guess from too little data, but it's still something to work on.",
+    "noneConfirmedYet": "Nothing confirmed yet. Everything below is too small or too uncertain to confirm, but it's still something to work on.",
     "noneConfirmed": "Nothing confirmed yet.",
     "guessHead": "Not sure yet",
-    "guessNote": "a guess from too little data",
+    "guessNote": "too small or too uncertain to confirm",
     "guess": "guess",
     "wheelInfo": "The middle ring is your average. Further out is better, further in is worse, and points with a ? aren't confirmed.",
     "wheelLater": "The wheel shows up once 3 or more traits have enough charts.",
-    "weakInfo": "Traits where you score below your curve. The big number is the achievement gap and the small one is the chart count. Confirmed ones come first. Anything under \"Not sure yet\" is a guess.",
+    "weakInfo": "Traits where you score below your curve. The big number is the achievement gap. \"1 in 500\" means chance alone would give a gap like it once in 500 tries. Confirmed ones come first. Anything under \"Not sure yet\" is a guess.",
     "weak": "where you lose points",
     "noWeak": "Nothing below your average yet.",
     "strongInfo": "Traits where you score above your curve. Confirmed ones come first. Anything under \"Not sure yet\" is a guess.",
@@ -819,12 +828,20 @@
     "measuredTitle": "measured from the chart's notes",
     "notes": "notes",
     "oneIn": "1 in {n} · ",
-    "plays": " · {n} plays",
-    "charts": "{n} charts",
+    "plays": " · {n, plural, one {# play} other {# plays}}",
+    "charts": "{n, plural, one {# chart} other {# charts}}",
     "notPlayed": "not played yet",
     "oldScore": "old score {n}%",
     "youHave": "you have {n}%",
-    "familyCount": "{traits} traits · {charts} charts",
+    "familyCount": "{traits} traits",
+    "familyNotes": {
+      "slides": "following a star along its path, at its speed",
+      "rotation": "spins, turnarounds and the sweeps that lead into them",
+      "hands": "what each hand does while the other is busy",
+      "speed": "how many notes come, how fast, and whether you keep up",
+      "touch": "touch notes, alone and mixed with everything else",
+      "reading": "knowing when to hit when the chart makes it hard to tell"
+    },
     "aboutEven": "About even:",
     "andMore": " and {n} more",
     "evenNote": ". These are within ±{lean} of your usual score on enough charts to count.",
@@ -839,7 +856,7 @@
     "info": "From the judgement pages of your recent plays. Shows what each note type costs you and whether you hit early or late.",
     "title": "judgements",
     "summary": "{plays} plays · {lost} points lost per play",
-    "needs": "Needs judgement data from 3 plays. Open a play's judgements on the Recent tab, hit refresh on the Account tab, or run any command in Discord.",
+    "needs": "Needs judgement data from 3 plays. Open a play's judgements on the Recent tab, refresh your scores on the Overview tab, or run any command in Discord.",
     "notes": "notes",
     "ofNotes": "of the notes",
     "worth": "worth",
@@ -847,7 +864,7 @@
     "per100": "lost per 100",
     "clean": "clean",
     "weak": "{kind} notes are {loss}% of your lost points but only worth {worth}%, so they cost you the most.",
-    "noWeak": "No note type costs you more than it's worth. A break counts as five taps here.",
+    "noWeak": "No note type costs you much more than it's worth. A break counts as five taps here.",
     "bonus": "Missed break bonus costs you {per} per play, {share}% of your loss. Only critical breaks get the bonus. It isn't counted in the table.",
     "fast": "fast",
     "lateBar": "late"
@@ -1137,7 +1154,7 @@
           },
           "c03_delete_account": {
             "name": "/delete-account",
-            "what": "Deletes everything stored about you, including your account, scores and history. There's no confirmation email or waiting period."
+            "what": "Lists each account you have linked, with a button that removes it and its scores, and a button that deletes everything stored about you. Each asks once more before it deletes. There's no confirmation email or waiting period."
           },
           "c04_favorites": {
             "name": "/favorites",
@@ -1191,7 +1208,7 @@
           "i09": "<b>Per-chart play counts</b>, cached for 12 hours, or until you play the chart again, so Rasmai doesn't have to re-load hundreds of pages every time.",
           "i10": "<b>Judgement details and area progress.</b> For plays whose judgement page Rasmai reads, the note counts and the fast/late split. For your map areas, how far you have got and when it was recorded.",
           "i11": "<b>Beta feedback.</b> If you tell Rasmai whether a beta feature was better, the same or worse, it keeps that answer and the short note you may add (500 characters at most). The site's owner can read it, and it is not shown to anyone else.",
-          "i12": "<b>Your settings</b> from <code>/settings</code>: default layout, default targets and difficulty, the note and touch speeds for chart videos, and opt-ins that are <b>off unless you turn them on</b>: letting other people run <code>/compare</code> against your stored scores, appearing on <code>/leaderboard</code> in servers you share with the bot, a public profile link (below), a daily read of your recent-plays page (below) and a Discord message about what that read found. With the compare, leaderboard and profile options off, nobody else can see anything about your account through Rasmai.",
+          "i12": "<b>Your settings</b> from <code>/settings</code> or the dashboard: default layout, default targets and difficulty, the note and touch speeds for chart videos, and opt-ins that are <b>off unless you turn them on</b>: letting other people run <code>/compare</code> against your stored scores, appearing on <code>/leaderboard</code> in servers you share with the bot, a public profile link (below), a daily read of your recent-plays page (below) and a Discord message about what that read found. With the compare, leaderboard and profile options off, nobody else can see anything about your account through Rasmai.",
           "i13": "<b>One-time login codes</b>, stored only as hashes, with the name of the account they were made for (such as your Discord name), which the extension's approval window shows. They work once, expire after 10 minutes and are deleted within a day.",
           "i07b": "<b>Scores from Kamaitachi.</b> If you connect Kamaitachi (from the link step, <code>/login region:Kamaitachi</code> or the dashboard's <b>connect Kamaitachi</b> button), you approve Rasmai on Kamaitachi (kamai.tachi.ac) and Kamaitachi gives Rasmai a key for your profile. Rasmai keeps the key encrypted with your account, beside your Kamaitachi username, and uses it only to read your maimai DX scores, when you connect and each time your scores are refreshed. Nothing else about you is sent. A profile followed by username before connecting existed is still read from its public scores until you connect it. Rasmai also keeps which server each score came from. Official bests and plays go into your history, and scores from private servers like Mythos and Missless are kept apart from them. Stopping following removes the key, you can revoke it on Kamaitachi at any time, and all of it is deleted with your account.",
           "i07c": "<b>Your Mythos account, if you link one.</b> Rasmai swaps the access code you enter for a Mythos sign-in and doesn't keep the code. It keeps the sign-in, encrypted, with your Mythos player name and the plays it reads from Mythos, and uses it only to read those plays. Mythos scores stay out of your rating, your best 50 and everything on a public profile. They do count toward the play style and predictions Rasmai shows you.",
@@ -1262,12 +1279,12 @@
         }
       },
       "kept": {
-        "p01": "Your linked account, its scores and its play history stay until you remove them, with one exception: if maimai DX NET stops accepting your session key (for a Japan account, your SEGA ID and password) and you don't link again with <code>/login</code> within 30 days, everything listed under <b>Yourself, at once</b> below is deleted automatically. The dashboard shows the date while your session is expired, and two days before it Rasmai sends you a Discord message saying so, with a button to link again, if Discord lets it message you. Apart from that, nothing expires on its own except the session key, which stops working when SEGA expires it, and the caches listed above.",
+        "p01": "Your linked accounts, their scores and their play history stay until you remove them, with one exception. If nothing you linked can be read any more and you don't link one again within 30 days, everything listed under <b>Yourself, at once</b> below is deleted automatically. That is the case when maimai DX NET has stopped accepting your session key (for a Japan account, your SEGA ID and password), you follow no Kamaitachi profile, and no Mythos or Missless link still works. The 30 days count from the day maimai DX NET refused the sign-in, or from the day Rasmai first saw that nothing was left. The dashboard shows the date, and two days before it Rasmai sends you a Discord message saying so, if Discord lets it message you. If something else you linked still works, nothing is deleted for an expired maimai session. After 28 days Rasmai only forgets the expired session key, and your scores stay. Apart from that, nothing expires on its own except the session key, which stops working when SEGA expires it, and the caches listed above.",
         "p02": "Replies Rasmai posted in Discord stay in Discord. Delete them there if you want them gone.",
         "title": "How long it is kept, and how to delete it",
         "u01": {
-          "i01": "<b>Yourself, at once.</b> Run <code>/delete-account</code> in Discord, or press <b>unlink</b> on the dashboard's Account tab. Either immediately deletes your session key or SEGA ID sign-in, profile, profile link, stored scores, play history, judgement details, area progress, rating readings, settings, beta feedback, play-count cache, any login codes, the favorites agreement and the list of songs Rasmai added. If you linked Mythos or Missless, <code>/delete-account</code> deletes that too. <b>Unlink</b>, and the automatic deletion above, leave a Mythos or Missless link that still works, and its scores, until you remove it with <code>/accounts</code>. The way you sign in to the site stays with it. Your dashboard sign-in cookie stays until you sign out or it expires, and it only holds your Discord ID and name.",
-          "i02": "<b>How it is deleted.</b> The same way however it happens: by you, by the operator, or automatically after 30 days. Apart from a Mythos or Missless link left in place as described above, Rasmai removes every row stored under your Discord account and overwrites its space in the database file, so it can't be read back out of the file, then writes back and empties the database's change log straight after. Any copy the bot is holding in memory is dropped at the same moment, and so is your data in the one backup copy the server keeps from a past database upgrade, and in any debugging copies the operator has switched on. Once it is gone it can't be restored.",
+          "i01": "<b>Yourself, at once.</b> Run <code>/delete-account</code> in Discord, or open <b>remove an account</b> on the dashboard's Account tab. Both let you remove one linked account by itself, or delete everything. Removing maimai DX NET deletes your session key or SEGA ID sign-in and what was read with it: your profile, stored scores, play history, judgement details, area progress, rating readings, the play-count cache, beta feedback, any login codes, the favorites agreement and the list of songs Rasmai added. If nothing else is linked, your profile link and settings go too. Removing Kamaitachi deletes the profile link to it, its key and the scores it brought. Removing Mythos or Missless deletes that sign-in and its scores. Whatever else you linked stays, and so does the way you sign in to the site. Deleting everything removes all of the above together with your settings, your site sign-ins and any applications you registered. Your dashboard sign-in cookie stays until you sign out or it expires, and it only holds your Discord ID and name.",
+          "i02": "<b>How it is deleted.</b> The same way however it happens: by you, by the operator, or automatically after 30 days. Apart from what is left in place as described above, Rasmai removes every row stored under your account and overwrites its space in the database file, so it can't be read back out of the file, then writes back and empties the database's change log straight after. Any copy the bot is holding in memory is dropped at the same moment, and so is your data in the one backup copy the server keeps from a past database upgrade, and in any debugging copies the operator has switched on. Once it is gone it can't be restored.",
           "i03": "<b>By contact.</b> If you cannot use either, for example because you no longer have access to the Discord account, or you want everything about you removed including any record that you were ever linked, write to {contact}. Say which Discord account or maimai player name the data belongs to. The operator deletes it by hand, normally within a few days, and replies when it is done. The same address handles a request for a copy of what is stored, though <code>/export</code> and the dashboard's <b>download JSON</b> button give you that at any time, except your private server scores if you have official ones too."
         }
       },
@@ -1346,7 +1363,7 @@
         "u01": {
           "i01": "<b>Turn it off</b> at any time, from <code>/favorites</code> in Discord or the dashboard's Account tab. Rasmai deletes your agreement and its list of the songs it added straight away.",
           "i02": "<b>Your favorites on DX NET stay as they are.</b> Afterwards Rasmai no longer knows which songs it added. If you want them gone, remove them first with the button in <code>/favorites</code> or on the dashboard's Account tab.",
-          "i03": "<b>Deleting your account</b> with <code>/delete-account</code>, or <b>unlink</b> on the dashboard, deletes the agreement and the list too, <privacy>the same way as everything else</privacy>."
+          "i03": "<b>Deleting your account</b> with <code>/delete-account</code>, or removing maimai DX NET there or on the dashboard, deletes the agreement and the list too, <privacy>the same way as everything else</privacy>."
         }
       },
       "page": {
@@ -1401,7 +1418,7 @@
         }
       },
       "stopping": {
-        "p01": "You can stop using Rasmai whenever you like. <code>/delete-account</code> removes your data, and an account whose maimai session stays expired for 30 days without being linked again is deleted automatically. The operator may remove linked accounts or restrict access, for example in response to abuse, without notice.",
+        "p01": "You can stop using Rasmai whenever you like. <code>/delete-account</code> removes your data, and an account with nothing linked that can still be read is deleted automatically after 30 days unless you link one again. The operator may remove linked accounts or restrict access, for example in response to abuse, without notice.",
         "title": "Stopping"
       },
       "what": {
@@ -1937,11 +1954,12 @@
   },
   "account": {
     "deleteAsk": "delete my account…",
-    "deleteHint": "Deletes your sign-ins, your record of agreeing to the terms and anything stored from maimai. You can start again whenever you like.",
+    "deleteHint": "Deletes everything Rasmai stores about you: every linked account and its scores, your settings, your sign-ins and your record of agreeing to the terms. You can start again whenever you like.",
     "deleteTitle": "delete account",
     "deleteYes": "yes, delete everything",
     "expiredWeb": "Your maimai account needs relinking. Everything below is from your last read. Link it again here.{until, select, none {} other { If it's not relinked by {until}, everything stored for it gets deleted.}}",
     "guidedLede": "Choose your region to link your maimai account. It takes about a minute.",
+    "idleWeb": "Nothing you linked can be read any more. Link an account again by {until}, or everything stored about you gets deleted.",
     "keepIt": "keep it",
     "linkDiscord": "Link Discord",
     "linked": "linked",
@@ -1968,7 +1986,13 @@
     "signIns": "sign-ins",
     "signInsFailed": "Couldn't load your sign-ins.",
     "signInsInfo": "The ways you can sign in to Rasmai. Link both and either one opens this same account.",
-    "webOnlyHint": "You signed in without Discord. Link Discord to use the bot's commands with this account."
+    "webOnlyHint": "You signed in without Discord. Link Discord to use the bot's commands with this account.",
+    "removeFold": "remove an account",
+    "removeHint": "Removing one deletes its sign-in and the scores that came from it. Your other accounts stay.",
+    "removeMaimai": "Removing maimai DX NET also deletes your play history, judgement details, rating history, area progress, favorites agreement and beta feedback. If it's the only account linked, your settings go too. <link>Download a copy</link> first if you want to keep them.",
+    "removeAsk": "remove",
+    "removeYes": "yes, remove {name}",
+    "linkAgain": "maimai DX NET isn't linked, so these scores are from your last read. Link it to read new ones. Your scores stay."
   },
   "kamaitachi": {
     "title": "Kamaitachi",

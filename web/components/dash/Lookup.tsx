@@ -130,13 +130,19 @@ export function Lookup({ target, onShown, settings, favorites, friends }: { targ
     }, 220);
   };
 
+  // the link that opened the chart is on a tab now hidden, so whoever moves by keyboard is put at the chart's title
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (song && !busy && document.activeElement === document.body) box.current?.querySelector("h2")?.focus({ preventScroll: true });
+  }, [song, busy]);
+
   const chart = song?.charts[selected];
   const select = (index: number) => {
     setSelected(index);
     if (song) onShown({ title: song.title, type: song.charts[index]?.chart_type, difficulty: song.charts[index]?.difficulty });
   };
   return (
-    <div className="lookup">
+    <div className="lookup" ref={box}>
       <div className="search-row">
         <input
           className="search"

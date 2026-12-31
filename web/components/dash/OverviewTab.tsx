@@ -2,16 +2,21 @@
 
 import { useContext, useMemo } from "react";
 import { useTranslations } from "next-intl";
-import { Viewing, type ChartRow, type Overview } from "./api";
-import { Empty, Label, LoadError, num, pct } from "./bits";
+import { Viewing, type ChartRow, type Overview, type RefreshStatus } from "./api";
+import { Ago, Empty, ErrorText, Label, LoadError, num, pct } from "./bits";
 import { SkillCurve } from "./SkillCurve";
 import { Sparkline } from "./Sparkline";
 import { levelValue } from "./Best50";
 
 const RANK_ORDER = ["SSS+", "SSS", "SS+", "SS", "S+", "S", "AAA", "AA", "A", "BBB", "BB", "B", "C", "D"];
 
-export function OverviewTab({ me, charts, chartsError, onRetry, onAccount }: { me: Overview; charts: ChartRow[] | null; chartsError?: string; onRetry?: () => void; onAccount: () => void }) {
+export function OverviewTab({ me, charts, chartsError, onRetry, onAccount, refresh, starting, startError, onRefresh }: {
+  me: Overview; charts: ChartRow[] | null; chartsError?: string; onRetry?: () => void; onAccount: () => void;
+  refresh: RefreshStatus | null; starting: boolean; startError: string; onRefresh: () => void;
+}) {
   const t = useTranslations("overviewTab");
+  const acct = useTranslations("accountTab");
+  const common = useTranslations("common");
   const d = useTranslations("dash");
   const server = useContext(Viewing);
   const stats = useMemo(() => {
@@ -35,14 +40,29 @@ export function OverviewTab({ me, charts, chartsError, onRetry, onAccount }: { m
   const prof = me.analysis?.profile;
   const habits = prof?.habits;
   const b50 = me.analysis?.best50;
+  // almost every average is in the high nineties, so the bars start just under the lowest one; the heading says where
+  const floor = stats?.levels.size ? Math.max(0, Math.floor(Math.min(...[...stats.levels.values()].map((e) => e.sum / e.n)) - 0.5)) : 0;
+  const failed = startError || (refresh?.stage === "failed" ? acct("failed", { why: refresh.error ?? "" }) : "");
   return (
     <>
       {/* a private server has no rating history, and is read again from the line above the name */}
       {(!server || Boolean(me.history?.length)) && <Sparkline points={me.history ?? []} />}
       {!server && (
-        <p className="hint spark-hint">
-          {t.rich("refreshHint", { link: (c) => <button type="button" className="linkish" onClick={onAccount}>{c}</button> })}
-        </p>
+        <div className="spark-hint">
+          {me.maimai === false && !me.kamaitachi ? (
+            <p className="hint">{t.rich("linkHint", { link: (c) => <button type="button" className="linkish" onClick={onAccount}>{c}</button> })}</p>
+          ) : (
+            <>
+              <button type="button" className="button ghost" onClick={onRefresh} disabled={starting || Boolean(refresh?.running)}>
+                {refresh?.running ? acct("refreshing") : acct("refresh")}
+              </button>
+              {failed && <p className="hint" role="alert"><ErrorText message={failed} /></p>}
+              <p className="hint ok" role="status">
+                {!failed && refresh?.stage === "done" && !refresh.running && <>{acct("refreshed")}<Ago iso={refresh.finishedAt} />{common("period")}</>}
+              </p>
+            </>
+          )}
+        </div>
       )}
       {chartsError ? <LoadError what={d("yourCharts")} message={chartsError} onRetry={onRetry} /> : null}
       {prof?.curve && prof.curve.length > 1 && (
@@ -147,7 +167,8 @@ export function OverviewTab({ me, charts, chartsError, onRetry, onAccount }: { m
       {stats && stats.levels.size > 0 && (
         <section className="ledger">
           <div className="ledger-head">
-            <Label info={t("levelsInfo")}>{t("levels")}</Label>
+            <Label info={t("levelsInfo", { from: floor })}>{t("levels")}</Label>
+            <span className="mono hint">{t("levelsScale", { from: floor })}</span>
           </div>
           <table className="tbl compact levels keep">
             <tbody>
@@ -159,7 +180,7 @@ export function OverviewTab({ me, charts, chartsError, onRetry, onAccount }: { m
                     <td className="c-num mono dim">{t("charts", { n: e.n })}</td>
                     <td className="c-bar">
                       <span className="bar">
-                        <span style={{ width: `${Math.max(0, Math.min(100, ((e.sum / e.n - 80) * 100) / 21))}%` }} />
+                        <span style={{ width: `${(100 * (e.sum / e.n - floor)) / (101 - floor)}%` }} />
                       </span>
                     </td>
                     <td className="c-num mono">{pct(e.sum / e.n)}</td>

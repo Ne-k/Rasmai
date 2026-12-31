@@ -41,21 +41,21 @@
 @keyframes count { from { --n: 0; } to { --n: 61; } }
 
 .image-head { display: flex; align-items: flex-end; gap: 22px; padding-bottom: 14px; border-bottom: 2px solid #f4f1ea; }
-.image-eyebrow { font-size: 11px; color: #a3acd0; }
+.image-eyebrow { font-size: 11px; color: var(--h-night-muted, #a3acd0); }
 .image-name { font-family: var(--font-display), sans-serif; font-weight: 900; font-size: 26px; letter-spacing: 1px; }
 .image-figure { margin-left: auto; font-size: 38px; font-weight: 700; color: var(--gold); line-height: 1; text-align: right; }
-.image-figure small { display: block; font-size: 10px; color: #a3acd0; margin-top: 4px; }
+.image-figure small { display: block; font-size: 10px; color: var(--h-night-muted, #a3acd0); margin-top: 4px; }
 .image table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 14px; }
-.image th { text-align: left; font-size: 10.5px; color: #a3acd0; padding: 8px 10px; border-bottom: 1px solid #323d6a; font-weight: 500; }
-.image td { padding: 12px 10px; border-bottom: 1px solid #323d6a; vertical-align: middle; }
+.image th { text-align: left; font-size: 10.5px; color: var(--h-night-muted, #a3acd0); padding: 8px 10px; border-bottom: 1px solid var(--h-night-line, #323d6a); font-weight: 500; }
+.image td { padding: 12px 10px; border-bottom: 1px solid var(--h-night-line, #323d6a); vertical-align: middle; }
 .image tr:last-child td { border-bottom: 0; }
 .image th:nth-child(n+3) { text-align: right; }
-.image .n { color: #a3acd0; width: 30px; }
+.image .n { color: var(--h-night-muted, #a3acd0); width: 30px; }
 .image .t { display: block; font-family: var(--font-body), sans-serif; font-weight: 700; font-size: 15px; }
 .image .tier { display: inline-block; margin-top: 4px; font-size: 10px; color: var(--d-expert); }
 .image .tier.master { color: var(--d-master); }
 .image .num { text-align: right; white-space: nowrap; }
-.image-foot { display: flex; justify-content: space-between; gap: 6px 16px; flex-wrap: wrap; margin-top: 14px; padding-top: 10px; border-top: 1px solid #323d6a; font-size: 10.5px; color: #a3acd0; }
+.image-foot { display: flex; justify-content: space-between; gap: 6px 16px; flex-wrap: wrap; margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--h-night-line, #323d6a); font-size: 10.5px; color: var(--h-night-muted, #a3acd0); }
 
 /* where scores come from, beside one player's best 50 on each server */
 .servers { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 72px; align-items: center; margin-top: 112px; scroll-margin-top: 24px; }
@@ -74,7 +74,7 @@
 .servers .command { font-family: ui-monospace, Consolas, monospace; font-size: 14px; }
 .servers .image-head { align-items: center; }
 .servers ol { margin: 0; padding: 0; list-style: none; }
-.servers li { display: grid; grid-template-columns: minmax(0, 1fr) auto 44px; gap: 14px; align-items: center; padding: 12px 0; border-bottom: 1px solid #323d6a; font-size: 14px; }
+.servers li { display: grid; grid-template-columns: minmax(0, 1fr) auto 44px; gap: 14px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--h-night-line, #323d6a); font-size: 14px; }
 .servers li:last-child { border-bottom: 0; }
 .servers li b { color: var(--gold); font-size: 17px; text-align: right; }
 
@@ -109,10 +109,10 @@
 .news-card { margin: 0; min-width: 0; padding: 18px 20px 14px; border-left: 4px solid var(--pink); border-radius: 0 10px 10px 0;
   background: linear-gradient(172deg, #0b1126, #111b40 55%, #1a2858); color: #f4f1ea; box-shadow: 0 24px 60px var(--shade); }
 .news-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 10px; }
-.news-head span { color: #a3acd0; font-size: 13px; }
+.news-head span { color: var(--h-night-muted, #a3acd0); font-size: 13px; }
 .news-card p { margin: 0 0 10px; font-size: 15px; line-height: 1.55; }
-.news-card blockquote { margin: 0 0 12px; padding-left: 10px; border-left: 3px solid #323d6a; color: #a3acd0; font-size: 14px; }
-.news-foot { display: flex; justify-content: space-between; gap: 12px; padding-top: 10px; border-top: 1px solid #323d6a; font-size: 10.5px; color: #a3acd0; }
+.news-card blockquote { margin: 0 0 12px; padding-left: 10px; border-left: 3px solid var(--h-night-line, #323d6a); color: var(--h-night-muted, #a3acd0); font-size: 14px; }
+.news-foot { display: flex; justify-content: space-between; gap: 12px; padding-top: 10px; border-top: 1px solid var(--h-night-line, #323d6a); font-size: 10.5px; color: var(--h-night-muted, #a3acd0); }
 
 .closing { display: flex; align-items: center; justify-content: space-between; gap: 100px; margin-top: 112px; padding-top: 30px; border-top: 1px solid var(--line); }
 .closing p { color: var(--ink-2); margin: 0 0 24px; max-width: 620px; }

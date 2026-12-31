@@ -8,6 +8,8 @@ TEMPLATE_DIR = Path(__file__).resolve().parent / "templates"
 FONT_DIR = Path(__file__).resolve().parents[2] / "web" / "app" / "fonts"
 # Rasmai's own marks, the ones the bot uploads as emoji: ranks, lamps, difficulties, DX and STD
 MARK_DIR = Path(__file__).resolve().parents[2] / "brand" / "emoji" / "png"
+# the site's holiday drawings, which the holiday boards share
+HOLIDAY_DIR = Path(__file__).resolve().parents[2] / "web" / "public" / "holiday"
 FONTS = (("Zen Maru Gothic", 700, "ZenMaruGothic-700"), ("Zen Maru Gothic", 900, "ZenMaruGothic-900"),
          ("Zen Kaku Gothic New", 400, "ZenKakuGothicNew-400"), ("Zen Kaku Gothic New", 700, "ZenKakuGothicNew-700"))
 # one display face per holiday theme, Latin only: Japanese falls through to the faces above. Each is declared at 900, the weight
@@ -15,6 +17,8 @@ FONTS = (("Zen Maru Gothic", 700, "ZenMaruGothic-700"), ("Zen Maru Gothic", 900,
 HOLIDAY_FONTS = {"christmas": ("Cinzel", 900, "Cinzel-700"), "halloween": ("Londrina Solid", 900, "LondrinaSolid-900"),
                  "newyear": ("Zen Antique", 900, "ZenAntique-400"), "valentine": ("Playfair Display", 900, "PlayfairDisplay-700i"),
                  "tanabata": ("Klee One", 900, "KleeOne-600")}
+# what some holidays scatter over the ground
+HOLIDAY_DOTS = {"christmas": ("snow",), "halloween": ("web-left", "web-right"), "newyear": ("confetti-edge",), "tanabata": ("stars",)}
 
 # mark class to its GAME_ICONS key; game_css draws that picture over our mark once it is cached
 def _game_marks():
@@ -38,15 +42,35 @@ def _face(family: str, weight: int, name: str) -> str:
             f'src: url("data:font/woff2;base64,{base64.b64encode(path.read_bytes()).decode()}") format("woff2"); }}\n')
 
 
+def _drawing(name: str, weight: float = 1) -> str:
+    path = HOLIDAY_DIR / f"{name}.svg"
+    if not path.is_file():
+        return "none"
+    # the site's drawings move as its page loads; a picture shows their last frame
+    still = re.sub(rb"<style>.*?</style>", b"", path.read_bytes(), flags=re.S)
+    still = re.sub(rb'stroke-width="([\d.]+)"', lambda m: b'stroke-width="%.1f"' % (float(m[1]) * weight), still)
+    return f'url("data:image/svg+xml;base64,{base64.b64encode(still).decode()}")'
+
+
 @lru_cache(maxsize=None)
-def holiday_face(holiday: str) -> str:
-    """The @font-face of a holiday theme's display typeface, or an empty string for no holiday or a missing file.
+def _holiday_art(holiday: str) -> str:
+    # twice the site's line: Discord shows a board at a quarter of its size, where a hairline is lost
+    # the site's lights drape onto its card; a board's hang from its top edge
+    art = {"--h-draw": _drawing("christmas-board" if holiday == "christmas" else f"{holiday}-night", 2),
+           **dict(zip(("--h-dots", "--h-dots-2"), map(_drawing, HOLIDAY_DOTS.get(holiday, ()))))}
+    return _face(*HOLIDAY_FONTS[holiday]) + f"body.holiday-{holiday} {{ {' '.join(f'{k}: {v};' for k, v in art.items())} }}\n"
+
+
+def holiday_css(holiday: str) -> str:
+    """A holiday theme's display typeface and its drawings, or an empty string for no holiday.
 
     :param holiday: A theme's name from ``HOLIDAYS``, or an empty string.
     :type holiday: str
     :rtype: str
     """
-    return _face(*HOLIDAY_FONTS[holiday]) if holiday in HOLIDAY_FONTS else ""
+    if holiday not in HOLIDAY_FONTS:
+        return ""
+    return _holiday_art(holiday)
 
 
 @lru_cache(maxsize=1)

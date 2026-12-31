@@ -167,4 +167,4 @@ All local, in `data/`:
 - your `/settings`, including the compare and leaderboard opt-ins (off by default)
 - a server's `/news` subscriptions, until `/news unsubscribe`
 
-`/delete-account` deletes everything stored about you. Rasmai sends your sign-ins only to the sites they belong to: SEGA's maimai DX NET and, if you link them, Kamaitachi, Mythos and Missless. An app you approve in the extension gets the sign-in it asked for. Privacy policy and terms are at `/privacy/` and `/terms/`.
+`/delete-account` removes one linked account with its scores, or deletes everything stored about you. An account with nothing linked that can still be read is deleted after 30 days (`MAIMAI_EXPIRED_ACCOUNT_DAYS`, 0 to keep them). Rasmai sends your sign-ins only to the sites they belong to: SEGA's maimai DX NET and, if you link them, Kamaitachi, Mythos and Missless. An app you approve in the extension gets the sign-in it asked for. Privacy policy and terms are at `/privacy/` and `/terms/`.

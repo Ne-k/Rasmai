@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
+import { glide } from "./bits";
 import { type RefreshStatus } from "./api";
 
 export type Tab = "overview" | "picks" | "new" | "traits" | "best50" | "charts" | "recent" | "friends" | "chart" | "plates" | "areas" | "account" | "admin";
@@ -82,8 +83,12 @@ export function Tabs({ current, onPick, admin, hidden }: { current: Tab; onPick:
     return () => window.removeEventListener("resize", measure);
   }, [measure]);
   useEffect(() => {
-    const el = strip.current?.querySelector<HTMLButtonElement>("button.on");
-    el?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    // each row on its own: scrollIntoView would move the page as well on a short screen
+    strip.current?.closest(".tabs-top")?.querySelectorAll("button.on").forEach((el) => {
+      const row = el.parentElement!;
+      const [on, room] = [el.getBoundingClientRect(), row.getBoundingClientRect()];
+      row.scrollBy({ left: on.left + on.width / 2 - room.left - room.width / 2, behavior: glide() });
+    });
   }, [current]);
   return (
     // one block, so where the strip sticks to the top of the screen the open group's tabs stay under it

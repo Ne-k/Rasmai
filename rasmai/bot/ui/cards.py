@@ -1,6 +1,7 @@
 from contextvars import ContextVar
 from typing import Any, Generator, Optional, Sequence, Tuple, Union
 import logging
+import re
 
 import discord
 
@@ -12,6 +13,7 @@ logger = logging.getLogger(__name__)
 
 # One row of a card: its words, or its words with the button or thumbnail that sits beside them.
 Row = Union[str, Tuple[str, Optional[discord.ui.Item]]]
+IN_VIEW = 14            # lines a card shows before the rest of a list goes under a bar the reader opens
 FOOTER_ROOM = 200       # characters a list leaves free for the footer line that follows it
 # The view whose button or menu is being answered, set by its check in the task that runs the press
 PRESSED: ContextVar[Optional[discord.ui.View]] = ContextVar("rasmai_pressed", default=None)
@@ -79,13 +81,38 @@ def card(colour: Union[discord.Colour, int], title: str, subtext: str = "", *, a
     return add(discord.ui.Container(accent_colour=colour), (heading(title, subtext, above), picture))
 
 
-def listing(box: discord.ui.Container, rows: Sequence[Row], *, after: int) -> int:
+def _lines(words: str) -> int:
+    """About how many lines a text takes on screen: links and emoji show less than they hold, and a long line wraps."""
+    shown = re.sub(r"\]\([^)\s]*\)|<a?:\w+:\d+>", "", words)
+    return sum(1 + len(line) // 75 for line in shown.split("\n"))
+
+
+def _in_view(box: discord.ui.Container, rows: Sequence[Row]) -> int:
+    """How many of a list's rows stay in view: what brings the card to ``IN_VIEW`` lines, one row at the least, and all of them when
+    a bar would hide under three lines."""
+    used = sum(_lines(item.content) for item in walk(box) if isinstance(item, discord.ui.TextDisplay))
+    sizes = [_lines(words) for words, _accessory in rows]
+    seen = 1
+    while seen < len(rows) and used + sum(sizes[:seen + 1]) <= IN_VIEW:
+        seen += 1
+    return seen if sum(sizes[seen:]) > 2 else len(rows)
+
+
+def _bar(rows: Sequence[Row]) -> str:
+    """What a bar over these rows says: their bold names when each has a plain one, a bar drawing no markdown, or how many there are."""
+    names = [re.match(r"\*\*([^*\n\[\\]+)\*\*\n", words) for words, _accessory in rows]
+    said = " · ".join(name[1] for name in names) if all(names) else ""
+    return said if 0 < len(said) <= 100 else f"{len(rows)} more"
+
+
+def listing(box: discord.ui.Container, rows: Sequence[Row], *, after: int, show: Optional[int] = None, label: str = "") -> int:
     """Add a list's rows to a card so the message stays inside Discord's 40 components and 4000 characters, and say how many went in.
 
     A row with a button is a Section, three components; a row of words is one. When the rows do not fit as given, with
     ``after`` components still to come, they lose their buttons, and when they do not fit even then they share one
     TextDisplay. So a list whose buttons matter is given few enough rows to keep them, and one whose links are in its
     words can be as long as its text allows. Rows past the text limit are left off and logged: the page size is what to shrink.
+    A list that would make the card long keeps its first rows in view and puts the rest under a bar, as :func:`fold` does.
 
     :param box: The card, already holding everything above the list.
     :type box: discord.ui.Container
@@ -94,6 +121,10 @@ def listing(box: discord.ui.Container, rows: Sequence[Row], *, after: int) -> in
     :param after: Components the message gets after the list: 1 for a separator, a footer line, a gallery, an ActionRow and each
         control in it, and for a TextDisplay outside the card.
     :type after: int
+    :param show: How many rows stay in view; None goes by the card's length.
+    :type show: Optional[int]
+    :param label: What the bar says; "" names what is under it.
+    :type label: str
     :returns: How many rows were added.
     :rtype: int
     """
@@ -109,12 +140,22 @@ def listing(box: discord.ui.Container, rows: Sequence[Row], *, after: int) -> in
     left = COMPONENTS_MAX - 1 - sum(1 for _ in walk(box)) - after
     if not kept or left < 1:
         return 0
-    if sum(3 if accessory is not None else 1 for _words, accessory in kept) <= left:
-        add(box, *kept)
-    elif len(kept) <= left:
-        add(box, *(words for words, _accessory in kept))
-    else:
-        add(box, "\n".join(words for words, _accessory in kept))
+    seen = _in_view(box, kept) if show is None else show
+    shown, under = kept[:seen], kept[seen:]
+    label = label or (_bar(under) if under else "")
+    if sum(3 if accessory is not None else 1 for _words, accessory in kept) + bool(under) > left:
+        shown, under = [(words, None) for words, _accessory in shown], [(words, None) for words, _accessory in under]
+    if len(under) == 1:     # the bar already says its name
+        under = [(under[0][0].removeprefix(f"**{label}**\n"), under[0][1])]
+    if not any(accessory for _words, accessory in under):
+        under = [("\n".join(words for words, _accessory in under), None)] if under else []
+        if len(shown) + 2 * len(under) > left:
+            shown = [("\n".join(words for words, _accessory in shown), None)]
+    if under and left < 2 + bool(shown):
+        shown, under = [("\n".join(words for words, _accessory in kept), None)], []       # no room for a bar
+    add(box, *shown)
+    if under:
+        box.add_item(Collapsible(label, *add(discord.ui.Container(), *under).children))
     return len(kept)
 
 

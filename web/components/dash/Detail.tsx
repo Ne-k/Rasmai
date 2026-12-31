@@ -108,7 +108,7 @@ export function Detail({ song, chart, selected, onSelect, onTrait, favorites, fr
     <section className="detail">
       <div className="detail-head">
         <Jacket cover={song.cover} size={96} />
-        <h2>{song.title}</h2>
+        <h2 tabIndex={-1}>{song.title}</h2>
         <p className="artist">{song.artist || t("artistUnknown")}</p>
         <span className="facts label">{facts.join(" · ")}</span>
       </div>

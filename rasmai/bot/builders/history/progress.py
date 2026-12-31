@@ -89,9 +89,10 @@ async def build_progress(cached: CachedAnalysis) -> Tuple[None, List[discord.Fil
     summary = (f"**{latest['rating']}** now · **{int(latest['rating']) - int(first['rating']):+d}** since {since or 'the first reading'} "
                 f"over **{max(0, int(latest['plays']) - int(first['plays']))}** plays · {len(points)} readings")
     box = cards.card(palette.RATING, "Progress", summary, above=above)
-    cards.add(box, discord.ui.Separator(), *(f"**{label}**\n**{value}**" for label, value in deltas),
-              f"**Best-50 now**\n**{latest['best50']}** · {latest['new_total']} new + {latest['old_total']} old")
+    rows = [f"**{label}**\n**{value}**" for label, value in deltas]
+    rows.append(f"**Best-50 now**\n**{latest['best50']}** · {latest['new_total']} new + {latest['old_total']} old")
     if forecast_lines:
-        cards.add(box, "**At this pace**\n" + "\n".join(f"- {line}" for line in forecast_lines))
+        rows.append("**At this pace**\n" + "\n".join(f"- {line}" for line in forecast_lines))
+    cards.listing(cards.add(box, discord.ui.Separator()), rows, after=2)
     cards.footer(box, "a reading is taken on every /analyze · the line is in the image")
     return None, files, cards.wrap(box)

@@ -106,6 +106,82 @@ def _components():
     return problems[:5]
 
 
+@check("a list that would make a card long keeps its first rows in view and puts the rest under a bar that says what it holds, buttons and all, and a short one stays whole")
+def _long_lists():
+    import discord
+    from rasmai.bot.ui import cards, components
+    problems = []
+
+    def built(rows, **options):
+        box = cards.card(0, "List", "two lines")
+        kept = cards.listing(box, rows, **{"after": 2, **options})
+        bars = [item for item in box.children if isinstance(item, components.Collapsible)]
+        return kept, len(box.children) - 1 - len(bars), bars, box
+    two = "`1` a title\n-# its figures"
+    for rows, options, seen, label in (
+            ([two] * 6, {}, 6, None),                                   # 14 lines with the heading: whole
+            ([two] * 7, {}, 7, None),                                   # a bar would hide two lines
+            ([two] * 12, {}, 6, "6 more"),
+            (["**New**\n" + "x\n" * 16, "**Old**\n" + "x\n" * 16], {}, 1, "Old"),
+            (["**[t](https://example.com)**\n" + "x\n" * 16] * 2, {}, 1, "1 more"),        # a bar draws no markdown, so no link goes in it
+            (["**" + "n" * 60 + "**\n" + "x\n" * 16] * 3, {}, 1, "2 more"),              # nor more than its 100 characters
+            ([two] * 5, {"show": 1, "label": "More plays"}, 1, "More plays"),
+            ([two] * 2, {"show": 0}, 0, "2 more"),
+            (["[t](https://example.com/" + "x" * 90 + ")"] * 12, {}, 12, None)):     # a link's address takes no room on screen
+        kept, shown, bars, box = built(rows, **options)
+        if (kept, shown, bars[0].label if bars else None) != (len(rows), seen, label) or len(bars) > 1 or any(bar.expanded for bar in bars):
+            problems.append(f"{len(rows)} rows with {options} gave {shown} in view of {kept} and {[bar.label for bar in bars]}, not {seen} and {label}")
+        named = len(rows) - seen == 1 and rows[-1].startswith(f"**{label}**\n")       # a bar over one named row says the name itself
+        if sum(words.count("\n") + 1 for words in rows) - named != sum(item.content.count("\n") + 1 for item in components.walk(box) if isinstance(item, discord.ui.TextDisplay)) - 2:
+            problems.append(f"{len(rows)} rows with {options}: a line was lost or said twice")
+    button = lambda: discord.ui.Button(label="Song", url="https://example.com")
+    kept, shown, bars, box = built([(two, button()) for _ in range(9)])
+    if sum(isinstance(item, discord.ui.Button) for item in bars[0].walk_children()) != 9 - shown:
+        problems.append("the rows under a bar lost their buttons with room to spare")
+    for after in range(0, 40):
+        kept, _shown, _bars, box = built([(two, button()) for _ in range(12)], after=after)
+        if kept and sum(1 for _ in components.walk(box)) + 1 + after > cards.COMPONENTS_MAX:
+            problems.append(f"with {after} components to come the list overfilled the message")
+    return problems
+
+
+@check("a song's card keeps a button for every chart it has, whatever else is on it")
+def _song_buttons():
+    import asyncio
+    import discord
+    from rasmai.bot.builders.charts import song
+    from rasmai.bot.ui import cards, components
+    from rasmai.engine.analysis import ChartRef
+    kept = {name: getattr(song, name) for name in ("_resolve_song", "_song_card", "song_page", "jacket_file", "unlock_text", "song_record", "_song_chart_line")}
+    problems = []
+
+    async def run():
+        for count in range(1, 14):
+            refs = [ChartRef("Song", "dx" if n % 2 else "std", "master", 13.0, "13", 500, "maimai", "x", "c.png", 26) for n in range(count)]
+            for official in (None, "abc"):
+                for wiki in ("", "https://w/x"):
+                    for unlock in ("", "play it once"):
+                        async def none(*_a, **_k):
+                            return None
+
+                        async def page(*_a):
+                            return {"page": "", "videos": {("", "official"): official} if official else {}, "unlock": []}
+                        song._resolve_song, song._song_card, song.song_page = lambda *_a: ("Song", refs, None), none, page
+                        song.jacket_file, song.unlock_text = lambda *_a: discord.File(__file__, filename="j.png"), lambda *_a: unlock
+                        song.song_record, song._song_chart_line = lambda *_a: {"wiki_url": wiki}, lambda *_a, **_k: "a chart\n-# its score"
+                        _, _files, view = await song.build_song_details(None, "Song", 1)
+                        parts = list(components.walk(view))
+                        there = sum(opener in parts for opener in view.openers)
+                        if there != count or len(parts) > cards.COMPONENTS_MAX:
+                            problems.append(f"{count} charts, video {official}, wiki {bool(wiki)}, unlock {bool(unlock)}: {there} buttons, {len(parts)} components")
+    try:
+        asyncio.run(run())
+    finally:
+        for name, own in kept.items():
+            setattr(song, name, own)
+    return problems
+
+
 @check("the components discord.py does not know are written as Discord documents them, counted, and answered")
 def _new_components():
     import asyncio, types
@@ -148,7 +224,7 @@ def _new_components():
     full = cards.card(0, "List")
     cards.controls(full, discord.ui.Button(label="a"), components.OverflowMenu(*(components.MenuAction(str(n), url="https://example.com") for n in range(8))))
     # 39 places, less the card's text and the row with its button, menu and eight entries: 27 rows keep a component each and a 28th makes them share one
-    if cards.listing(full, ["row"] * 27, after=0) != 27 or sum(1 for _ in components.walk(full)) != 39:
+    if cards.listing(full, ["row"] * 27, after=0, show=27) != 27 or sum(1 for _ in components.walk(full)) != 39:
         problems.append(f"a list under a menu of eight was given {sum(1 for _ in components.walk(full)) - 12} components, not the 27 left of the 40")
 
     async def run():

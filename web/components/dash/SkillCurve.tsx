@@ -3,7 +3,7 @@
 import { useMemo } from "react";
 import { useTranslations } from "next-intl";
 import type { ChartRow } from "./api";
-import { Label } from "./bits";
+import { Label, useWidth } from "./bits";
 
 type CurvePoint = { c: number; e: number; s: number };
 
@@ -15,9 +15,7 @@ type Props = {
   playedCeiling?: number;
 };
 
-const W = 720;
-const H = 300;
-const PAD = { left: 44, right: 14, top: 14, bottom: 30 };
+const PAD = { left: 44, right: 14, top: 14, bottom: 36 };
 
 /** The fitted curve with the spread around it, and every score the player holds behind it. */
 // Constants land on a tenth, so every chart of the same difficulty shares one x and the dots stack
@@ -35,6 +33,9 @@ function nudge(key: string): number {
 
 export function SkillCurve({ curve, charts, comfort, reach, playedCeiling }: Props) {
   const t = useTranslations("graphs");
+  const [box, W] = useWidth();
+  const H = Math.max(260, Math.min(420, Math.round(W * 0.42)));
+  const dot = W < 480 ? 2 : 3;
   const scored = useMemo(
     () =>
       (charts ?? [])
@@ -66,7 +67,7 @@ export function SkillCurve({ curve, charts, comfort, reach, playedCeiling }: Pro
     });
     const x0 = points[0].c;
     const x1 = points[points.length - 1].c;
-    const lowAcc = Math.min(93, ...points.map((p) => p.e - p.s), ...scored.map((c) => c.accuracy));
+    const lowAcc = Math.min(97, ...points.map((p) => p.e - p.s), ...scored.map((c) => c.accuracy));
     const y0 = Math.max(80, Math.floor(lowAcc * 2) / 2);
     const y1 = 101;
     const x = (c: number) => PAD.left + ((c - x0) / Math.max(0.1, x1 - x0)) * (W - PAD.left - PAD.right);
@@ -81,7 +82,7 @@ export function SkillCurve({ curve, charts, comfort, reach, playedCeiling }: Pro
     const rows: number[] = [];
     for (let a = Math.ceil(y0); a <= y1; a += 2) rows.push(a);
     return { points, x, y, x0, x1, y0, y1, line, band, ticks, rows };
-  }, [curve, scored]);
+  }, [curve, scored, W, H]);
 
   if (!shape) return null;
   const { x, y, x0, x1, line, band, ticks, rows } = shape;
@@ -99,11 +100,12 @@ export function SkillCurve({ curve, charts, comfort, reach, playedCeiling }: Pro
         <Label info={t("curveInfo")}>{t("curve")}</Label>
         <span className="mono hint">{t("fromCharts", { n: scored.length })}</span>
       </div>
+      <div ref={box}>
       <svg className="curve" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={t("curveLabel")}>
         {rows.map((a) => (
           <g key={a}>
             <line x1={PAD.left} y1={y(a)} x2={W - PAD.right} y2={y(a)} className="curve-grid" />
-            <text x={PAD.left - 7} y={y(a) + 3} textAnchor="end" className="curve-axis">
+            <text x={PAD.left - 7} y={y(a) + 4} textAnchor="end" className="curve-axis">
               {a}
             </text>
           </g>
@@ -119,20 +121,21 @@ export function SkillCurve({ curve, charts, comfort, reach, playedCeiling }: Pro
             key={`${chart.title}|${chart.artist}|${chart.type}|${chart.difficulty}`}
             cx={x(chart.constant + nudge(`${chart.title}|${chart.type}|${chart.difficulty}`))}
             cy={y(chart.accuracy)}
-            r={chart.recent ? 3.2 : 2}
+            r={chart.recent ? dot + 1.4 : dot}
             className={`curve-dot d-${chart.difficulty}${chart.recent ? " recent" : ""}`}
           >
             <title>{`${chart.title} · ${chart.difficulty} ${chart.level} · ${chart.constant.toFixed(1)} · ${chart.accuracy.toFixed(4)}%${chart.recent ? ` · ${t("recentBest")}` : ""}`}</title>
           </circle>
         ))}
+        <polyline points={line} className="curve-halo" />
         <polyline points={line} className="curve-line" />
         {marks.map(([value, label, cls], i) => {
           const at = x(value as number);
           // the labels stack on their own rows and hug whichever side they are nearest, so two
           // markers a few tenths apart never print over each other; at the foot of the plot, where
           // only a stray low score reaches, rather than the top, where every good score is
-          const row = H - PAD.bottom - 6 - i * 13;
-          const near = at > W - PAD.right - 70;
+          const row = H - PAD.bottom - 6 - i * 15;
+          const near = at > W - PAD.right - 150;
           return (
             <g key={label}>
               <line x1={at} y1={PAD.top} x2={at} y2={H - PAD.bottom} className={`curve-mark ${cls}`} />
@@ -155,6 +158,7 @@ export function SkillCurve({ curve, charts, comfort, reach, playedCeiling }: Pro
           {t("achievementAxis")}
         </text>
       </svg>
+      </div>
       <div className="curve-keys">
         {([["basic", "#4bb85f"], ["advanced", "#e0a020"], ["expert", "#e2455a"], ["master", "#a266e8"], ["remaster", "#cbbbe8"]] as [string, string][])
           .filter(([tier]) => scored.some((c) => c.difficulty === tier))

@@ -2,16 +2,16 @@
 .bar > span { border-radius: 5px; }
 .spark { border: 0; border-radius: 10px; background: var(--paper-2); }
 .spark .delta { font-weight: 900; font-size: 15px; }
-.spark .delta.up { color: var(--hot); }
+.spark .delta.up { color: var(--ok); }
 .spark .delta.down { color: var(--cool); }
-.spark .line { stroke: var(--pink); stroke-width: 3; }
+.spark .line { stroke: var(--h-chart, var(--pink)); stroke-width: 3; }
 .spark .dot { fill: var(--paper-2); stroke: var(--ink); }
 .spark .dot.last { fill: var(--gold); stroke: var(--on-bright); }
-.score-history .spark-line { stroke: var(--pink); }
+.score-history .spark-line { stroke: var(--h-chart, var(--pink)); }
 .score-history .play { fill: var(--paper); stroke: var(--ink); }
 .score-history .best { fill: var(--gold); stroke: var(--on-bright); }
-.curve-band { fill: color-mix(in srgb, var(--pink) 18%, transparent); }
-.curve-line { stroke: var(--pink); stroke-width: 3; }
+.curve-band { fill: color-mix(in srgb, var(--h-chart, var(--pink)) 18%, transparent); }
+.curve-line { stroke: var(--h-chart, var(--pink)); stroke-width: 3; }
 .curve-mark.comfort { stroke: var(--gold-edge); }
 .curve-mark.reach { stroke: var(--cool); }
 .curve-mark-label.comfort { fill: var(--gold-text); }
@@ -20,13 +20,13 @@
 .curve-dot.recent { opacity: 1; }
 :is(.spark .axis, .score-history .axis, .score-history .rank-label, .curve-axis, .curve-mark-label, .radar .axis-val) { font-weight: 700; }
 
-.trait-offset.up, .patterns li.up { color: var(--hot); }
+.trait-offset.up, .patterns li.up { color: var(--ok); }
 .trait-offset.down, .patterns li.down { color: var(--cool); }
-.patterns li.up { border-color: var(--hot); }
+.patterns li.up { border-color: var(--ok); }
 .patterns li.down { border-color: var(--cool); }
 .patterns li, .patterns li > button,
 .trait-read, .trait-lean { border-radius: 6px; }
-.radar .axis.up { fill: var(--hot); }
+.radar .axis.up { fill: var(--ok); }
 .radar .axis.down { fill: var(--cool); }
 .radar .shape { fill: color-mix(in srgb, var(--cool) 20%, transparent); stroke: var(--cool); }
 .radar .dot { fill: var(--cool); }
@@ -76,7 +76,8 @@
 .signin-mark { border: 0; }
 .signin-note { border: 0; border-radius: 8px; background: var(--tint); }
 .delete-confirm, .expired { border: 0; border-radius: 10px; background: var(--wash-pink); }
-.expired b, .acct-delete .linkish:hover { color: var(--hot); }
+.expired b { color: var(--hot); }
+.acct-delete .linkish:hover { color: var(--danger); }
 .kamai-sub { font-size: 14px; color: var(--ink); }
 .share-link code { border: 0; border-radius: 8px; background: var(--tint); }
 .install { border: 0; border-radius: 10px; background: var(--paper-2); }

@@ -67,14 +67,13 @@ async def build_recent(cached: CachedAnalysis, owner_id: Optional[int] = None, p
                 continue
             lines.append(f"{clock} {chart_link(p['title'], p['chart_type'], p['difficulty'], p.get('cover', ''), limit=16)} {flags}\n-# {short} {level_text(p['level'], p.get('constant'))} · {score}")
         name = f"{_short_day(label)} · {len(group)}"
-        if drawn:
-            # the image shows the page and the menu opens any play on it, so the card keeps the newest three
-            if not rows:
-                rows.append(f"**{name}**\n" + "\n".join(lines[:3]))
-                held.append(0)
-            continue
+        # with the image drawn the newest three plays stay in view and the rest of the page goes under the bar
+        first = 3 if drawn and not rows else 0
+        if first:
+            rows.append(f"**{name}**\n" + "\n".join(lines[:first]))
+            held.append(len(lines[:first]))
         # six plays to a row, so a page too long for one message loses a few plays at its end rather than a whole day
-        for at in range(0, len(lines), 6):
+        for at in range(first, len(lines), 6):
             rows.append(f"**{name if not at else f'{_short_day(label)} · continued'}**\n" + "\n".join(lines[at:at + 6]))
             held.append(len(lines[at:at + 6]))
     server = getattr(a, "server", "")
@@ -83,7 +82,8 @@ async def build_recent(cached: CachedAnalysis, owner_id: Optional[int] = None, p
                                      f"{stored} plays kept in your history" if stored else "")))
     draw = from_cache(owner_id, lambda c, p: build_recent(c, owner_id, p)) if owner_id is not None else None
     view = RecentView(owner_id, shown, page, pages, draw) if owner_id is not None else cards.wrap()
-    missed = sum(held[cards.listing(box, rows, after=1 + 2 + (4 if pages > 1 else 0) + 2):])
+    missed = sum(held[cards.listing(box, rows, after=1 + 2 + (4 if pages > 1 else 0) + 2, show=1 if drawn else None,
+                                    label="More plays on this page"):])
     cards.image(box, *files)
     cards.footer(box, (f"page {page + 1}/{pages} · " if pages > 1 else "") + notes,
                  f"{missed} more play{'s' if missed != 1 else ''} not shown" if missed else "")

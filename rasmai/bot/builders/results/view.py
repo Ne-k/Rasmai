@@ -14,7 +14,7 @@ from rasmai.scraping.scraper import SessionRejected, SignedOutMidRead
 from rasmai.config import support_line
 from rasmai.security import public_reason
 from rasmai.bot.ui.login import send_login_card
-from rasmai.storage.db import get_connected_account, home_view, third_party_servers
+from rasmai.storage.db import home_view, third_party_servers
 from rasmai.storage.db.servers import UNSAFE
 from rasmai.bot.builders.results.embeds import (
     FOCUS_LABELS, PAGE_TITLES, SESSION_DEFAULT, build_analyze, build_new, build_plan, build_profile, build_session,
@@ -51,10 +51,8 @@ async def failure_reply(interaction: discord.Interaction, failure: str, error: E
     :rtype: dict
     """
     if isinstance(error, SessionRejected):
-        user_id = str(interaction.user.id)
-        account = await asyncio.to_thread(get_connected_account, user_id, False)
         relink_told(interaction)        # this reply says it, so the reminder after the command does not
-        return {"content": None, "view": relink_notice((account or {}).get("sessionExpired") or "")}
+        return {"content": None, "view": await asyncio.to_thread(relink_notice, str(interaction.user.id))}
     if isinstance(error, SignedOutMidRead):
         # the stored sign-in still works and only this read was signed out, so the reason's try-again is the reply and there is no bug to report
         return {"content": None, "view": cards.notice(failure, f"-# {public_reason(error)}")}

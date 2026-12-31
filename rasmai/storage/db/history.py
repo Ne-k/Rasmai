@@ -179,8 +179,8 @@ def quiet_reads_due(every: timedelta) -> List[Dict[str, Any]]:
     for row in rows:
         settings = _load_json_column(row["settings"]) or {}
         # no token means the account follows a Kamaitachi profile alone: there is no maimai DX NET sign-in to read daily
-        # the setting is on until someone turns it off (DEFAULTS in rasmai/bot/state/prefs.py), so an account that never saved one is read
-        token = decrypt_token(str(row["token"] or ""), str(row["user_id"])) if settings.get("history", True) else ""
+        # the setting is off until someone turns it on (DEFAULTS in rasmai/bot/state/prefs.py), as the privacy page says
+        token = decrypt_token(str(row["token"] or ""), str(row["user_id"])) if settings.get("history") else ""
         if token:
             out.append({"userId": row["user_id"], "region": row["region"], "token": token})
     return out

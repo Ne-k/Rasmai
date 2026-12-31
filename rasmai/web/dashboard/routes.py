@@ -15,7 +15,7 @@ from rasmai.storage.db import (
     account_exists, consume_kamaitachi_state, delete_connected_account, delete_form_feedback, get_connected_account, get_linked, is_discord_id, is_web_id,
     LINKED, issue_kamaitachi_state, has_server, score_servers, unfollow_kamaitachi,
 )
-from rasmai.bot.state.prefs import set_speeds
+from rasmai.bot.state.prefs import save_settings
 from rasmai.bot.state.cache import VIEWING, cache_get, forget_analysis
 from rasmai.bot.state.forget import forget_user
 from rasmai.web.dashboard.admin import (account_detail, accounts_payload, admin_payload, guilds_payload,
@@ -28,7 +28,7 @@ from rasmai.web.dashboard.overview import favorites_payload, overview_payload, s
 from rasmai.web.dashboard.picks import new_charts_payload, picks_payload, practice_payload
 from rasmai.web.dashboard.refresh import refresh_jobs
 from rasmai.web.dashboard.scores import charts_payload, export_payload, play_payload, recent_payload, source_payload
-from rasmai.web.dashboard.imports import choose_sources, import_payload, kamaitachi_account
+from rasmai.web.dashboard.imports import choose_sources, import_payload, kamaitachi_account, remove_source
 from rasmai.storage.db import FAVORITES_TERMS, VERDICTS, favorites_agree, set_beta_feedback
 from rasmai.web.dashboard.beta import FEATURES, beta_state, set_beta
 from rasmai.web.dashboard.public_profile import set_sharing
@@ -372,9 +372,16 @@ def handle_post(handler: Any, path: str, user: Dict[str, Any], payload: Optional
         return True
     if path == "/internal/me/unlink":
         # also for an account with no maimai linked: that is how a site-only person deletes their sign-ins and record of agreement.
-        # The Account tab's unlink asks for the maimai side only, and a developer's applications stay
-        delete_connected_account(user["id"], maimai_only=(payload or {}).get("maimaiOnly") is True)
-        forget_user(user["id"])
+        # With a source named only that one goes; a page left open from before each had its own button still asks for the maimai side
+        body = payload if isinstance(payload, dict) else {}
+        if "source" in body or body.get("maimaiOnly") is True:
+            # a name that is no source is refused here, never taken for none, which would delete everything
+            if not remove_source(user["id"], body["source"] if "source" in body else "maimai"):
+                handler._send_json(400, {"ok": False, "error": "no_such_source"})
+                return True
+        else:
+            delete_connected_account(user["id"])
+            forget_user(user["id"])
         handler._send_json(200, {"ok": True})
         return True
     if path == "/internal/me/kamaitachi/connect":
@@ -415,10 +422,9 @@ def handle_post(handler: Any, path: str, user: Dict[str, Any], payload: Optional
         handler._send_json(200, beta_state(user["id"]))
         return True
     if path == "/internal/me/settings":
-        body = payload or {}
-        prefs = set_speeds(user["id"], body.get("note_speed"), body.get("touch_speed"))
+        prefs = save_settings(user["id"], payload)
         if prefs is None:
-            handler._send_json(400, {"ok": False, "error": "no_such_speed"})
+            handler._send_json(400, {"ok": False, "error": "no_such_setting"})
             return True
         handler._send_json(200, prefs)
         return True

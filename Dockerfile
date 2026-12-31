@@ -151,8 +151,9 @@ RUN mkdir -p /app/data /app/otoge_cache /app/simai_cache /app/debug \
  && chown -R bot:bot /app/data /app/otoge_cache /app/simai_cache /app/debug
 
 COPY rasmai/ ./rasmai/
-# the images are set in the site's typefaces (rasmai/images/markup.py reads them from here)
+# the images are set in the site's typefaces and holiday drawings (rasmai/images/markup.py reads them from here)
 COPY web/app/fonts/ ./web/app/fonts/
+COPY web/public/holiday/ ./web/public/holiday/
 COPY brand/emoji/png/ ./brand/emoji/png/
 
 VOLUME ["/app/data", "/app/otoge_cache", "/app/simai_cache", "/app/debug"]

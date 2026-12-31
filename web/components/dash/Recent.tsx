@@ -40,7 +40,7 @@ function Judgements({ detail, achievement }: { detail: PlayDetail; achievement: 
           {detail.max_sync ? t("sync", { n: num(detail.sync), max: num(detail.max_sync) }) : ""}
         </span>
       </div>
-      <div className="judge-scroll">
+      <div className="judge-scroll" role="region" aria-label={t("judgements")} tabIndex={0}>
         <table className="tbl compact judge keep">
           <thead>
             <tr>
@@ -137,7 +137,7 @@ export function Recent({ plays, total, onOpen }: { plays: RecentPlay[] | null; t
               {t("day", { n: group.length, bests: group.filter((p) => p.pb).length })}
             </span>
           </div>
-          <table className="tbl compact">
+          <table className="tbl compact recent">
             <thead>
               <tr>
                 <th>{c("time")}</th>

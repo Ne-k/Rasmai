@@ -21,7 +21,7 @@ type NewData = {
 const LEVELS = ["any", "15", "14+", "14", "13+", "13", "12+", "12", "11+", "11", "10+", "10", "9+", "9", "8+", "8", "7+"];
 
 const MODES = ["easy", "balanced", "hard", "extreme"];
-const DIFFS = [
+export const DIFFS = [
   { key: "any", label: "" },
   { key: "remaster", label: "Re:MASTER" },
   { key: "master", label: "MASTER" },
@@ -44,8 +44,10 @@ export function NewCharts({ initialChallenge, initialDifficulty, onOpen, favorit
   const [focus, setFocus] = useState("none");
   const [data, setData] = useState<Record<string, NewData>>({});
   const server = useContext(Viewing);
-  const [error, setError] = useState("");
   const key = `${challenge}|${difficulty}|${level}|${focus}`;
+  // kept with what was asked for, so another choice is not held back by it
+  const [failed, setFailed] = useState<{ key: string; message: string } | null>(null);
+  const error = failed?.key === key ? failed.message : "";
   const current = data[key];
 
   useEffect(() => {
@@ -53,7 +55,7 @@ export function NewCharts({ initialChallenge, initialDifficulty, onOpen, favorit
     const query = `challenge=${challenge}&difficulty=${difficulty}${level !== "any" ? `&level=${encodeURIComponent(level)}` : ""}${focus !== "none" ? `&focus=${focus}` : ""}`;
     getJSON<NewData>(forServer(`/api/me/new?${query}`, server))
       .then((d) => setData((prev) => ({ ...prev, [key]: d })))
-      .catch((e: Error) => setError(e.message));
+      .catch((e: Error) => setFailed({ key, message: e.message }));
   }, [key, challenge, difficulty, level, focus, data, error, server]);
 
   const mode = { label: ch(`label.${challenge}` as never), note: ch(`newNote.${challenge}` as never) };
@@ -100,7 +102,7 @@ export function NewCharts({ initialChallenge, initialDifficulty, onOpen, favorit
           ? t("anyNote", { note: mode.note })
           : t("levelNote", { level, mode: mode.label })}
       </p>
-      {error && <LoadError what={t("theNew")} message={error} onRetry={() => setError("")} />}
+      {error && <LoadError what={t("theNew")} message={error} onRetry={() => setFailed(null)} />}
       {!current && !error && <Empty>{t("looking")}</Empty>}
       {current && (
         <section className="ledger">

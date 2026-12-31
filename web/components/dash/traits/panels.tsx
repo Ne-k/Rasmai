@@ -6,7 +6,6 @@ import { useContext, useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { useLocale } from "@/components/I18n";
 import { traitName } from "@/lib/i18n/traits";
-import { activeTag } from "@/lib/i18n/active";
 import { CONFIRM_CHARTS, LEAN, TIER, chance, odds } from "./rules";
 
 /** One side of the traits tab: what is confirmed, as findings, then the rest under a heading that calls it a guess. */
@@ -48,7 +47,7 @@ function Rows({ items, tone, guess }: { items: Trait[]; tone: "down" | "up"; gue
           </span>
           <span className="mono dim" title={`${m("countTitle", { charts: t.count, plays: t.plays ?? 0 })}${t.p ? ` · ${chance(t.p, m)}` : ""}`}>
             {odds(t.p) ? <small className="trait-odds">{m("oneIn", { n: odds(t.p) })}</small> : null}
-            {t.count}
+            {m("charts", { n: t.count })}
             {t.plays ? <small>{m("plays", { n: t.plays })}</small> : null}
           </span>
         </li>
@@ -159,10 +158,10 @@ export function Families({ families }: { families: TraitFamily[] }) {
               <span className="trait-label">
                 {traitName(f.label, undefined, locale)}
                 {f.verified ? "" : " ?"}
-                <span className="dim">{f.note}</span>
+                <span className="dim">{m.has(`familyNotes.${f.key}` as never) ? m(`familyNotes.${f.key}` as never) : f.note}</span>
               </span>
               <span className="mono dim">
-                {m("familyCount", { traits: f.traits, charts: f.charts.toLocaleString(activeTag()) })}
+                {m("familyCount", { traits: f.traits })}
               </span>
             </button>
             {shown && (
@@ -174,7 +173,7 @@ export function Families({ families }: { families: TraitFamily[] }) {
                       {t.offset.toFixed(2)}
                     </span>
                     <span className="trait-label">{traitName(t.label, t.english, locale)}</span>
-                    <span className="mono dim">{t.count}</span>
+                    <span className="mono dim">{m("charts", { n: t.count })}</span>
                     <span className="trait-when">{chance(t.p, m)}</span>
                   </li>
                 ))}

@@ -79,12 +79,17 @@ export function Dash() {
   const [recent, setRecent] = useState<RecentPlay[] | null>(null);
   const [recentError, setRecentError] = useState("");
   const [refresh, setRefresh] = useState<RefreshStatus | null>(null);
+  const [starting, setStarting] = useState(false);
+  const [startError, setStartError] = useState("");
   const [lookup, setLookup] = useState<LookupTarget | null>(null);
   // the chart the Look up tab ended up on, which a search in there changes without telling `lookup`
   const shownChart = useRef<LookupTarget | null>(null);
   useEffect(() => {
     shownChart.current = lookup;
   }, [lookup]);
+  const [chartName, setChartName] = useState("");
+  // the link a chart was opened from, which takes the focus back on the way back
+  const openedFrom = useRef<HTMLElement | null>(null);
   const [areaFocus, setAreaFocus] = useState("");
   // tabs stay mounted once opened, so filters, paging and fetched data survive a trip to another tab
   const [visited, setVisited] = useState<Set<Tab>>(() => new Set(["overview"]));
@@ -164,8 +169,18 @@ export function Dash() {
   }, []);
 
   useEffect(() => {
-    window.addEventListener("popstate", applyLocation);
-    return () => window.removeEventListener("popstate", applyLocation);
+    const back = (e: PopStateEvent) => {
+      applyLocation();
+      const y = e.state?.y;
+      if (typeof y !== "number") return;
+      // the tab has to be drawn again before the page is long enough to scroll
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        window.scrollTo({ top: y });
+        openedFrom.current?.focus({ preventScroll: true });
+      }));
+    };
+    window.addEventListener("popstate", back);
+    return () => window.removeEventListener("popstate", back);
   }, [applyLocation]);
 
   useEffect(() => {
@@ -257,6 +272,14 @@ export function Dash() {
     loadRecent();
   }, [tab, ready, recent, recentError, loadRecent]);
 
+  const startRefresh = () => {
+    setStarting(true);
+    setStartError("");
+    postJSON<RefreshStatus>("/api/me/refresh")
+      .then(setRefresh)
+      .catch((e: ApiError) => setStartError(e.message))
+      .finally(() => setStarting(false));
+  };
   // follow a running refresh, then reload everything once it lands; a bot that stops answering ends the wait
   useEffect(() => {
     if (!refresh?.running) return;
@@ -282,10 +305,35 @@ export function Dash() {
     return () => clearInterval(timer);
   }, [refresh, load, t]);
 
+  useEffect(() => {
+    if (!me || signedOut) return;
+    // spaces as the browser keeps them in a title, or the comparison below would never settle
+    const wanted = `${tab === "chart" && chartName ? chartName : t(`tabs.${tab}`)} · Rasmai`.replace(/\s+/g, " ").trim();
+    const put = () => {
+      if (document.title !== wanted) document.title = wanted;
+    };
+    put();
+    // Next writes the page's own title again once the page has settled
+    const watch = new MutationObserver(put);
+    watch.observe(document.head, { childList: true, subtree: true, characterData: true });
+    return () => watch.disconnect();
+  }, [me, signedOut, tab, chartName, t]);
+
+  // where the page was is kept with its place in the history, for Back to return to
+  const keepPlace = () => window.history.replaceState({ ...window.history.state, y: window.scrollY }, "");
   const show = (t: Tab) => {
     setTab(t);
     setVisited((v) => (v.has(t) ? v : new Set(v).add(t)));
-    if (t !== tab) window.scrollTo({ top: 0 });
+    if (t === tab) return;
+    const from = window.scrollY;
+    window.scrollTo({ top: 0 });
+    // where the tabs stay in view, only as far up as the place they stick; that place can only be measured with the page at the top
+    const bar = document.querySelector(".tabs-top");
+    if (!bar || getComputedStyle(bar).position !== "sticky") return;
+    const top = Math.min(from, window.scrollY + bar.getBoundingClientRect().top);
+    window.scrollTo({ top });
+    // again once the new tab is drawn: scroll anchoring moves the page when the bar loses or gains its second row
+    requestAnimationFrame(() => window.scrollTo({ top }));
   };
   // the chart tab's address names the chart on show, and only that: an area link's query must not ride along
   const chartAddress = (target: LookupTarget, on = server) => {
@@ -297,6 +345,8 @@ export function Dash() {
   const address = (t: Tab, on = server) => (t === "chart" && shownChart.current ? chartAddress(shownChart.current, on) : `${forServer(window.location.pathname, on)}#${t}`);
   const pick = (t: Tab) => {
     if (t === tab) return;
+    keepPlace();
+    openedFrom.current = null;
     show(t);
     window.history.pushState(null, "", address(t));
   };
@@ -308,11 +358,13 @@ export function Dash() {
     window.history.pushState(null, "", address(open, on));
   };
   const openChart: OpenChart = (title, type, difficulty) => {
+    keepPlace();
+    openedFrom.current = document.activeElement as HTMLElement | null;
     setLookup({ title, type, difficulty });
     show("chart");
     window.history.pushState(null, "", chartAddress({ title, type, difficulty }));
   };
-  const signOut = () => postJSON("/auth/logout").then(() => window.location.assign("/"));
+  const signOut = () => postJSON("/auth/logout").then(() => window.location.assign("/")).catch((e: Error) => setError(e.message));
 
   if (signedOut) {
     return (
@@ -335,6 +387,11 @@ export function Dash() {
   ) : connected && me.kamaitachi ? (
     <div className="notice ok" role="status">
       <span>{kamai.rich("connected", { name: me.kamaitachi, b: (c) => <b>{c}</b> })}</span>
+    </div>
+  ) : me.sessionDeletesAt && !me.sessionExpired ? (
+    // nothing linked works and no maimai sign-in ran out, so the relink notice does not show: a site-only account gets no DM either
+    <div className="notice" role="status">
+      <span>{acct("idleWeb", { until: new Date(me.sessionDeletesAt).toLocaleDateString(activeTag(), { day: "numeric", month: "short", year: "numeric" }) })}</span>
     </div>
   ) : null;
   if (!ready || (setup && !me.linked)) {
@@ -413,8 +470,13 @@ export function Dash() {
           <span className="val">
             <RatingPlate rating={p.rating} />
           </span>
-          <span className="lbl">{t("best50")}</span>
-          <span className="val">{num(s.best50)}</span>
+          {/* nearly always the rating over again; it says something only while the two disagree */}
+          {s.best50 !== p.rating && (
+            <>
+              <span className="lbl">{t("best50")}</span>
+              <span className="val">{num(s.best50)}</span>
+            </>
+          )}
           <span className="lbl">{t("newOld")}</span>
           <span className="val pair">
             <span>{num(s.newTotal)}</span>
@@ -439,7 +501,8 @@ export function Dash() {
 
       <main className="panel">
         <div hidden={open !== "overview"}>
-          <OverviewTab me={shown} charts={charts} chartsError={chartsError} onRetry={loadCharts} onAccount={() => pick("account")} />
+          <OverviewTab me={shown} charts={charts} chartsError={chartsError} onRetry={loadCharts} onAccount={() => pick("account")}
+                       refresh={refresh} starting={starting} startError={startError} onRefresh={startRefresh} />
         </div>
         {visited.has("picks") && (
           <div hidden={open !== "picks"}>
@@ -469,7 +532,7 @@ export function Dash() {
         )}
         {visited.has("chart") && (
           <div hidden={open !== "chart"}>
-            <Lookup key={at} target={lookup} onShown={(chart) => { shownChart.current = chart; }} settings={shown.settings} favorites={!at && me.favorites?.on} friends={me.maimai !== false && !at} />
+            <Lookup key={at} target={lookup} onShown={(chart) => { shownChart.current = chart; setChartName(chart.title); }} settings={shown.settings} favorites={!at && me.favorites?.on} friends={me.maimai !== false && !at} />
           </div>
         )}
         {visited.has("recent") && (
@@ -508,7 +571,8 @@ export function Dash() {
         )}
         {visited.has("account") && (
           <div hidden={open !== "account"}>
-            {me.linked ? <Account me={me} refresh={refresh} onRefresh={(st) => setRefresh(st)} onFavorites={(favorites) => setMe({ ...me, favorites })} /> : <LinkGate me={me} setup={false} banner={null} />}
+            {me.linked ? <Account me={me} refresh={refresh} starting={starting} startError={startError} onRefresh={startRefresh} onFavorites={(favorites) => setMe({ ...me, favorites })}
+                                 onSettings={(settings) => setMe((now) => now && { ...now, settings })} /> : <LinkGate me={me} setup={false} banner={null} />}
           </div>
         )}
         {me.admin && visited.has("admin") && (

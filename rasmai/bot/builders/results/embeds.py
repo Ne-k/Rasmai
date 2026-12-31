@@ -118,19 +118,20 @@ async def build_analyze(cached: CachedAnalysis, challenge: str = "balanced", lev
     ranked = [r for r in recs if r.category not in ("near", "try")]
     rows = [(entry, _open(r.song, r.chart_type, r.difficulty_type, r.cover_url))
             for entry, r in zip(_entries(format_picks_markdown(recs, limit=3 if drawn else 6)), ranked)]
-    # what follows the picks shares one text; a row with its button is three components, so with the poster and the favorites
-    # menu taking room the picks are cut to the rows that keep their buttons
+    # what follows the picks goes under one bar, two components, and a bar over the picks past the third is one more. A row with
+    # its button is three, so with the poster and the favorites menu taking room the last picks lose their buttons
     cards.add(box, f"**{picks}**")
-    room = (cards.COMPONENTS_MAX - 1 - sum(1 for _ in box.walk_children()) - (after + _own(files) + 1)) // 3
-    cards.listing(box, rows[:room] if room > 0 else rows, after=after + _own(files) + 1)
+    room = (cards.COMPONENTS_MAX - 1 - sum(1 for _ in box.walk_children()) - (after + _own(files) + 2 + (not drawn))) // 3
+    rows = [(words, button if at < room else None) for at, (words, button) in enumerate(rows)]
+    cards.listing(box, rows, after=after + _own(files) + 2, show=3)
     if drawn:
         # the poster shows the route and the profile
         rest = [try_block]
     else:
         rest = [try_block,
                 f"**Road to {plan.goal_rating}**\n" + _fit([format_plan_verdict(plan), format_plan_markdown(plan, limit=6)]) if plan and plan.steps else "",
-                profile_text(summary)]
-    cards.listing(box, [part for part in rest if part], after=after + _own(files))
+                *re.split(r"\n(?=\*\*(?:Levels|Best-50)\*\*\n)", profile_text(summary))]      # a row each, so the bar names all three
+    cards.listing(box, [part for part in rest if part], after=after + _own(files), show=0)
     return cards.footer(cards.image(box, *files), counts + ("" if text_only or drawn else " · poster unavailable right now")), files
 
 

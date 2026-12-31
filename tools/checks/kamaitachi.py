@@ -1121,7 +1121,7 @@ def _never_official():
 
     from rasmai.bot.state.snapshots import analyzer_from_snapshot, record_scores
     from rasmai.storage.db import (best_recorded_scores, get_connected_account, get_database_connection, get_linked, home_server, home_view, link_server,
-                                   load_play_history,                                   load_rating_history, mark_session_expired, purge_expired_accounts, record_chart_scores, score_servers,
+                                   load_play_history,                                   load_rating_history, mark_session_expired, note_idle_accounts, purge_expired_accounts, record_chart_scores, score_servers,
                                    server_bests, set_user_settings, update_account_snapshot, upsert_connected_account)
     from rasmai.bot.builders.results import servers
     from rasmai.web.dashboard import imports
@@ -1216,10 +1216,14 @@ def _never_official():
                 account = get_connected_account(lapsed)
                 if not account["sessionExpired"] or account["officialProfile"]["rating"] != 12000 or server_bests(lapsed, "Mythos"):
                     problems.append("removing Mythos marked a lapsed maimai sign-in as working, or changed its rating")
-            elif purge_expired_accounts() != [lapsed] or get_connected_account(lapsed) or best_recorded_scores(lapsed):
-                problems.append("a lapsed maimai account was not deleted")
-            elif not get_linked(lapsed, "Mythos") or set(server_bests(lapsed, "Mythos")) != {dx} or home_view(lapsed) != "Mythos":
-                problems.append("a lapsed maimai sign-in took a working Mythos link with it")
+            elif note_idle_accounts() != [lapsed] or purge_expired_accounts():
+                problems.append("a lapsed maimai sign-in beside a working Mythos link was counted towards deletion, or was not given up")
+            else:
+                account = get_connected_account(lapsed) or {}
+                if account.get("token") or account.get("sessionExpired") or expert not in best_recorded_scores(lapsed):
+                    problems.append("giving up a lapsed maimai sign-in left it stored, or took the official scores with it")
+                if not get_linked(lapsed, "Mythos") or set(server_bests(lapsed, "Mythos")) != {dx} or home_view(lapsed) != "":
+                    problems.append("giving up a lapsed maimai sign-in took a working Mythos link with it, or stopped showing the official scores")
 
         # a sign-in is marked lapsed on a passing fault too: sorting sources or reading a followed profile again never gives it up
         connection = get_database_connection()
@@ -1294,6 +1298,8 @@ def _never_official():
             problems.append("saving the source picker unchanged froze Rasmai's own guess")
 
         # linked here, Mythos counts as a private server even for somebody who had picked it as official, so its scores always have a view
+        if not imports.remove_source(lapsed, "maimai") or get_connected_account(lapsed) or not get_linked(lapsed, "Mythos") or set(server_bests(lapsed, "Mythos")) != {dx}:
+            problems.append("removing maimai DX NET alone left its row, or took the Mythos link or its scores")
         set_user_settings(lapsed, {"sources": {"Mythos": True}})
         imports.choose_sources(lapsed, ["Mythos"])
         read(lapsed, [mythos(100.9, 1790458348000)])
@@ -1770,4 +1776,124 @@ def _same_title_after():
             dxdata.cached = kept
         if [index.get(tuple(key.split("|"))).constant for key in server_bests(user, "Mythos")] != [13.4]:
             problems.append(f"a Mythos play of Heart Beats was stored as {list(server_bests(user, 'Mythos'))}")
+    return problems
+
+
+@check("each source is removed by itself, with its sign-in and the scores that came from it and nothing of the others; a name that is no source removes nothing, "
+       "and maimai DX NET removed in the middle of a read of it leaves nothing of that read behind")
+def _remove_one_source():
+    from rasmai.bot.state.forget import swept_if_deleted
+    from rasmai.storage.db import (account_exists, change_user_settings, create_person, follow_kamaitachi, get_connected_account, get_database_connection,
+                                   get_user_settings, kamaitachi_key, link_server, linked_session, record_chart_scores, record_rating_point, set_share_slug,
+                                   update_account_snapshot, upsert_connected_account)
+    from rasmai.web.dashboard import imports
+
+    problems = []
+    dx, expert = "oshamascramble!|dx|master", "bringiton|dx|expert"
+    official = ("Bring it on", [], "DX Expert", "10", 98.0, "CLEAR", None)
+    token = "cookie://" + "a" * 64
+
+    def make(user):
+        upsert_connected_account(user, "intl", token, {"name": "Real", "rating": 12000})
+        follow_kamaitachi(user, "someone", "intl", "check-key")
+        link_server(user, "Mythos", "MYT", "sid=myt")
+        link_server(user, "Missless", "MIS", "sid=mis")
+        record_chart_scores(user, [(dx, TIME, 99.0, 1, "", "", "play")])
+        record_chart_scores(user, [(expert, TIME, 98.0, 1, "", "", "best")], imported=True, server="DX NET importer", third_party=False)
+        record_chart_scores(user, [(dx, TIME.replace(":27:", ":28:"), 97.0, 1, "", "", "best")], imported=True, server="Rizu", third_party=True)
+        record_chart_scores(user, [(dx, TIME.replace(":27:", ":29:"), 96.0, 1, "", "", "play")], imported=True, server="Mythos", third_party=True)
+        record_chart_scores(user, [(dx, TIME.replace(":27:", ":30:"), 95.0, 1, "", "", "play")], imported=True, server="Missless", third_party=True)
+        record_rating_point(user, 15000, 15000, 1, 1, 10, 500)
+        change_user_settings(user, lambda settings: settings.update(sources={"Rizu": True}, layout="list"))
+        set_share_slug(user, f"slug-of-{user}")
+
+    def held(user):
+        connection = get_database_connection()
+        try:
+            servers = {row[0] for row in connection.execute("SELECT DISTINCT server FROM chart_scores WHERE user_id = ?", (user,))}
+            points = connection.execute("SELECT COUNT(*) FROM rating_history WHERE user_id = ?", (user,)).fetchone()[0]
+        finally:
+            connection.close()
+        account = get_connected_account(user) or {}
+        return {"servers": servers, "points": points, "token": bool(account.get("token")), "kamaitachi": account.get("kamaitachi", ""), "key": bool(kamaitachi_key(user)),
+                "region": account.get("region"), "slug": account.get("shareSlug"), "Mythos": linked_session(user, "Mythos"), "Missless": linked_session(user, "Missless"),
+                "settings": get_user_settings(user)}
+
+    everything = {"", "DX NET importer", "Rizu", "Mythos", "Missless"}
+    with _scratch(), _sample():
+        user = "100000000000000031"
+        make(user)
+        # the profile is read again once the sign-in is gone, and a read that fails still leaves the account settled
+        with _network(_Answer(status=500, body={})):
+            removed = imports.remove_source(user, "maimai")
+        now = held(user)
+        if not removed or now["servers"] != everything - {""} or now["token"] or now["points"] > 1 or (now["kamaitachi"], now["key"], now["region"]) != ("someone", True, "kamaitachi"):
+            problems.append(f"removing maimai DX NET left its sign-in or scores, or took Kamaitachi's: {now}")
+        if now["slug"] != f"slug-of-{user}" or now["settings"].get("sources") != {"Rizu": True} or (now["Mythos"], now["Missless"]) != ("sid=myt", "sid=mis"):
+            problems.append(f"removing maimai DX NET took the profile link, the settings or a private server: {now}")
+        profile = (get_connected_account(user) or {}).get("officialProfile") or {}
+        if profile.get("name") != "someone" or profile.get("rating") == 12000:
+            problems.append(f"the maimai profile outlived its sign-in: {profile}")
+
+        # a read of maimai still running when it was removed: what it stores afterwards goes again, and the stored copy is not the read's
+        record_chart_scores(user, [(expert, TIME, 100.0, 1, "", "", "play")])
+        update_account_snapshot(user, {"name": "Real", "rating": 15000}, {"charts": [], "recordedAt": TIME, "rating": 15000})
+        swept = swept_if_deleted(user)
+        now, profile = held(user), (get_connected_account(user) or {}).get("officialProfile") or {}
+        if not swept or "" in now["servers"] or profile.get("rating") == 15000 or now["kamaitachi"] != "someone" or now["Mythos"] != "sid=myt":
+            problems.append(f"a read that outlived the removal left its scores or its profile, or cost the account its other sources: {swept} {now} {profile}")
+        # a profile's own account, never read from maimai under this row, is not swept by that
+        connection = get_database_connection()
+        with connection:
+            connection.execute("UPDATE connected_accounts SET region = 'intl' WHERE user_id = ?", (user,))
+        connection.close()
+        if swept_if_deleted(user) or held(user)["servers"] != everything - {""}:
+            problems.append("an account whose dead sign-in was given up, scores kept, was swept as deleted")
+
+        user = "100000000000000032"
+        make(user)
+        removed, now = imports.remove_source(user, "Kamaitachi"), held(user)
+        if not removed or now["servers"] != {"", "Mythos", "Missless"} or now["kamaitachi"] or now["key"] or not now["token"] or now["points"] != 1:
+            problems.append(f"removing Kamaitachi left its key or scores, or took something else: {now}")
+        if "sources" in now["settings"] or now["settings"].get("layout") != "list" or now["slug"] != f"slug-of-{user}":
+            problems.append(f"removing Kamaitachi left its servers to sort, or took the settings: {now}")
+
+        for server, other in (("Mythos", "Missless"), ("Missless", "Mythos")):
+            user = f"1000000000000000{33 + (server == 'Missless')}"
+            make(user)
+            removed, now = imports.remove_source(user, server), held(user)
+            if not removed or now["servers"] != everything - {server} or now[server] or not now[other] or not now["token"] or not now["key"]:
+                problems.append(f"removing {server} left it, or took something else: {now}")
+
+        user = "100000000000000035"
+        make(user)
+        before = held(user)
+        refused = [imports.remove_source(user, name) for name in ("everything", "", "mythos", "kamaitachi", None, ["maimai"])]
+        if any(refused) or held(user) != before or not account_exists(user):
+            problems.append(f"a name that is no source removed something: {refused}")
+
+        # the profile was all there was: nothing is left to show, so the row goes with it
+        user = "100000000000000036"
+        with _network(_Answer(body=_tachi([official]))):
+            _connect(user)
+        imports.remove_source(user, "Kamaitachi")
+        if get_connected_account(user) or held(user)["servers"]:
+            problems.append("an account with nothing but a Kamaitachi profile was left behind when the profile was removed")
+        # a sign-in given up keeps the scores read with it, and removing the profile beside them keeps the row they show on
+        user = "100000000000000037"
+        make(user)
+        connection = get_database_connection()
+        with connection:
+            connection.execute("UPDATE connected_accounts SET token = '' WHERE user_id = ?", (user,))
+        connection.close()
+        imports.remove_source(user, "Kamaitachi")
+        if not get_connected_account(user) or "" not in held(user)["servers"]:
+            problems.append("removing Kamaitachi deleted the scores an earlier maimai sign-in had read")
+
+        # somebody who signs in on the site keeps that sign-in when their only source goes
+        web = create_person([{"provider": "google", "subject": "remover", "email": "", "verified": False}], "2026-10-02")["userId"]
+        upsert_connected_account(web, "intl", token)
+        imports.remove_source(web, "maimai")
+        if get_connected_account(web) or not account_exists(web):
+            problems.append("removing the only source deleted the site sign-in, or left the source")
     return problems

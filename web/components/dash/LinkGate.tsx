@@ -3,7 +3,7 @@
 import { useTranslations } from "next-intl";
 import type { Overview } from "./api";
 import { isWebId } from "@/lib/ids";
-import { DeleteAccount, LinkMaimai, SignIns } from "./Identity";
+import { DeleteAccount, LinkMaimai, RemoveSources, SignIns } from "./Identity";
 
 /** A signed-in account with no maimai linked yet: the guided step that links one, by region. */
 export function LinkGate({ me, setup, banner }: { me: Overview; setup: boolean; banner: React.ReactNode }) {
@@ -33,6 +33,7 @@ export function LinkGate({ me, setup, banner }: { me: Overview; setup: boolean; 
       )}
       <div className="acct-more">
         <SignIns me={me} />
+        <RemoveSources me={me} />
         <DeleteAccount />
       </div>
     </div>

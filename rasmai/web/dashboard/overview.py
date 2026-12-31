@@ -8,7 +8,7 @@ from rasmai.bot.state.cache import CachedAnalysis
 from rasmai.bot.state.prefs import get_prefs
 from rasmai.engine.insights import rating_forecast
 from rasmai.storage.db import (
-    LINKED, count_play_history, get_linked, home_server, load_rating_history, score_servers, session_deletes_at, sign_in_providers, since_last_look,
+    LINKED, count_play_history, get_linked, home_server, load_rating_history, score_servers, account_deletes_at, sign_in_providers, since_last_look,
     third_party_servers,
 )
 from rasmai.util import _json_safe, zoned
@@ -256,7 +256,11 @@ def overview_payload(user: Dict[str, Any], account: Optional[Dict[str, Any]]) ->
     payload: Dict[str, Any] = {"user": user, "linked": account is not None, "admin": is_admin(user["id"]),
                                "providers": sign_in_providers(user["id"]),
                # what the page can be switched to; `home` is the server it shows first, for a player with no official score at all
-               "servers": third_party_servers(user["id"]), "home": home_server(user["id"])}
+               "servers": third_party_servers(user["id"]), "home": home_server(user["id"]),
+               # the private servers linked here, whose sign-in may have ended: each can be removed by itself
+               "linkedServers": [server for server in LINKED if get_linked(user["id"], server)],
+               # none while any source still reads: that account is never deleted for its maimai sign-in
+               "sessionDeletesAt": account_deletes_at(user["id"])}
     if account is None:
         return payload
     history = load_rating_history(user["id"])
@@ -284,7 +288,6 @@ def overview_payload(user: Dict[str, Any], account: Optional[Dict[str, Any]]) ->
         "settings": get_prefs(user["id"]),
         "refresh": refresh_jobs.status(user["id"]),
         "sessionExpired": account.get("sessionExpired") or "",
-        "sessionDeletesAt": session_deletes_at(account.get("sessionExpired") or ""),
         "sharing": sharing_payload(user["id"], account),
         "beta": beta_state(user["id"]),
         "favorites": favorites_payload(user["id"]),

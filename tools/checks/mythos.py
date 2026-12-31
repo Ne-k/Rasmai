@@ -178,7 +178,7 @@ def _view():
                 problems.append(f"/accounts does not show the linked Mythos profile with its best 50: {card_text(card)}")
 
             imports.remove_server(USER, "Mythos")
-            asyncio.run(delete_account.callback(SimpleNamespace(user=SimpleNamespace(id=int(USER)), response=SimpleNamespace(send_message=Press()._say))))
+            asyncio.run(delete_account.callback(SimpleNamespace(user=SimpleNamespace(id=int(USER)), response=SimpleNamespace(defer=Press()._say), followup=SimpleNamespace(send=Press()._say))))
             if not isinstance(said[-1][1].get("view"), DeleteAccountView):
                 problems.append("with Mythos removed, /delete-account would not delete the settings still stored")
             if server_bests(USER, "Mythos") or load_play_history(USER, server="Mythos") or home_view(USER) is not None:
@@ -749,6 +749,9 @@ def _missless_plays():
         delete_connected_account(USER, maimai_only=True)
         if linked_session(USER, "Missless") != COOKIE or set(server_bests(USER, "Missless")) != set(want):
             problems.append("unlinking maimai took the Missless link or its scores")
+        account = db.get_connected_account(USER) or {}
+        if account.get("token") or account.get("kamaitachi") != "someone":
+            problems.append("unlinking maimai left its sign-in, or took the Kamaitachi profile followed beside it")
 
         web = create_person([{"provider": "google", "subject": "someone", "email": "", "verified": False}], "2026-10-02")["userId"]
         link_server(web, "Missless", "WEB", COOKIE)
@@ -758,7 +761,8 @@ def _missless_plays():
             problems.append("a Missless sign-in did not open again after the accounts were joined")
 
         imports.remove_server(USER, "Missless")
-        if get_linked(USER, "Missless") or server_bests(USER, "Missless") or not get_linked(USER, "Mythos") or home_view(USER) != "Mythos":
+        # the Kamaitachi profile is still followed, so with no score left the account shows its official side, empty
+        if get_linked(USER, "Missless") or server_bests(USER, "Missless") or not get_linked(USER, "Mythos") or home_view(USER) != "":
             problems.append("removing Missless left something of it behind, or took Mythos along")
     return problems
 
@@ -951,4 +955,57 @@ def _dashboard_servers():
             servers._failed.clear()
             for user in (USER, other):
                 forget_user(user)
+    return problems
+
+
+@check("somebody with nothing but a Mythos link that stopped working is warned once by DM to link again from /accounts, with no word of maimai DX NET and no "
+       "login card, and is deleted with the Mythos scores at 30 days; a Mythos link that works is never counted")
+def _idle_mythos():
+    import asyncio
+    from datetime import datetime, timedelta
+
+    from rasmai.bot import core
+    from rasmai.bot.ui import login
+    from rasmai.storage.db import (accounts_to_warn, drop_session, get_linked, link_server, note_idle_accounts, purge_expired_accounts, record_chart_scores,
+                                   server_bests)
+    from tools.checks.kamaitachi import USER, _scratch
+
+    problems, sent, cards_sent = [], [], []
+    works = "100000000000000002"
+
+    class Someone:
+        async def send(self, view=None, **_options):
+            sent.append(card_text(view))
+
+    async def login_card(*args):
+        cards_sent.append(args)
+        return True
+    kept = core.bot.get_user, login.dm_login_card
+    core.bot.get_user, login.dm_login_card = lambda _id: Someone(), login_card
+    try:
+        with _scratch():
+            for user in (USER, works):
+                link_server(user, "Mythos", "NEK", "sid=opaque")
+                record_chart_scores(user, [("song|dx|master", "2026-09-27T06:27:00+09:00", 100.5, 1, "", "", "play")], imported=True, server="Mythos", third_party=True)
+            drop_session(USER, "Mythos", "sid=opaque")
+            seen = datetime.now() - timedelta(days=28, hours=1)
+            note_idle_accounts(seen)
+            asyncio.run(core._warn_expiring_accounts())
+            asyncio.run(core._warn_expiring_accounts())
+            if len(sent) != 1 or cards_sent or "/accounts" not in sent[0] or "maimai DX NET" in sent[0] or "/delete-account" not in sent[0]:
+                problems.append(f"the warning for an account with no source left went {len(sent)} time(s), with a login card {len(cards_sent)} time(s), saying: {sent[:1]}")
+            from rasmai.web.dashboard.overview import overview_payload
+            dates = [overview_payload({"id": user}, None)["sessionDeletesAt"][:10] for user in (USER, works)]
+            if dates != [(seen + timedelta(days=30)).isoformat()[:10], ""]:
+                problems.append(f"the dashboard has to show an idle account its deletion date, and one that works none: {dates}")
+            if accounts_to_warn():
+                problems.append("an idle account already warned would be warned again")
+            if purge_expired_accounts(seen + timedelta(days=29)) or not get_linked(USER, "Mythos"):
+                problems.append("an idle account was deleted before its 30 days")
+            if purge_expired_accounts(seen + timedelta(days=30)) != [USER] or get_linked(USER, "Mythos") or server_bests(USER, "Mythos"):
+                problems.append("an account whose only link stopped working 30 days ago was not deleted with its scores")
+            if not get_linked(works, "Mythos") or not server_bests(works, "Mythos"):
+                problems.append("the sweep took a Mythos link that works")
+    finally:
+        core.bot.get_user, login.dm_login_card = kept
     return problems

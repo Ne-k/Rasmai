@@ -1,7 +1,7 @@
 import { useContext, useEffect, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { Viewing, forServer, getJSON } from "./api";
-import { Chip, Empty, Jacket, Label, LoadError, TitleLink, type OpenChart } from "./bits";
+import { Chip, Empty, Jacket, Label, LoadError, TitleLink, glide, type OpenChart } from "./bits";
 import { PlateArt } from "./PlateArt";
 
 type PlateGoal = { goal: string; label: string; title: string; required: number; met: number };
@@ -69,8 +69,8 @@ function Missing({ plate, goal, onOpen }: { plate: string; goal: string; onOpen?
   const [shown, setShown] = useState(STEP);
   const [order, setOrder] = useState<Order>("likely");
   const server = useContext(Viewing);
-  const box = useRef<HTMLElement>(null);
-  const opened = useRef("");
+  const box = useRef<HTMLDivElement>(null);
+  const [tries, setTries] = useState(0);
   useEffect(() => {
     // an answer to a request a later click replaced is dropped, so the list always matches the switch
     let live = true;
@@ -82,15 +82,15 @@ function Missing({ plate, goal, onOpen }: { plate: string; goal: string; onOpen?
     return () => {
       live = false;
     };
-  }, [plate, goal, order, server]);
-  // the list sits under every tile, so the bar that asked for it brings it into view; a re-sort leaves the page where it is
+  }, [plate, goal, order, server, tries]);
+  // the list sits under every tile, so the bar that asked for it brings it into view, and again once it is long enough to reach the top;
+  // a re-sort leaves the page where it is
+  const here = data?.key === plate && data.goal === goal;
   useEffect(() => {
-    if (!data || opened.current === `${plate}|${goal}`) return;
-    opened.current = `${plate}|${goal}`;
-    box.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-  }, [data, plate, goal]);
-  if (error) return <LoadError what={t("thatPlate")} message={error} />;
-  if (!data || data.key !== plate || data.goal !== goal) return <Empty>{t("loading")}</Empty>;
+    box.current?.scrollIntoView({ behavior: glide(), block: "start" });
+  }, [here, plate, goal]);
+  if (error) return <div className="plate-box" ref={box}><LoadError what={t("thatPlate")} message={error} onRetry={() => setTries((n) => n + 1)} /></div>;
+  if (!data || !here) return <div className="plate-box" ref={box}><Empty>{t("loading")}</Empty></div>;
   // what a chart still lacks: its score for Clear and SSS, its lamp for the others
   const need = (c: PlateChart) => {
     if (!c.played) return t("unplayed");
@@ -99,7 +99,7 @@ function Missing({ plate, goal, onOpen }: { plate: string; goal: string; onOpen?
     return !lamp || lamp === "NONE" || lamp === "SYNC" ? t("noLamp", { label: data.label }) : `${lamp} → ${data.label}`;
   };
   return (
-    <section className="ledger plate-detail" ref={box}>
+    <section className="ledger plate-detail plate-box" ref={box}>
       <div className="ledger-head">
         <Label>
           {plateName(data)} · {data.label}

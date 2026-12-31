@@ -554,7 +554,17 @@ def get_database_connection() -> sqlite3.Connection:
                     )
                     """
                 )
+                setup.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS idle_accounts (   -- an account no source of which can be read any more, with no refused maimai sign-in to date that from
+                        user_id TEXT PRIMARY KEY,
+                        since   TEXT NOT NULL,              -- when the hourly sweep first saw it so: the count towards deletion starts here
+                        warned  TEXT NOT NULL DEFAULT ''    -- when the DM saying it will be deleted went out
+                    )
+                    """
+                )
                 _upgrade_stored_tokens(setup)
+                _reset_daily_reads(setup)
             _database_ready = True
 
     # Keyed by the path as well as the thread: the sweep points DATABASE_PATH at a scratch file and
@@ -578,6 +588,23 @@ def get_database_connection() -> sqlite3.Connection:
     # set on every hand-out, so one caller changing it cannot change what the next caller reads
     connection.row_factory = sqlite3.Row
     return connection
+
+
+def _reset_daily_reads(setup: sqlite3.Connection) -> None:
+    """Turn the daily history read off for everyone, once.
+
+    It used to be on by default, and saving any other setting stored that default, so a stored "on" does not say
+    that the person chose it. ``user_version`` marks it as done: whoever turns it on afterwards keeps it.
+
+    :param setup: The connection the database is being set up on.
+    :type setup: sqlite3.Connection
+    """
+    if setup.execute("PRAGMA user_version").fetchone()[0] >= 1:
+        return
+    # in one transaction with the marker, so a start cut short leaves neither
+    done = setup.execute("UPDATE user_settings SET settings = json_remove(settings, '$.history') WHERE json_valid(settings)").rowcount
+    setup.execute("PRAGMA user_version = 1")
+    logger.info("Turned the daily history read off for %d account(s) with saved settings", done)
 
 
 def _upgrade_stored_tokens(setup: sqlite3.Connection) -> None:

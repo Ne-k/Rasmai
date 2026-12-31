@@ -74,9 +74,9 @@ def catalogue_card(cached: Optional[CachedAnalysis]) -> discord.ui.Container:
     if community:
         lines = [f"**{item['english']}** · {item['tag']} · {item['charts']}" for item in community]
         half = math.ceil(len(lines) / 2)
-        cards.add(box, f"**Tagged by maiノーツ · {len(community)} · charts each**\n{_fit(lines[:half])}" + (f"\n{_fit(lines[half:])}" if lines[half:] else ""))
+        cards.fold(box, f"Tagged by maiノーツ · {len(community)} · charts each", _fit(lines[:half]) + (f"\n{_fit(lines[half:])}" if lines[half:] else ""))
     if measured:
-        cards.add(box, f"**Measured from the chart · {len(measured)} · charts each**\n" + _fit([f"**{item['label']}** · {item['charts']}" for item in measured]))
+        cards.fold(box, f"Measured from the chart · {len(measured)} · charts each", _fit([f"**{item['label']}** · {item['charts']}" for item in measured]))
     return cards.footer(box, "maiノーツ's editors have tagged about one chart in ten, nearly all Master and above · the measured ones come from the chart's own notes, tempo and density")
 
 

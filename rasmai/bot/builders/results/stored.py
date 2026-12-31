@@ -95,7 +95,7 @@ async def _stale_analysis(interaction: discord.Interaction, user_id: str, accoun
     try:
         if isinstance(error, SessionRejected):
             # one message for it, the relink one, rather than this note and then the reminder after the command
-            await interaction.followup.send(view=relink_notice(account.get("sessionExpired") or datetime.now().isoformat(timespec="seconds"), when), ephemeral=True)
+            await interaction.followup.send(view=await asyncio.to_thread(relink_notice, user_id, when), ephemeral=True)
             relink_told(interaction)
         else:
             await interaction.followup.send(f"{public_reason(error)}\n-# Showing your last read from {when} instead. Try `/refresh` later.", ephemeral=True)
