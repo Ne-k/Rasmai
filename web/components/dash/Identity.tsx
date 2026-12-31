@@ -86,9 +86,11 @@ export function SignIns({ me }: { me: Overview }) {
             {has(provider) ? (
               <span className="ok-badge">{t("linked")}</span>
             ) : ready[provider] ? (
-              <a className="button ghost" href={`/auth/${provider}?link=1`} aria-label={provider === "discord" ? t("linkDiscord") : t("linkGoogle")}>
-                {t("linkShort")}
-              </a>
+              <form method="post" action={`/auth/${provider}?link=1`}>
+                <button type="submit" className="button ghost" aria-label={provider === "discord" ? t("linkDiscord") : t("linkGoogle")}>
+                  {t("linkShort")}
+                </button>
+              </form>
             ) : (
               <span className="signin-off">{t("notLinked")}</span>
             )}
@@ -172,7 +174,7 @@ export function DeleteAccount() {
   const remove = () => {
     setBusy(true);
     setError("");
-    postJSON("/api/me/unlink", {})
+    postJSON("/api/me/unlink")
       .then(() => {
         // the account is gone by now, so a sign-out that fails changes nothing
         postJSON("/auth/logout").catch(() => undefined).finally(() => window.location.assign("/"));

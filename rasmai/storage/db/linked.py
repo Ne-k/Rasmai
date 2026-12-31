@@ -79,7 +79,6 @@ def link_server(user_id: str, server: str, player: str, session: str) -> None:
                 """,
                 (user_id, player[:32], encrypt_token(session, user_id) if session else "", now, now),
             )
-            connection.execute("DELETE FROM idle_accounts WHERE user_id = ?", (user_id,))       # if this one lapses too, the count starts over
             connection.execute("UPDATE chart_scores SET third_party = 1 WHERE user_id = ? AND server = ?", (user_id, server))
     finally:
         connection.close()

@@ -282,7 +282,6 @@ def _idle_clock():
         link_server("early", "Mythos", "MYT", "sid=3")
         for user_id in ("alone", "mythos", "missless", "follows"):
             mark_session_expired(user_id, "2026-09-16T07:08:00")      # 34 days before `now`
-        mark_deletion_warned("alone", "2026-10-14T07:08:00")
         mark_session_expired("early", "2026-10-10T00:00:00")         # 10 days: its warning would not have gone yet
         link_server("only-mythos", "Mythos", "MYT", "sid=4")          # no maimai at all, and Mythos works
         link_server("dead", "Missless", "MIS", "sid=5")
@@ -314,7 +313,7 @@ def _idle_clock():
             problems.append(f"giving up a sign-in took scores or a private server's link: {sorted(kept)}")
 
         # 28 days on: one warning, for the idle account, and the date it names
-        later = now + timedelta(days=28)
+        later = now + timedelta(days=28, hours=1)
         note_idle_accounts(later)
         warned = accounts_to_warn(later)
         if [(row["userId"], row["idle"], row["deletesAt"]) for row in warned] != [("dead", True, "2026-11-19T12:00:00")] or idle() != {"dead": "2026-10-20T12:00:00"}:
@@ -1385,7 +1384,7 @@ def _deletion_warning():
             upsert_connected_account(user_id, "intl", f"cookie://{user_id}")
         mark_session_expired("soon", "2026-09-15T13:00:00")     # deleted 15 Oct 13:00, a day and an hour away
         mark_session_expired("later", "2026-09-20T12:00:00")    # six days away
-        mark_session_expired("past", "2026-09-10T12:00:00")     # already due: warned only once the sweep has moved its date
+        mark_session_expired("past", "2026-09-10T12:00:00")     # already due: the sweep deletes, nobody is warned
         due = [a["userId"] for a in accounts_to_warn(now)]
         if due != ["soon"]:
             problems.append(f"warned {due}, expected only the account two days or less from deletion")
@@ -1430,117 +1429,6 @@ def _deletion_warning():
         if failing:
             problems.append(f"failing reads listed for accounts that are expired or gone: {failing}")
     finally:
-        store.DATABASE_PATH = was
-        store._database_ready = False
-    return problems
-
-
-@check("an owner not warned in time, with the bot off or Discord out of reach, is warned and gets two full days; linking again starts the count over; and a sweep that could not settle that deletes nobody")
-def _overdue_unwarned():
-    import asyncio
-    import pathlib
-    import tempfile
-    from datetime import datetime, timedelta
-    from rasmai.bot import core
-    from rasmai.storage import db
-    from rasmai.storage.db import connection as store
-    was, store.DATABASE_PATH = store.DATABASE_PATH, pathlib.Path(tempfile.mkdtemp()) / "t.sqlite3"
-    store._database_ready = False
-    kept = core._regions_down, core._warn_expiring_accounts, core._purge_expired_accounts, core.maintenance_at, db.note_idle_accounts, core.bot.get_user
-    problems, ran = [], []
-    try:
-        now = datetime(2026, 10, 14, 12, 0, 0)
-        for user_id, refused in (("overdue", "2026-09-01T12:00:00"), ("told", "2026-09-01T12:00:00"), ("soon", "2026-09-15T13:00:00")):
-            db.upsert_connected_account(user_id, "intl", f"cookie://{user_id}")
-            db.mark_session_expired(user_id, refused)
-        db.mark_deletion_warned("told", "2026-09-29T12:00:00")
-        # one with no refused sign-in, whose count is kept in the other table
-        db.link_server("idle", "Missless", "MIS", "sid=1")
-        db.drop_session("idle", "Missless", "sid=1")
-        db.note_idle_accounts(now - timedelta(days=43))
-        db.note_idle_accounts(now, warn_days=0)
-        if sorted(row["userId"] for row in db.expired_accounts_due(now)) != ["idle", "overdue", "told"]:
-            problems.append("with warnings switched off, an overdue account was given more time")
-        db.note_idle_accounts(now)
-        warned = {row["userId"]: row["deletesAt"] for row in db.accounts_to_warn(now)}
-        if warned != {"overdue": "2026-10-16T12:00:00", "idle": "2026-10-16T12:00:00", "soon": "2026-10-16T12:00:00"}:
-            problems.append(f"the warnings and the dates they name are wrong: {warned}")
-        if db.account_deletes_at("overdue") != warned.get("overdue"):
-            problems.append(f"the site shows another deletion date than the warning: {db.account_deletes_at('overdue')}")
-        if db.purge_expired_accounts(now) != ["told"]:
-            problems.append("only the account whose owner had been warned should have been deleted at once")
-
-        # linked again while the warnings go out: the late note is not about the next count, and neither is the old idle one
-        db.upsert_connected_account("quick", "intl", "cookie://quick")
-        db.mark_deletion_warned("quick")
-        db.mark_session_expired("quick", now.isoformat())
-        db.link_server("brief", "Missless", "MIS", "sid=1")
-        db.drop_session("brief", "Missless", "sid=1")
-        db.note_idle_accounts(now - timedelta(days=29))
-        db.mark_deletion_warned("brief")
-        db.link_server("brief", "Missless", "MIS", "sid=2")
-        db.drop_session("brief", "Missless", "sid=2")
-        db.note_idle_accounts(now)
-        for user_id in ("quick", "brief"):
-            if db.account_deletes_at(user_id) != (now + timedelta(days=30)).isoformat() or user_id not in {row["userId"] for row in db.accounts_to_warn(now + timedelta(days=29))}:
-                problems.append(f"{user_id}: linked again and lapsed again, the count or the warning of the last time still stands")
-            db.delete_connected_account(user_id)
-        for user_id in warned:
-            db.mark_deletion_warned(user_id, now.isoformat())
-        almost = now + timedelta(days=2, seconds=-1)
-        db.note_idle_accounts(almost)
-        if db.purge_expired_accounts(almost):
-            problems.append("a warned account was deleted before its two days were up")
-        db.note_idle_accounts(now + timedelta(days=2))
-        if sorted(db.purge_expired_accounts(now + timedelta(days=2))) != ["idle", "overdue", "soon"]:
-            problems.append("a warned account was given more time again, so it would never be deleted")
-
-        # Discord out of reach is not a warning; a closed inbox is as much of one as can be given
-        class Someone:
-            def __init__(self, error):
-                self.error, self.name = error, "t"
-
-            async def send(self, **_options):
-                raise self.error
-        from types import SimpleNamespace
-        answer = {"status": 503, "reason": "down"}
-        errors = [ConnectionResetError(), core.discord.DiscordServerError(SimpleNamespace(**answer), "down"),
-                  core.discord.Forbidden(SimpleNamespace(status=403, reason="closed"), "closed")]
-        people = ("100000000000000001", "100000000000000002", "100000000000000003")
-        for idle in (False, True):
-            for user_id in people:
-                if idle:
-                    db.delete_connected_account(user_id)
-                    db.link_server(user_id, "Missless", "MIS", "sid=1")
-                    db.drop_session(user_id, "Missless", "sid=1")
-                else:
-                    db.upsert_connected_account(user_id, "intl", "cookie://x")
-                    db.mark_session_expired(user_id, (datetime.now() - timedelta(days=40)).isoformat())
-            if idle:
-                db.note_idle_accounts(datetime.now() - timedelta(days=40))
-            db.note_idle_accounts()
-            core.bot.get_user = lambda user_id: Someone(errors[people.index(str(user_id))])
-            asyncio.run(core._warn_expiring_accounts())
-            left = {row["userId"] for row in db.accounts_to_warn()} & set(people)
-            if left != set(people[:2]):
-                problems.append(f"after a dropped connection, a Discord outage and a closed inbox, still to be warned (idle: {idle}): {sorted(left)}")
-        for user_id in people:
-            db.delete_connected_account(user_id)
-
-        async def warn():
-            ran.append("warn")
-
-        def broken():
-            raise RuntimeError("database is locked")
-        core._regions_down, core._warn_expiring_accounts, core._purge_expired_accounts = lambda: [], warn, lambda: ran.append("purge")
-        core.maintenance_at = lambda region: type("Idle", (), {"active": False})
-        asyncio.run(core._expired_account_sweep.coro())
-        db.note_idle_accounts = broken
-        asyncio.run(core._expired_account_sweep.coro())
-        if ran != ["warn", "purge"]:
-            problems.append(f"a sweep that could not settle the counts went on to warn or delete: {ran}")
-    finally:
-        core._regions_down, core._warn_expiring_accounts, core._purge_expired_accounts, core.maintenance_at, db.note_idle_accounts, core.bot.get_user = kept
         store.DATABASE_PATH = was
         store._database_ready = False
     return problems
@@ -2591,7 +2479,7 @@ def _friends_site(friends=12, scores=()):
 @check("a friend's scores are read off the last column of DX NET's friend pages, one page to a search, with the constant, rank and rating of each; a "
        "level that isn't one, an address that isn't a friend's or a page that changed is refused, and the reads are limited, private and not kept")
 def _friends():
-    import asyncio, pathlib, re, tempfile, types
+    import asyncio, pathlib, tempfile, types
     from rasmai.bot.builders import favorites, friends
     from rasmai.engine.analysis import calculate_rating
     from rasmai.scraping.scraper import SessionRejected
@@ -2714,8 +2602,7 @@ def _friends():
             dump = "\n".join(connection.iterdump())
         finally:
             connection.close()
-        # the times it holds go down to the microsecond, so now and then one has these digits by chance
-        if "ＦＲＩＥＮＤ" in dump or "903" in re.sub(r"\d{4}-\d\d-\d\d[T ][\d:.]+", "", dump):
+        if "ＦＲＩＥＮＤ" in dump or "903" in dump:
             problems.append("a friend was written to the database")
         command = (ROOT / "rasmai" / "bot" / "commands" / "social.py").read_text(encoding="utf-8").split('name="friends"')[1].split("@bot.tree.command")[0]
         if "defer(ephemeral=True)" not in command:

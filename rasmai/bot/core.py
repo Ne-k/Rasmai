@@ -522,29 +522,26 @@ def _purge_expired_accounts() -> None:
                     len(gone), EXPIRED_ACCOUNT_DAYS)
 
 
-def _note_idle_accounts() -> bool:
-    """Settle the counts towards deletion; False when that failed, and then nobody may be deleted: some may not have been warned."""
+def _note_idle_accounts() -> None:
     from rasmai.storage.db import note_idle_accounts
     try:
         given_up = note_idle_accounts()
     except Exception:
         logger.exception("noting the accounts with no source left failed")
-        return False
+        return
     if given_up:
         logger.info("Gave up %d expired maimai sign-in(s) of accounts another source still reads", len(given_up))
-    return True
 
 
 async def _warn_expiring_accounts() -> None:
     """DM each owner once, a couple of days before their account is deleted, with a card to link again.
 
     Discord refuses a DM from someone who shares no server with the bot or has DMs closed; the
-    attempt is recorded either way, so a closed inbox is not tried again every hour. With Discord out of reach
-    nothing is recorded: the next sweep tries again, and moves the deletion so the owner still gets the full notice.
+    attempt is recorded either way, so a closed inbox is not tried again every hour.
     """
     from rasmai.bot.ui import cards
     from rasmai.bot.ui.formatting import stamp
-    from rasmai.bot.ui.login import OUT_OF_REACH, dm_login_card
+    from rasmai.bot.ui.login import dm_login_card
     from rasmai.storage.db import accounts_to_warn, is_discord_id, mark_deletion_warned
     try:
         due = await asyncio.to_thread(accounts_to_warn)
@@ -554,30 +551,28 @@ async def _warn_expiring_accounts() -> None:
     sent = 0
     for account in due:
         deletes = datetime.fromisoformat(account["deletesAt"])
+        since = datetime.fromisoformat(account["since"])
         intro = (f"**Your Rasmai data will be deleted {stamp(deletes, 'R')}** ({stamp(deletes, 'f')}). maimai DX NET "
-                 f"no longer accepts your saved sign-in, and accounts left unlinked for "
+                 f"stopped accepting your saved sign-in on {stamp(since, 'D')}, and accounts left unlinked for "
                  f"{EXPIRED_ACCOUNT_DAYS} days are deleted: your scores, play history, judgement pages, rating readings "
                  "and settings. Link again below to keep everything. To have it gone now instead, run `/delete-account`.")
-        reached: Optional[bool] = False
-        if not account["idle"]:
-            reached = await dm_login_card(bot, account["userId"], account["region"], intro)
-        elif is_discord_id(account["userId"]):
-            # no maimai sign-in ran out here, so there is no login card to send: the sources are linked from /accounts
-            try:
-                user = bot.get_user(int(account["userId"])) or await bot.fetch_user(int(account["userId"]))
-                await user.send(view=cards.notice("", (
-                    f"**Your Rasmai data will be deleted {stamp(deletes, 'R')}** ({stamp(deletes, 'f')}). Nothing you linked can be read "
-                    f"any more, and accounts left with no working link for {EXPIRED_ACCOUNT_DAYS} days are deleted: "
-                    "your scores, play history, rating readings and settings. Run `/accounts` and link one again to keep "
-                    "everything. To have it gone now instead, run `/delete-account`.")))
-                reached = True
-            except OUT_OF_REACH as error:
-                logger.info("deletion warning did not reach Discord for %s: %s", account["userId"], error)
-                reached = None
-            except (discord.HTTPException, ValueError) as error:
-                logger.info("deletion warning could not be sent to %s: %s", account["userId"], error)
-        sent += bool(reached)
-        if reached is not None:
+        try:
+            if account["idle"]:
+                # no maimai sign-in ran out here, so there is no login card to send: the sources are linked from /accounts
+                if is_discord_id(account["userId"]):
+                    try:
+                        user = bot.get_user(int(account["userId"])) or await bot.fetch_user(int(account["userId"]))
+                        await user.send(view=cards.notice("", (
+                            f"**Your Rasmai data will be deleted {stamp(deletes, 'R')}** ({stamp(deletes, 'f')}). Nothing has been linked "
+                            f"since {stamp(since, 'D')}, and accounts left with no working link for {EXPIRED_ACCOUNT_DAYS} days are deleted: "
+                            "your scores, play history, rating readings and settings. Run `/accounts` and link one again to keep "
+                            "everything. To have it gone now instead, run `/delete-account`.")))
+                        sent += 1
+                    except (discord.HTTPException, ValueError) as error:
+                        logger.info("deletion warning could not be sent to %s: %s", account["userId"], error)
+            elif await dm_login_card(bot, account["userId"], account["region"], intro):
+                sent += 1
+        finally:
             await asyncio.to_thread(mark_deletion_warned, account["userId"])
     if due:
         logger.info("Deletion warnings: %d of %d delivered by DM", sent, len(due))
@@ -612,8 +607,7 @@ async def _expired_account_sweep() -> None:
             logger.exception("postponing the deletions while maimai DX NET is down failed")
         return
     # first, so an account another source still reads is off the count before anybody is warned or deleted
-    if not await asyncio.to_thread(_note_idle_accounts):
-        return
+    await asyncio.to_thread(_note_idle_accounts)
     await _warn_expiring_accounts()
     await asyncio.get_running_loop().run_in_executor(None, _purge_expired_accounts)
 

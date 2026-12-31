@@ -11,6 +11,7 @@ export const T = Object.freeze({
   TooFast: 0, FastGood: 1, FastGreat3rd: 2, FastGreat2nd: 3, FastGreat: 4, FastPerfect2nd: 5, FastPerfect: 6, Critical: 7,
   LatePerfect: 8, LatePerfect2nd: 9, LateGreat: 10, LateGreat2nd: 11, LateGreat3rd: 12, LateGood: 13, TooLate: 14, End: 15,
 });
+export const TIMING_NAMES = Object.keys(T);
 
 // EJudgeType
 export const J = Object.freeze({ Tap: 0, HoldOut: 1, SlideOut: 2, Touch: 3, ExTap: 4, Break: 5 });
@@ -32,6 +33,7 @@ export const TOUCH_HOLD_HEAD_MS = 200 + JUDGE_ADJUST_MS;   // JudgeTouchHoldHead
 export const TOUCH_HOLD_TAIL_MS = 150 + JUDGE_ADJUST_MS;   // JudgeTouchHoldTailFrame
 
 export const checkStart = (type) => TBL[type][0];
+export const checkEnd = (type) => TBL[type][14];
 
 // diffMs = current time - note time.  optionFrames = the player's judge-timing option (in frames).
 // Returns [timing, diff with the +50 ms adjust removed again] like the game's `ref float`.
@@ -100,3 +102,4 @@ export const SCORE = [
   [0, 250, 400, 400, 400, 500, 500, 500, 500, 500, 400, 400, 400, 250, 0],
   [0, 30, 40, 40, 40, 50, 75, 100, 75, 50, 40, 40, 40, 30, 0],
 ];
+export const judgeScore = (timing, kind = K.Tap) => SCORE[kind][timing];

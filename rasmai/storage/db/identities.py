@@ -78,11 +78,10 @@ def _transaction() -> Iterator[sqlite3.Connection]:
 
 def _exists(connection: sqlite3.Connection, user_id: str) -> bool:
     return bool(connection.execute(
-        # a developer whose maimai sign-in lapsed and was deleted still has an account: their applications. So does somebody who signed
-        # in on the site and then took their last source off: only their sign-in is left, and it has to be able to link again
+        # a developer whose maimai sign-in lapsed and was deleted still has an account: their applications
         "SELECT 1 FROM connected_accounts WHERE user_id = ? UNION SELECT 1 FROM people WHERE user_id = ? "
-        "UNION SELECT 1 FROM oauth_apps WHERE user_id = ? UNION SELECT 1 FROM identities WHERE user_id = ?",
-        (user_id,) * 4).fetchone())
+        "UNION SELECT 1 FROM oauth_apps WHERE user_id = ?",
+        (user_id, user_id, user_id)).fetchone())
 
 
 def account_exists(user_id: str) -> bool:

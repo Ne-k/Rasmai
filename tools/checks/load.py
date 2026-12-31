@@ -95,7 +95,7 @@ def _queued_builds():
             running["now"] += 1
             running["built"] += 1
             running["most"] = max(running["most"], running["now"])
-        time.sleep(0.5)
+        time.sleep(0.15)
         with guard:
             running["now"] -= 1
         return types.SimpleNamespace(region="intl", generate_recommendations=lambda: ([], []))
@@ -147,7 +147,7 @@ def _queued_builds():
         if not told:
             problems.append(f"{len(crowd)} people queued behind a cap of {ANALYSIS_BUILDS} and every request "
                             f"waited out its build: a thousand did that under a load test and held 7,700 threads")
-        if any(took > 0.4 for _, _, took in told):
+        if any(took > 0.1 for _, _, took in told):
             problems.append(f"a request queued behind others was held {max(t for _, _, t in told):.2f}s before being told to come back")
         if any(not 2 <= seconds <= 30 for _, seconds, _ in told):
             problems.append(f"the page was told to come back after {[s for _, s, _ in told]}s, outside 2-30")
@@ -163,7 +163,7 @@ def _queued_builds():
         if running["most"] > ANALYSIS_BUILDS:
             problems.append(f"{running['most']} analyses were built at once against a cap of {ANALYSIS_BUILDS}, "
                             f"and more at once is slower: 2.9 a second one at a time, 1.5 eight at a time")
-        if waited > 0.4:
+        if waited > 0.1:
             problems.append(f"a cached dashboard waited {waited:.2f}s behind other people's builds")
 
         # somebody with nothing to build from is answered from memory when the page asks again,

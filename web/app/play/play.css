@@ -122,4 +122,6 @@
 .judge-table td.miss { color: var(--pink-edge); font-weight: 700; }
 .judge-table td.zero { color: var(--muted); }
 .result main h2 { font-family: var(--font-display), sans-serif; font-weight: 900; font-size: 22px; margin: 0 0 12px; }
+.result .fastlate { display: flex; gap: 18px; margin: 12px 0 20px; font-family: var(--font-mono), monospace; font-size: 13px; color: var(--muted); }
+.result .fastlate b { color: var(--ink); }
 @media (max-width: 760px) { .result { grid-template-columns: 1fr; } }

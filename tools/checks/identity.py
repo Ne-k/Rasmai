@@ -79,24 +79,6 @@ def _email_match():
     return problems
 
 
-@check("somebody who linked through the bot, signed in on the site and took their last source off can still link again, until the account is deleted")
-def _source_taken_off():
-    from rasmai.storage.db import account_exists, delete_connected_account
-
-    problems = []
-    with _scratch():
-        _link_maimai(DISCORD, "PLAYER")
-        if _resolve(_discord()).get("status") != "signed_in":
-            problems.append("an account made by the bot could not be signed in to on the site")
-        delete_connected_account(DISCORD, maimai_only=True)
-        if not account_exists(DISCORD):
-            problems.append("with the last source off, the account no longer counts, so the site refuses to link another")
-        delete_connected_account(DISCORD)
-        if account_exists(DISCORD):
-            problems.append("a deleted account still counts, so an old session could bring it back")
-    return problems
-
-
 @check("creating a person records the terms version and time, and refuses a version that is not a date")
 def _terms_recorded():
     from rasmai.storage.db import create_person
