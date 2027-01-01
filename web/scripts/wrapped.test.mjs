@@ -3,6 +3,9 @@ import test from "node:test";
 
 const { lit, screensFor, songFor, styleShare } = await import("../components/wrapped/screens.ts");
 
+const { ml_kem768 } = await import("@noble/post-quantum/ml-kem.js");
+const { startMusic } = await import("../components/wrapped/music.ts");
+
 const chart = { title: "Made Up", type: "dx", difficulty: "master", level: "13+", constant: 13.7, cover: "" };
 const full = {
   year: 2026, years: [2026], soFar: false, enough: true, player: "TESTER", plays: 412, days: 63,
@@ -43,4 +46,32 @@ test("each screen plays its own song, one with no clip falls back to the most pl
   assert.deepEqual([songFor("top", {}), songFor("top")], [null, null]);
   // the best run and the biggest jump on one song: it plays on
   assert.equal(songFor("jump", { ...all, jump: "best" }), "best");
+});
+
+test("the page opens a clip as the bot seals it: the sealed key (1088 bytes), the nonce (12), then the AES-GCM text", async () => {
+  const song = new TextEncoder().encode("a clip");
+  const kept = [globalThis.window, globalThis.AudioContext, globalThis.fetch];
+  try {
+    globalThis.window = globalThis;
+    globalThis.fetch = async (_url, { body }) => {
+      const { cipherText, sharedSecret } = ml_kem768.encapsulate(new Uint8Array(Buffer.from(JSON.parse(body).key, "base64")));
+      const nonce = crypto.getRandomValues(new Uint8Array(12));
+      const key = await crypto.subtle.importKey("raw", sharedSecret, "AES-GCM", false, ["encrypt"]);
+      return new Response(Buffer.concat([cipherText, nonce, new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv: nonce }, key, song))]));
+    };
+    const opened = await new Promise((resolve, reject) => {
+      const gain = { value: 0, cancelScheduledValues() {}, setTargetAtTime() {} };
+      globalThis.AudioContext = class {
+        currentTime = 0;
+        createGain() { return { gain, connect() {} }; }
+        resume() {}
+        decodeAudioData(bytes) { resolve(new Uint8Array(bytes)); return new Promise(() => {}); }
+      };
+      setTimeout(() => reject(new Error("the clip was never opened")), 5000).unref();
+      startMusic(["top"], 2026, "");
+    });
+    assert.deepEqual(opened, song);
+  } finally {
+    [globalThis.window, globalThis.AudioContext, globalThis.fetch] = kept;
+  }
 });

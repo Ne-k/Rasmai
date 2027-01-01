@@ -1301,7 +1301,7 @@
           "i02": "When a sign-in is replaced or deleted, the old copy is overwritten in the database file, not just marked free. Sign-ins stored under the older encryption were re-encrypted the same way.",
           "i03": "A Japan account's SEGA ID and password are only ever sent to maimaidx.jp, over HTTPS, to sign in. They are never shown back to you or anyone else, never written to a log and never included in <code>/export</code>.",
           "i04": "Login links are single-use, tied to your Discord account, and expire after ten minutes.",
-          "i05": "All connections to this site and to maimai DX NET use HTTPS with certificate verification.",
+          "i05": "All connections to this site and to maimai DX NET use HTTPS with certificate verification. When Rasmai sends your data to another service, it uses post-quantum key exchange if that service supports it. SEGA's sites don't yet.",
           "i06": "Sign-in attempts are rate-limited and gated by a human check."
         }
       },

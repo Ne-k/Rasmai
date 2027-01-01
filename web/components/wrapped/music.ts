@@ -9,17 +9,18 @@ export const musicAvailable = () => typeof window !== "undefined" && typeof wind
 
 /** One of the reader's own clips. Each is sealed for a key made here for this one ask, so what the network shows is not a song. */
 async function clip(song: Song, year: number, server: string): Promise<ArrayBuffer> {
-  const curve = { name: "ECDH", namedCurve: "P-256" };
-  const mine = await crypto.subtle.generateKey(curve, false, ["deriveKey"]);
-  const key = btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.exportKey("raw", mine.publicKey))));
+  // no browser's own crypto can be counted on for ML-KEM yet
+  const { ml_kem768 } = await import("@noble/post-quantum/ml-kem.js");
+  const mine = ml_kem768.keygen();
+  const key = btoa(String.fromCharCode(...mine.publicKey));
   const answer = await fetch("/api/me/wrapped/song", {
     method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ song, year, server, key }),
   });
   if (!answer.ok) throw new Error(String(answer.status));
   const sent = await answer.arrayBuffer();
-  const theirs = await crypto.subtle.importKey("raw", sent.slice(0, 65), curve, false, []);
-  const shared = await crypto.subtle.deriveKey({ name: "ECDH", public: theirs }, mine.privateKey, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
-  return crypto.subtle.decrypt({ name: "AES-GCM", iv: sent.slice(65, 77) }, shared, sent.slice(77));
+  const opened = ml_kem768.decapsulate(new Uint8Array(sent.slice(0, 1088)), mine.secretKey);
+  const shared = await crypto.subtle.importKey("raw", new Uint8Array(opened), "AES-GCM", false, ["decrypt"]);
+  return crypto.subtle.decrypt({ name: "AES-GCM", iv: sent.slice(1088, 1100) }, shared, sent.slice(1100));
 }
 
 /** Starts the music. Call it from a press: a browser only lets sound begin there. Null where it cannot start, and the story goes on without. */

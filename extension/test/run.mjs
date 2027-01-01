@@ -20,13 +20,13 @@ const { publicKey, privateKey } = generateKeyPairSync("ed25519");
 const b64 = (data) => Buffer.from(data).toString("base64url");
 const grant = (origin, seconds = 3600) => {
   const body = b64(JSON.stringify({ v: 1, name: "Test bot", origin, exp: Math.floor(Date.now() / 1000) + seconds }));
-  return `${body}.${b64(sign(null, Buffer.from(`aime-grant.${body}`), privateKey))}`;
+  return `${body}.${b64(sign(null, Buffer.from(`aime-grant.${body}`), privateKey))}.x`;
 };
 // what rasmai.lol signs for the approval window: the request, naming its ticket
 const signedRequest = (ticket, key = privateKey, icon = "", reviews, who, where = new URL(SITE).host, scopes = ["maimai:clal"]) => {
   const asked = { app: { name: "Test <i>app</i>", by: "Someone", website: "https://app.example/", privacy: "", verified: false, icon }, redirectHost: where, scopes, ...(reviews === undefined ? {} : { reviews }), ...(who ? { for: who } : {}) };
   const body = b64(JSON.stringify({ v: 1, ticket, exp: Math.floor(Date.now() / 1000) + 600, ...asked }));
-  return { ok: true, ...asked, signed: `${body}.${b64(sign(null, Buffer.from(`aime-oauth.${body}`), key))}` };
+  return { ok: true, ...asked, signed: `${body}.${b64(sign(null, Buffer.from(`aime-oauth.${body}`), key))}.x` };
 };
 // an app's picture, and the two requests that name it: one by the mark of these bytes, one by the mark of some other picture
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");

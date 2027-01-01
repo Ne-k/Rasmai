@@ -80,7 +80,7 @@ RUN target="$(cat /rust-target)" \
 # ---------------------------------------------------------------- Chromium
 # Downloads Chromium for the target on the runner's own platform: the Node that Playwright bundles crashes under emulation
 # part way through the download.
-FROM --platform=$BUILDPLATFORM python:3.12-slim-bookworm AS chromium
+FROM --platform=$BUILDPLATFORM python:3.12-slim-trixie AS chromium
 ARG TARGETARCH
 ARG PLAYWRIGHT
 # libatomic1 is for that Node, which does not start without it
@@ -89,11 +89,12 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 RUN --mount=type=cache,target=/root/.cache/pip,sharing=locked \
     pip install "playwright==$PLAYWRIGHT" \
- && PLAYWRIGHT_BROWSERS_PATH=/ms-playwright PLAYWRIGHT_HOST_PLATFORM_OVERRIDE="debian12-$(echo "$TARGETARCH" | sed s/amd64/x64/)" \
+ && PLAYWRIGHT_BROWSERS_PATH=/ms-playwright PLAYWRIGHT_HOST_PLATFORM_OVERRIDE="debian13-$(echo "$TARGETARCH" | sed s/amd64/x64/)" \
     playwright install chromium
 
 # ---------------------------------------------------------------- bot
-FROM python:3.12-slim-bookworm AS bot
+# Debian 13 for its OpenSSL 3.5, which offers post-quantum key exchange on every connection Python makes; 12 has 3.0, which cannot
+FROM python:3.12-slim-trixie AS bot
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \

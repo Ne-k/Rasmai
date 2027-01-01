@@ -5,9 +5,8 @@ import hashlib
 import os
 import re
 
-from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.primitives.asymmetric.mlkem import MLKEM768PublicKey
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
 from rasmai.engine.analysis.charts import title_key
 
@@ -47,17 +46,15 @@ def songs_of(data: Dict[str, Any]) -> Dict[str, str]:
 
 
 def sealed(clip: bytes, asker: str) -> bytes:
-    """A clip only the page that asked can open: a key both sides work out (ECDH on P-256) and neither sends, used once.
+    """A clip only the page that asked can open: a key sealed to the page's own (ML-KEM-768), used once.
 
-    What crosses the network is this side's public key (65 bytes), the nonce (12) and the AES-GCM text, so a saved answer is not a song.
+    What crosses the network is the sealed key (1088 bytes), the nonce (12) and the AES-GCM text, so a saved answer is not a song.
 
     :param clip: The MP3.
-    :param asker: The page's public key, an uncompressed point in base64.
-    :raises ValueError: When that is not a point on the curve.
+    :param asker: The page's public key in base64.
+    :raises ValueError: When that is not an ML-KEM-768 key.
     :rtype: bytes
     """
-    theirs = ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), base64.b64decode(asker, validate=True))
-    mine = ec.generate_private_key(ec.SECP256R1())
+    key, sealed_key = MLKEM768PublicKey.from_public_bytes(base64.b64decode(asker, validate=True)).encapsulate()
     nonce = os.urandom(12)
-    return (mine.public_key().public_bytes(Encoding.X962, PublicFormat.UncompressedPoint) + nonce
-            + AESGCM(mine.exchange(ec.ECDH(), theirs)).encrypt(nonce, clip, None))
+    return sealed_key + nonce + AESGCM(key).encrypt(nonce, clip, None)

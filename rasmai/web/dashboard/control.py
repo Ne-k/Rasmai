@@ -8,7 +8,7 @@ from rasmai.config import INTERNAL_API_SECRET, TUNNEL_ORIGIN
 from rasmai.storage.db import (HOLIDAYS, dev_flags_get, dev_flags_set, holiday_now, link_bots_get, link_bots_set, oauth_app_block, oauth_app_get,
                                oauth_app_set, oauth_apps, site_holiday_get, site_holiday_set)
 from rasmai.web import oauth
-from rasmai.web.grants import clean_origin, public_key
+from rasmai.web.grants import clean_origin, pq_public_key, public_key
 
 logger = logging.getLogger(__name__)
 
@@ -34,6 +34,7 @@ def control_payload() -> Dict[str, Any]:
         "mirrors": [{"handle": handle, "host": news.urlparse(base).hostname or ""} for handle, base in sorted(news._working.items())],
         "bots": "\n".join(f"{name} {origin}" for origin, name in link_bots_get().items()),
         "grantKey": public_key(),
+        "pqGrantKey": pq_public_key(),
         "reviews": oauth.REVIEW,
         # every app, newest first: what a player would be shown of it, and what the review was shown
         "apps": [{"id": app["id"], "name": app["name"], "by": app["owner_name"], "userId": app["user_id"], "website": app["website"],

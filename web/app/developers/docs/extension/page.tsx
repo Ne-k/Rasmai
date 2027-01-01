@@ -53,7 +53,7 @@ export default async function Extension() {
         within a day. To be listed, ask Rasmai&apos;s developer.
       </p>
       <Code>{`GET ${site}/api/grant?origin=https://your.site
-    200 { "ok": true, "grant": "<body>.<signature>", "name": "Your bot", "exp": 1790000000 }
+    200 { "ok": true, "grant": "<body>.<signature>.<signature>", "name": "Your bot", "exp": 1790000000 }
     404 your origin is not listed`}</Code>
       <p>
         Fetch it from your server now and then (an hour&apos;s cache is plenty), then put it on your page as{" "}

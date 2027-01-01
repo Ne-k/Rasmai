@@ -14,6 +14,7 @@ type ControlData = {
   mirrors: { handle: string; host: string }[];
   bots: string;
   grantKey: string;
+  pqGrantKey: string;
   reviews: boolean;
   apps: ControlApp[];
 };
@@ -207,7 +208,7 @@ export function Controls({ tick }: { tick: string }) {
             </span>
           </div>
         )}
-        <Facts rows={[["grant key", data.grantKey]]} />
+        <Facts rows={[["grant key", data.grantKey], ["post-quantum grant key", data.pqGrantKey]]} />
       </section>
 
       <section className="ledger">

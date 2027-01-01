@@ -836,13 +836,23 @@ def _oauth():
         from cryptography.exceptions import InvalidSignature
         from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
         from rasmai.web import grants, oauth
-        note_body, _, signature = str(shown.get("signed", "")).partition(".")
+        note_body, signature, pq_signature = (str(shown.get("signed", "")) + "..").split(".")[:3]
         key = Ed25519PublicKey.from_public_bytes(base64.urlsafe_b64decode(grants.public_key() + "==="))
         try:
             key.verify(base64.urlsafe_b64decode(signature + "==="), b"aime-oauth." + note_body.encode("ascii"))
             noted = jsonlib.loads(base64.urlsafe_b64decode(note_body + "==="))
         except (InvalidSignature, ValueError):
             noted = None
+        from cryptography.hazmat.primitives.asymmetric.mldsa import MLDSA65PublicKey
+        pq_key = MLDSA65PublicKey.from_public_bytes(base64.urlsafe_b64decode(grants.pq_public_key() + "==="))
+        for prefix, good in ((b"aime-oauth.", True), (b"aime-grant.", False)):
+            try:
+                pq_key.verify(base64.urlsafe_b64decode(pq_signature + "==="), prefix + note_body.encode("ascii"))
+                held = True
+            except (InvalidSignature, ValueError):
+                held = False
+            if held != good:
+                problems.append(f"the post-quantum signature on a request reads as {held} under {prefix}")
         wanted = {"v": 1, "ticket": ticket, "app": begun.get("app"), "redirectHost": "localhost:8787", "scopes": ["maimai:clal", "openid"], "reviews": True}
         if not noted or {k: v for k, v in noted.items() if k != "exp"} != wanted or not 0 < noted.get("exp", 0) - time.time() <= oauth.TICKET_SECONDS:
             problems.append(f"the request is not signed for its ticket: {noted}")
@@ -2386,6 +2396,7 @@ def _regions():
         import base64
         import time
         from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+        from cryptography.hazmat.primitives.asymmetric.mldsa import MLDSA65PublicKey
         from rasmai.storage.db import link_bots_get, link_bots_set
         from rasmai.web import grants
 
@@ -2394,8 +2405,9 @@ def _regions():
 
         def bot_named(grant, origin):
             try:
-                grant_body, signature = str(grant).split(".")
+                grant_body, signature, pq_signature = str(grant).split(".")
                 Ed25519PublicKey.from_public_bytes(unpacked(grants.public_key())).verify(unpacked(signature), b"aime-grant." + grant_body.encode("ascii"))
+                MLDSA65PublicKey.from_public_bytes(unpacked(grants.pq_public_key())).verify(unpacked(pq_signature), b"aime-grant." + grant_body.encode("ascii"))
                 held = jsonlib.loads(unpacked(grant_body))
                 return held["name"] if held["v"] == 1 and held["origin"] == origin and held["exp"] > time.time() else ""
             except Exception:
@@ -2413,7 +2425,7 @@ def _regions():
             if bot_named(grant, "https://evil.example"):
                 problems.append("a grant issued for one site reads as good on another")
             forged = base64.urlsafe_b64encode(jsonlib.dumps({"v": 1, "name": "Example", "origin": "https://evil.example", "exp": int(time.time()) + 60}).encode()).decode().rstrip("=")
-            if bot_named(f"{forged}.{grant.split('.')[1]}", "https://evil.example"):
+            if bot_named(f"{forged}.{grant.partition('.')[2]}", "https://evil.example"):
                 problems.append("a grant whose words were changed still reads as signed")
             if ask("/internal/grant?origin=https://evil.example")[0] != 404 or ask("/internal/grant?origin=http://example.com")[0] != 404:
                 problems.append("a site that is not listed, or a listed one over plain http, was given a grant")
@@ -3625,16 +3637,15 @@ def _wrapped_route():
 
         # the songs: only the player's own, asked for by place, and nothing on the wire that plays
         import base64, io
-        from cryptography.hazmat.primitives.asymmetric import ec
+        from cryptography.hazmat.primitives.asymmetric.mlkem import MLKEM768PrivateKey
         from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-        from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
         clip = b"ID3" + bytes(range(256)) * 8
         top = ask(user, year=str(year))[1]["top"][0]["chart"]
         if ask(user, year=str(year))[1]["songs"] != {}:
             problems.append("a year with no clips says it has songs")
         (songs.SONGS_DIR / songs.clip_name(top["title"].upper(), "std")).write_bytes(clip)     # a standard clip serves the DX chart too
-        mine = ec.generate_private_key(ec.SECP256R1())
-        key = base64.b64encode(mine.public_key().public_bytes(Encoding.X962, PublicFormat.UncompressedPoint)).decode()
+        mine = MLKEM768PrivateKey.generate()
+        key = base64.b64encode(mine.public_key().public_bytes_raw()).decode()
 
         class Sent(Fake):
             def __init__(self):
@@ -3660,13 +3671,12 @@ def _wrapped_route():
             problems.append(f"one song that is two parts of the year is fetched twice: {songs.songs_of(same)}")
         got, again = song(), song()
         body = got.wfile.getvalue()
-        shared = mine.exchange(ec.ECDH(), ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), body[:65])) if body else b""
-        if got.sent[0] != 200 or AESGCM(shared).decrypt(body[65:77], body[77:], None) != clip:
+        if got.sent[0] != 200 or AESGCM(mine.decapsulate(body[:1088])).decrypt(body[1088:1100], body[1100:], None) != clip:
             problems.append("the page that asked cannot open its clip")
         if clip[:64] in body or body == again.wfile.getvalue() or got.headers.get("Cache-Control") != "no-store" or got.headers["Content-Type"] != "application/octet-stream":
             problems.append("a clip crosses the network as a song, twice the same, or may be kept")
         refused = {"another player": song(empty), "a title": song(song=top["title"]), "a path": song(song="../top"), "no year": song(year=""),
-                   "no key": song(key=""), "a key off the curve": song(key=base64.b64encode(b"\x04" + b"1" * 64).decode()), "a server not held": song(server="Nowhere"),
+                   "no key": song(key=""), "a key that is not one": song(key=base64.b64encode(b"\xff" * 1184).decode()), "a server not held": song(server="Nowhere"),
                    "a list": song(song=["top"], key=["x"])}
         for what, answer in refused.items():
             if answer.sent[0] not in (400, 404) or answer.wfile.getvalue():
